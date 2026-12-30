@@ -16,6 +16,7 @@ export function fadeShadows(source:string,place:string){
 export const depthSource=`
   uniform sampler2D cameraDepth;
   uniform mat4 worldFromClip;
+  uniform mat4 clipFromWorld;
   uniform vec2 texel;
   float perspectiveDepth(vec2 p,float d){
     return 1./max(.0001,dot(vec4(worldFromClip[0][3],worldFromClip[1][3],worldFromClip[2][3],worldFromClip[3][3]),vec4(p*2.-1.,d*2.-1.,1.)));
@@ -61,11 +62,13 @@ export class Sunlight {
     canopyShadow:{value:null as T.Texture|null},
     sunCamera:{value:new T.Matrix4()},
     worldFromClip:{value:new T.Matrix4()},
+    clipFromWorld:{value:new T.Matrix4()},
     texel:{value:new T.Vector2(1,1)}
   }
   update(c:T.PerspectiveCamera,sky:Sky,w:number,h:number){
     const p=this.params
     p.worldFromClip.value.multiplyMatrices(c.matrixWorld,c.projectionMatrixInverse)
+    p.clipFromWorld.value.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     p.sunCamera.value.copy(sky.sun.shadow.matrix)
     p.canopyShadow.value=sky.sun.shadow.map?.depthTexture??null
     p.texel.value.set(1/w,1/h)

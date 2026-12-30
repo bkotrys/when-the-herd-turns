@@ -16,3 +16,17 @@ export const caustics=`
     return glow*exp(-.267*depth)*smoothstep(.0,.32,depth)*(1.-airClock.z*.94);
   }
 `
+
+// The same raindrops perturb shallow pools on land and the flowing river.
+export const rings=`
+  vec2 raindrops(vec2 p){
+    vec2 cell=floor(p);
+    float random=texture2D(worldNoise,(cell+.5)/384.).r;
+    float age=fract(airClock.x*1.68+random*127.);
+    vec2 offset=fract(p)-.29-vec2(fract(random*5.18),fract(random*29.57))*.42;
+    float d=length(offset);
+    float crest=d-.264*age;
+    float wave=sin(crest*105.)*exp(-abs(crest)*38.)*(1.-age);
+    return offset*wave/(d+.03);
+  }
+`

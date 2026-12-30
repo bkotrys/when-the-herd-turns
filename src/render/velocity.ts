@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { standardSurface, surfaceHeader } from './surfaces.ts'
 
 // One texture upload for all previously visible skeletons. A body, its eyes,
 // mouth and feathers share a row because they share the same bind skeleton.
@@ -72,9 +73,12 @@ export class Velocity {
       // Blended dust and spray inherit the coverage of the coloured layer.
       // Solid alpha in this attachment marks a skeleton for diagnostic reads.
       const alpha=m.transparent?'gl_FragColor.a':pose?'1.':moving?'.5':'0.'
-      shader.fragmentShader=varying+'layout(location=1) out highp vec4 flowOutput;\n'+
+      if(m instanceof T.MeshStandardMaterial&&!m.transparent){
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',standardSurface)
+      }
+      shader.fragmentShader=surfaceHeader+varying+'layout(location=1) out highp vec4 flowOutput;\n'+
         shader.fragmentShader.replace(/void\s+main\s*\(\s*(void)?\s*\)/,'void drawSurface()')+
-        '\nvoid main(){ drawSurface(); flowOutput=vec4('+shift+','+alpha+'); }\n'
+        '\nvoid main(){ surfaceOutput=vec4(0.); drawSurface(); flowOutput=vec4('+shift+','+alpha+'); }\n'
     }
     m.needsUpdate=true
   }

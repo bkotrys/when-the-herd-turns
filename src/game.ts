@@ -102,6 +102,7 @@ export class Game {
     forest.previous.setScalar(1e6)
     understorey.previous.setScalar(1e6)
     frame.mirrorScale=mirror
+    frame.rayQuality.set(level===0?1:level<3?.74:0,level<3?1:level===3?.67:0)
     frame.water.stagger=level>0
     if(frame.dry.samples!==samples){
       frame.dry.dispose()

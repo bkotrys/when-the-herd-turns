@@ -8,6 +8,7 @@ import { fadeShadows } from './lighting.ts'
 import { Prints } from './prints.ts'
 import { ContactField, contactSource } from './contact.ts'
 import { columns } from './basalt.ts'
+import { rings } from './caustics.ts'
 
 /** One atlas per material property on disk. Individual layers on the GPU
  * permit seamless filtering, mip maps and repeat across the banks. */
@@ -59,7 +60,7 @@ varying vec3 vGround;
 varying vec4 vField;
 varying vec3 vUpright;
 `
-const textures=skyParams+contactSource+varying+`
+const textures=skyParams+contactSource+rings+varying+`
 uniform highp sampler2DArray earth;
 uniform highp sampler2DArray relief;
 uniform sampler2D shelter;
@@ -213,11 +214,29 @@ const paint=`
       mudN*=1.-.723*imprint.x;
     }
   }
+  // Only saturated, shallow hollows retain a smooth film. Raised rims,
+  // steep banks and broken vegetation keep their diffuse roughness.
+  float flatness=smoothstep(.949,.996,worldN.y);
+  float runoff=flatness*(1.-smoothstep(.07,.24,vField.w));
+  float mud=1.-.813*green*wood*fringe;
+  float depression=.643*tuft.g+.298*grains.g+.14*grains.a+.123*(vein.a-.5);
+  float pool=smoothstep(.621,.688,depression+.096*moistureBand+.084*tracks-.164*imprint.y);
+  float retained=smoothstep(.36,.943,moisture.x+.29*moistureBand);
+  float skinOfWater=runoff*retained*max(mud*pool,.982*smoothstep(.21,.89,imprint.x));
+  skinOfWater*=smoothstep(-.046,.044,level)*(1.-smoothstep(27.,53.,dst));
+  diffuseColor.rgb*=1.-.411*skinOfWater;
 `
 const micro=`
   vec3 axis=normalize(abs(worldN.x)<.995?cross(worldN,vec3(0.,0.,1.)):cross(worldN,vec3(0.,1.,0.)));
   vec3 tangentB=normalize(cross(axis,worldN));
   vec3 physicalNormal=normalize(worldN+axis*mudN.x+tangentB*mudN.y+vec3(rimSlope.x,0.,rimSlope.y));
+  if(skinOfWater>.006){
+    vec2 ripple=.027*(grains.zw-.5);
+    if(moisture.y>.006&&dst<22.)
+      ripple+=moisture.y*(.38*raindrops(flatPosition*2.7)+.31*raindrops(flatPosition.yx*3.86+41.));
+    vec3 surface=normalize(vec3(-ripple.x,1.,-ripple.y));
+    physicalNormal=normalize(mix(physicalNormal,surface,.947*skinOfWater));
+  }
   normal=normalize(mat3(viewMatrix)*physicalNormal);
 `
 const finish=`
@@ -225,6 +244,7 @@ const finish=`
   roughnessFactor=mix(roughnessFactor,.409+.208*(1.-moisture.x),imprint.x*.72);
   roughnessFactor=mix(roughnessFactor,.816,imprint.y*.71);
   roughnessFactor=mix(roughnessFactor,.893,1.-smoothstep(-.116,-.014,level));
+  roughnessFactor=mix(roughnessFactor,.136+.077*moisture.y+.045*grains.b,skinOfWater);
 `
 
 function canopyMap(habitat:Habitat){
@@ -374,6 +394,10 @@ export class Soil {
           .replace('#include <color_fragment>','#include <color_fragment>\n'+paint)
           .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+finish)
           .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+micro)
+          .replace('#include <lights_physical_fragment>',`
+            #include <lights_physical_fragment>
+            material.specularColor=mix(material.specularColor,vec3(.02037),skinOfWater);
+          `)
           .replace('#include <opaque_fragment>',`
             float contactShade=contactAt(flatPosition).r*(1.-vField.w);
             outgoingLight*=1.-.84*contactShade;

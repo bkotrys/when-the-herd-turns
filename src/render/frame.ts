@@ -8,6 +8,7 @@ import { depthSource, Sunlight, sunSource } from './lighting.ts'
 import {pass} from './fullscreen.ts'
 import {TemporalAA} from './resolve.ts'
 import {Velocity} from './velocity.ts'
+import {localRays} from './rays.ts'
 
 function hdr(samples=0,count=1){
   return new T.WebGLRenderTarget(1,1,{
@@ -144,6 +145,7 @@ const finish=skyParams+depthSource+ambient+caustics+`
   uniform sampler2D source;
   uniform sampler2D atmosphere;
   uniform float under;
+`+localRays+`
 
 // Submerged silhouettes can receive one MSAA sample of unobstructed sky
 // behind a fin. Restrict only these high-contrast edge pixels to local light.
@@ -172,6 +174,7 @@ vec3 waterEdge(vec3 c,float z){
     vec3 ray=p-cameraPosition;
     float path=length(ray);
     ray/=max(.001,path);
+    c=localLight(c,ray,z,jitter,surface.a);
     float airDot=clamp(dot(ray,sunDirection),0.,1.);
     float elevation=max(0.,(cameraPosition.y*1.14+min(p.y,150.))*.5);
     // The thin veil down in the wet channel was integrated above. Build up
@@ -237,7 +240,7 @@ const display=`
 
 const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
 export class Frame {
-  dry=hdr(4,2)
+  dry=hdr(4,3)
   motion=new Velocity()
   private cold=true
   wet=hdr()
@@ -257,12 +260,18 @@ export class Frame {
   scatterAxis=new T.Vector2()
   blurSource={value:this.light.texture}
   mirrorScale=.393
+  rayQuality=new T.Vector2(1,1)
   glass=new T.Vector2(.073,.001321)
   constructor(sky:Sky,contacts:ContactField){
+    const data=this.dry.textures[2]
+    data.type=T.UnsignedByteType
+    data.minFilter=data.magFilter=T.NearestFilter
+    data.name='World normal, roughness, reflectance'
     const river=this.water=new River(sky,this.lighting,contacts)
     const uniforms={...sky.params,...this.lighting.params,glass:{value:this.glass},
       source:{value:this.wet.texture},cameraDepth:{value:this.wet.depthTexture},
-      atmosphere:{value:this.air.texture},displacement:{value:this.dry.textures[1]},under:river.uniforms.diving}
+      atmosphere:{value:this.air.texture},displacement:{value:this.dry.textures[1]},
+      geometryBuffer:{value:data},rayQuality:{value:this.rayQuality},under:river.uniforms.diving}
     river.uniforms.bottom.value=this.dry.texture
     river.uniforms.cameraDepth.value=this.dry.depthTexture
     this.copy=pass(copySource,river.uniforms,true)

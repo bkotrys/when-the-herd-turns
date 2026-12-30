@@ -298,6 +298,9 @@ const chlorophyll=skyParams+vary+probe+dielectric+`
     }
     float water=location.y-(location.x< -213.?29.:.0)-moisture.z;
     col*=.626+.374*smoothstep(-.11,.217,water);
+    #ifdef CAPTURE_SURFACES
+      recordSurface(outward,rough,f0);
+    #endif
     gl_FragColor=vec4(col,alpha);
   }
 `
