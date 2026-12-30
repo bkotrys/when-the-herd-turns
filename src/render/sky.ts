@@ -38,6 +38,7 @@ function turbulence(){
 export const skyParams=rangeShader+`
 uniform sampler2D worldNoise;
 uniform vec3 sunDirection;
+uniform float sunDisk;
 uniform vec3 sunPower;
 uniform vec3 zenith;
 uniform vec3 horizon;
@@ -75,7 +76,7 @@ vec3 skyView(vec3 dir){
   colour=mix(colour,horizon*1.26,over*smoothstep(.016,.257,up));
   float disc=smoothstep(.999924,.999973,sun);
   vec3 solar=sunPower*(disc*10.4+pow(sun,1374.)*.495+pow(sun,343.)*.301);
-  colour+=solar*(1.-smoothstep(.27,.961,over))*(1.-smoothstep(.21,.917,storm));
+  colour+=solar*sunDisk*(1.-smoothstep(.27,.961,over))*(1.-smoothstep(.21,.917,storm));
   if(light<.31&&up>.02){
     vec2 spread=dir.xz/(up+.35);
     vec2 cells=spread*164.;
@@ -136,6 +137,7 @@ export class Sky {
     worldNoise:{value:turbulence()},
     densityVolume:{value:density()},
     sunDirection:{value:new T.Vector3()},
+    sunDisk:{value:1},
     sunPower:{value:new T.Color()},
     zenith:{value:new T.Color()},
     horizon:{value:new T.Color()},

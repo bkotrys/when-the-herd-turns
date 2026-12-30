@@ -6,6 +6,7 @@ import type { World } from '../sim/world.ts'
 import { heavens, skyParams, type Sky } from './sky.ts'
 import { depthSource, sunSource, type Sunlight } from './lighting.ts'
 import { caustics, rings } from './caustics.ts'
+import { interfaceOptics } from './interface.ts'
 import { Wakes } from './wakes.ts'
 import { contactSource,type ContactField } from './contact.ts'
 
@@ -67,31 +68,7 @@ const vertexShader=common+`
 
 const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contactSource+`
   uniform sampler2D bottom;
-  uniform sampler2D reflected;
-  uniform mat4 mirrorClip;
-  uniform float mirrorWeight;
-  uniform float mirrorHeight;
-  uniform float diving;
-
-  vec3 reflection(vec3 p,vec3 normal,vec3 ray,float distanceToEye){
-    vec3 r=reflect(ray,normal);
-    vec3 sky=skyDome(r);
-    float weight=mirrorWeight*(1.-smoothstep(1.5,3.,abs(p.y-mirrorHeight)));
-    if(weight<=.001)return sky;
-    vec4 coord=mirrorClip*vec4(p.x,mirrorHeight,p.z,1.);
-    vec2 uv=coord.xy/coord.w*.5+.5;
-    vec2 delta=mat2(mirrorClip[0].xy,mirrorClip[2].xy)*normal.xz;
-    uv-=delta*.138/(1.+distanceToEye*.029);
-    uv.y-=dot(normal.xz,ray.xz)*.21;
-    float edge=max(abs(uv.x-.5),abs(uv.y-.5));
-    float strength=weight*(1.-smoothstep(.427,.499,edge));
-    if(strength<=.001)return sky;
-    vec3 scene=texture2D(reflected,uv).rgb;
-    float scatter=.089+.156*smoothstep(16.,178.,distanceToEye);
-    return mix(sky,scene,strength*(1.-scatter));
-  }
-
-
+`+interfaceOptics+`
   void main(){
     vec3 p=vSurface;
     vec2 uv=gl_FragCoord.xy*texel;
@@ -132,7 +109,6 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contact
     }
     vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
     if(diving>.5)normal=-normal;
-    float cosV=clamp(dot(-ray,normal),.0,1.);
     float waterDepth=clamp(depth*max(.06,abs(ray.y)),0.,14.);
     vec3 shaft=p;
     shaft.xz+=(.429*eddy+.17*noiseA.xy+.087*noiseB.xz)*smoothstep(.0,1.9,waterDepth);
@@ -140,23 +116,12 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contact
     float waveSize=.21*flow+.13*beach+.24*wake.w;
     float n=texture2D(worldNoise,p.xz*.022).a;
     float silt=min(1.,wake.b*.601+.268*moisture.z);
-    vec2 distortion=mat2(viewMatrix[0].xy,viewMatrix[2].xy)*slope+vec2(0.,-.66*dot(slope,ray.xz));
-    // Cap the lateral displacement at a shallow viewing angle. Estimate
-    // the depth again on the bent ray so a near fin cannot be sampled once
-    // as shallow and a second time several centimetres away as deep bottom.
-    vec2 bend=distortion*(.138+.153*smoothstep(0.,1.4,waterDepth))*min(1.,depth*.86)/(1.+dist*.094);
-    vec2 sampleUV=clamp(uv+bend,texel,1.-texel);
-    float floorZ=texture2D(cameraDepth,sampleUV).r;
-    float through=perspectiveDepth(sampleUV,floorZ)-vDown;
-    if(through<depth*.713&&through>.016){
-      sampleUV=clamp(uv+bend*clamp(through/min(1.16,depth),0.,1.),texel,1.-texel);
-      through=perspectiveDepth(sampleUV,texture2D(cameraDepth,sampleUV).r)-vDown;
-    }
-    if(through<=.016||abs(through-depth)>max(.84,depth*1.83)){
-      sampleUV=uv;
-      through=depth;
-    }
-    vec3 sand=texture2D(bottom,sampleUV).rgb;
+    vec3 transmitted;
+    float fresnel=waterBoundary(ray,normal,diving>.5,transmitted);
+    vec3 optical=diving>.5?vec3(uv,depth):riverBed(uv,p,ray,transmitted,depth,dist);
+    vec2 sampleUV=optical.xy;
+    float through=optical.z;
+    vec3 sand=textureLod(bottom,sampleUV,0.).rgb;
     if(diving<.5&&through<8.&&dist<31.){
       vec3 bed=fromDepth(sampleUV,texture2D(cameraDepth,sampleUV).r);
       float fade=1.-smoothstep(19.,31.,dist);
@@ -165,28 +130,26 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contact
     }
     vec3 light=mix(vec3(.052,.126,.118),vec3(.021,.116,.153),beach);
     light=mix(light,vec3(.249,.149,.063),silt);
-    vec3 indirect=.137*zenith+.044*horizon;
+    vec3 indirect=.088*zenith+.042*horizon+.088*indirectLight(vec3(0.,1.,0.));
     float shafts=.621+.271*n+.294*noiseA.g+.19*eddy.y;
     vec3 scatter=light*(.239*airClock.y+.86*indirect+.17*sunPower*(.083+shafts*sun)+.126*airClock.w);
     vec3 extinction=mix(vec3(.974,.703,.667),vec3(.62,.247,.213),beach)*(1.+silt*2.36);
     vec3 transmission=exp(-extinction*min(21.,max(.0,through))*.927);
     vec3 colour=sand*transmission+scatter*(1.-transmission);
-    float fresnel=.026+.974*pow(1.-cosV,4.76);
-    vec3 mirror=reflection(p,normal,ray,dist);
-    if(diving>.5){
-      float critical=smoothstep(.639,.675,cosV);
-      colour=mix(scatter,sand,.889*critical);
-      colour+=vec3(.061,.098,.096)*pow(1.-abs(critical-.5)*2.,2.);
-      mirror=scatter;
-      fresnel=0.;
+    // Keep refracted bed radiance, direct sun and reflected radiance in the
+    // linear lighting domain. Do not mix the transmitted image past the
+    // critical angle. Absorption on the near side runs in the lens pass.
+    float agitation=clamp(.24*waveSize+.371*moisture.y+.227*wake.a,.0,1.);
+    float rough=.104+.188*agitation+.059*smoothstep(18.,96.,dist);
+    vec3 r=reflect(ray,normal);
+    vec3 mirror=waterReflection(p,r,dist,rough,scatter,extinction);
+    if(diving>.5&&fresnel<.99999)colour=airBeyond(uv,p,transmitted,depth);
+    colour=mix(colour,mirror,fresnel);
+    if(diving<.5){
+      float lobe=directGGX(normal,-ray,sunDirection,max(.122,rough),.02037);
+      float diffuseGlints=directGGX(normal,-ray,sunDirection,.287+.132*agitation,.02037);
+      colour+=sun*sunPower*(.46*lobe/(1.+.204*lobe)+.133*min(diffuseGlints,1.15));
     }
-    float shallow=1.-smoothstep(.0,.112,waterDepth);
-    colour=mix(colour,mirror,fresnel*(1.-shallow*.194));
-    vec3 halfway=normalize(sunDirection-ray);
-    float hn=max(0.,dot(halfway,normal));
-    float facing=max(.0,dot(sunDirection,normal));
-    float sparkle=pow(hn,3368.)*3.71+pow(hn,438.)*.219+pow(hn,82.)*.017;
-    colour+=sun*sunPower*sparkle*(.17+.83*fresnel)*smoothstep(0.,.132,facing);
     float nearEdge=1.-smoothstep(.018,.083+waveSize*.068,waterDepth);
     float contact=nearEdge*smoothstep(.433,.849,n+noiseA.y+noiseB.y*.31);
     float cap=clamp(.371*wake.w*max(0.,.97+1.93*noiseC.z)+.263*contact,0.,.88);
@@ -274,18 +237,25 @@ export class River {
   private reuse=false
   private previous=new T.Vector3()
   private orientation=new T.Quaternion()
-  reflection=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType})
+  private disk:T.IUniform<number>
+  private side=0
+  reflection=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,generateMipmaps:true,
+    minFilter:T.LinearMipmapLinearFilter,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)})
   uniforms={
     reflected:{value:this.reflection.texture},
+    mirrorDepth:{value:this.reflection.depthTexture},
+    waterDetail:{value:1},
     mirrorWeight:{value:1},
     mirrorHeight:{value:0},
     mirrorClip:{value:new T.Matrix4()},
+    mirrorWorld:{value:new T.Matrix4()},
     pad:{value:new T.Vector2()},
     diving:{value:0},
     bottom:{value:null as T.Texture|null},
     cameraDepth:{value:null as T.Texture|null}
   }
   constructor(sky:Sky,lighting:Sunlight,contacts:ContactField){
+    this.disk=sky.params.sunDisk
     this.mirror.layers.enable(2)
     const wakes=this.wakes=new Wakes(sky)
     const uniforms={...sky.params,...this.uniforms,...lighting.params,...contacts.uniforms,
@@ -306,12 +276,15 @@ export class River {
     const offset=Math.min(Math.abs(p.z-riverZ(p.x)),Math.abs(p.x-226))
     const local=surface(p.x,p.z,w.time,w.weather.flood)
     u.diving.value=p.y<local?1:0
-    u.mirrorWeight.value=(1-smooth(31,67,h))*(1-smooth(46,102,offset))*smooth(.015,.237,h)
+    if(this.side!==u.diving.value)this.reuse=false
+    this.side=u.diving.value
+    const above=h*(this.side?-1:1)
+    u.mirrorWeight.value=(1-smooth(31,67,above))*(1-smooth(46,102,offset))*smooth(.014,.153,above)
   }
   reflect(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,scale:number){
     const u=this.uniforms
     this.wakes.render(renderer,c)
-    if(u.mirrorWeight.value<=.004){this.reuse=false;return}
+    if(u.mirrorWeight.value<=.004){u.mirrorWeight.value=0;this.reuse=false;return}
     // Project the previous planar reflection with its own view matrix. Keep
     // waves, foam and silt live. Never skip two frames or a rapid turn.
     if(this.stagger&&this.reuse&&c.position.distanceToSquared(this.previous)<.067&&
@@ -337,13 +310,16 @@ export class River {
     m.far=254
     m.updateMatrixWorld()
     m.updateProjectionMatrix()
-    u.mirrorClip.value.multiplyMatrices(m.projectionMatrix,m.matrixWorldInverse)
-    // An oblique near plane clips submerged terrain and legs in the reflection.
-    clip.set(level,-h+.036).applyMatrix4(m.matrixWorldInverse)
+    // Clip the opposite half-space. Looking up from below the water can
+    // reveal the river bed in total internal reflection.
+    clip.set(level,-h)
+    if(this.side)clip.negate()
+    clip.constant+=.036
+    clip.applyMatrix4(m.matrixWorldInverse)
     plane.set(clip.normal.x,clip.normal.y,clip.normal.z,clip.constant)
     corner.set(Math.sign(plane.x),Math.sign(plane.y),1,1).applyMatrix4(m.projectionMatrixInverse)
     const denom=plane.dot(corner)
-    if(denom<=.001){u.mirrorWeight.value=0;return}
+    if(denom<=.001){u.mirrorWeight.value=0;this.reuse=false;return}
     plane.multiplyScalar(2/denom)
     const e=m.projectionMatrix.elements
     e[2]=plane.x
@@ -351,9 +327,15 @@ export class River {
     e[10]=plane.z+1
     e[14]=plane.w
     m.projectionMatrixInverse.copy(m.projectionMatrix).invert()
+    u.mirrorClip.value.multiplyMatrices(m.projectionMatrix,m.matrixWorldInverse)
+    u.mirrorWorld.value.multiplyMatrices(m.matrixWorld,m.projectionMatrixInverse)
+    // Solar energy is integrated by the water BRDF. Exclude the bright
+    // sun disc from the mirrored sky to avoid counting the source twice.
+    const update=renderer.shadowMap.autoUpdate
     renderer.shadowMap.autoUpdate=false
+    this.disk.value=0
     renderer.setRenderTarget(this.reflection)
-    renderer.render(scene,m)
-    renderer.shadowMap.autoUpdate=true
+    try{renderer.render(scene,m)}
+    finally{this.disk.value=1;renderer.shadowMap.autoUpdate=update}
   }
 }
