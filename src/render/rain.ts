@@ -4,9 +4,10 @@ import { heating, vents } from '../sim/air.ts'
 import { ground } from '../terrain.ts'
 import type { World } from '../sim/world.ts'
 import { flowSource } from './river.ts'
+import { probe } from './radiance.ts'
 import { type Sky, skyParams } from './sky.ts'
 
-const fall=skyParams+flowSource+`
+const fall=skyParams+flowSource+probe+`
   uniform sampler2D floors;
   uniform sampler2D shelter;
   uniform vec2 origin;
@@ -147,6 +148,8 @@ const fall=skyParams+flowSource+`
     projected.xy+=mat2(axis.y,-axis.x,axis.x,axis.y)*(corner*size);
     gl_Position=projectionMatrix*projected;
     coord=corner;
+    vec3 bounce=indirectLight(normalize(cameraPosition-p));
+    material=material*.911+bounce*(drop?.39:submerged?.12:.048);
     colour=vec4(material,opacity*density);
   }
 `

@@ -37,6 +37,20 @@ await desktop(async ({page:p})=>{
   await p.evaluate(()=>window.game.compose())
   const rest=await probe('rest')
   assert.ok(rest.mean<.00015)
+  // Change only a corrective shape. The rig, camera, wind and clock stand
+  // still, so an implementation which only tracks bones will fail here.
+  await p.evaluate(()=>{
+    const g=window.game
+    const skin=g.rigs[0].meshes.get('Body')
+    const weights=skin.morphTargetInfluences
+    const keep=weights[0]
+    weights[0]=keep+.72
+    g.compose()
+    weights[0]=keep
+  })
+  const muscle=await probe('breath')
+  assert.ok(muscle.moved>50&&muscle.peak>.001)
+  await p.evaluate(()=>window.game.compose())
   await k.down('w')
   await k.down('Shift')
   await step(p,50)

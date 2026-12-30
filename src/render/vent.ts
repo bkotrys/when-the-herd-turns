@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { volcano } from '../terrain.ts'
 import { skyParams, type Sky } from './sky.ts'
+import { probe } from './radiance.ts'
 
 const vertexShader=`
   varying vec3 entry;
@@ -9,7 +10,7 @@ const vertexShader=`
     gl_Position=projectionMatrix*viewMatrix*vec4(entry,1.);
   }`
 
-const fragmentShader=skyParams+`
+const fragmentShader=skyParams+probe+`
   varying vec3 entry;
   uniform highp sampler3D densityVolume;
   uniform vec3 summit;
@@ -19,6 +20,7 @@ const fragmentShader=skyParams+`
   // Time drives the moving density rather than moving the whole plume.
   void main(){
     vec3 ray=normalize(entry-cameraPosition);
+    vec3 surround=indirectLight(-ray);
     vec3 inv=1./(ray+vec3(.0000001));
     vec3 next=(centre-entry+sign(inv)*extent)*inv;
     float path=min(min(next.x,next.y),next.z);
@@ -54,7 +56,7 @@ const fragmentShader=skyParams+`
       float alpha=1.-exp(-mass*stepLen*.133);
       float halo=.38+.623*shreds.g+.321*puff.b;
       float sun=clamp(.431+.842*dot(d,sunDirection.xz)/stem+.623*(shreds.a-.56),.0,1.);
-      vec3 ambient=mix(zenith*.34,horizon*.477,.57);
+      vec3 ambient=mix(zenith*.277,horizon*.388,.57)+surround*.131;
       vec3 colour=(ambient+sunPower*.073*sun)*halo;
       colour*=mix(vec3(1.,.976,.921),vec3(.533,.458,.422),ash);
       vec3 ember=vec3(1.,.192,.026)*(.6+.22*jet)*(.013+ash*.459);

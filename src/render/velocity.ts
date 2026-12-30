@@ -7,6 +7,10 @@ const bones=64, rows=128, stride=16*bones
 const previousSkin=`
   uniform highp sampler2D oldBones;
   uniform int boneRow;
+  #ifdef USE_MORPHTARGETS
+    uniform float oldShapes[MORPHTARGETS_COUNT];
+    uniform float oldBase;
+  #endif
   vec4 pastPosition(float bone,vec4 bind){
     ivec2 uv=ivec2(int(bone)*4,boneRow);
     return texelFetch(oldBones,uv,0)*bind.x+
@@ -15,14 +19,34 @@ const previousSkin=`
       texelFetch(oldBones,uv+ivec2(3,0),0)*bind.w;
   }
 `
+// Each target is fetched once, even when both poses are active. Eyelids
+// and membrane camber are absolute shapes. Muscle bulges are relative.
+const shapes=`
+  #ifdef USE_MORPHTARGETS
+    vec3 lastShape=transformed*oldBase;
+    transformed*=morphTargetBaseInfluence;
+    for(int i=0;i<MORPHTARGETS_COUNT;i++){
+      if(morphTargetInfluences[i]!=.0||oldShapes[i]!=.0){
+        vec3 p=getMorph(gl_VertexID,i,0).xyz;
+        lastShape+=p*oldShapes[i];
+        transformed+=p*morphTargetInfluences[i];
+      }
+    }
+  #endif
+`
 const comparePose=`
   #include <skinning_vertex>
   vPreviousShift=vec3(0.);
   if(boneRow>=0){
-    vec4 old=pastPosition(skinIndex.x,skinVertex)*skinWeight.x;
-    if(skinWeight.y>.0)old+=pastPosition(skinIndex.y,skinVertex)*skinWeight.y;
-    if(skinWeight.z>.0)old+=pastPosition(skinIndex.z,skinVertex)*skinWeight.z;
-    if(skinWeight.w>.0)old+=pastPosition(skinIndex.w,skinVertex)*skinWeight.w;
+    #ifdef USE_MORPHTARGETS
+      vec4 lastBind=bindMatrix*vec4(lastShape,1.);
+    #else
+      vec4 lastBind=skinVertex;
+    #endif
+    vec4 old=pastPosition(skinIndex.x,lastBind)*skinWeight.x;
+    if(skinWeight.y>.0)old+=pastPosition(skinIndex.y,lastBind)*skinWeight.y;
+    if(skinWeight.z>.0)old+=pastPosition(skinIndex.z,lastBind)*skinWeight.z;
+    if(skinWeight.w>.0)old+=pastPosition(skinIndex.w,lastBind)*skinWeight.w;
     // In attached bind mode the products are already in world space.
     // Motion of the root is included exactly once, even on a camera cut.
     if(old.w>.5)vPreviousShift=old.xyz-skinned.xyz;
@@ -34,6 +58,24 @@ interface Pose {
   index:number
   epoch:number
 }
+class Deformation {
+  weights:T.IUniform<Float32Array>
+  base={value:1}
+  mesh:T.SkinnedMesh
+  constructor(mesh:T.SkinnedMesh){
+    this.mesh=mesh
+    this.weights={value:new Float32Array(mesh.morphTargetInfluences!.length)}
+    this.save()
+  }
+  save(){
+    const values=this.mesh.morphTargetInfluences!
+    this.weights.value.set(values)
+    if(this.mesh.geometry.morphTargetsRelative)return
+    let remaining=1
+    for(let i=0;i<values.length;i++)remaining-=values[i]
+    this.base.value=remaining
+  }
+}
 
 /** World displacement, separate from the camera which is reconstructed
  * from the resolved depth. This attachment is written in the geometry pass,
@@ -42,6 +84,8 @@ export class Velocity {
   private pixels=new Float32Array(stride*rows)
   private atlas=new T.DataTexture(this.pixels,4*bones,rows,T.RGBAFormat,T.FloatType)
   private poses=new WeakMap<T.Bone,Pose>()
+  private shapes=new WeakMap<T.SkinnedMesh,Deformation>()
+  private blends:Deformation[]=[]
   private hooked=new WeakSet<T.Material>()
   private active:T.Skeleton[]=[]
   private epoch=0
@@ -50,7 +94,7 @@ export class Velocity {
   constructor(){
     this.atlas.needsUpdate=true
   }
-  private attach(m:T.Material,pose?:Pose){
+  private attach(m:T.Material,pose?:Pose,shape?:Deformation){
     if(this.hooked.has(m))return
     this.hooked.add(m)
     const compile=m.onBeforeCompile
@@ -61,7 +105,13 @@ export class Velocity {
       if(pose){
         shader.uniforms.oldBones={value:this.atlas}
         shader.uniforms.boneRow=pose.row
-        shader.vertexShader=previousSkin+shader.vertexShader.replace('#include <skinning_vertex>',comparePose)
+        if(shape){
+          shader.uniforms.oldShapes=shape.weights
+          shader.uniforms.oldBase=shape.base
+        }
+        shader.vertexShader=previousSkin+shader.vertexShader
+          .replace('#include <morphtarget_vertex>',shapes)
+          .replace('#include <skinning_vertex>',comparePose)
       }
       const moving=shader.vertexShader.includes('vPreviousShift')
       const varying=moving?'varying vec3 vPreviousShift;\n':''
@@ -85,7 +135,16 @@ export class Velocity {
   private collect=(o:T.Object3D)=>{
     if(!(o instanceof T.Mesh))return
     let pose:Pose|undefined
+    let shape:Deformation|undefined
     if(o instanceof T.SkinnedMesh){
+      if(o.morphTargetInfluences?.length){
+        shape=this.shapes.get(o)
+        if(!shape){
+          shape=new Deformation(o)
+          this.shapes.set(o,shape)
+        }
+        if(this.epoch>0)this.blends.push(shape)
+      }
       const root=o.skeleton.bones[0]
       pose=this.poses.get(root)
       if(!pose){
@@ -102,8 +161,8 @@ export class Velocity {
         }
       }
     }
-    if(Array.isArray(o.material))for(const m of o.material)this.attach(m,pose)
-    else this.attach(o.material,pose)
+    if(Array.isArray(o.material))for(const m of o.material)this.attach(m,pose,shape)
+    else this.attach(o.material,pose,shape)
   }
   prepare(scene:T.Scene){
     // Include hidden species, egg shells and nesting material before asking
@@ -116,9 +175,11 @@ export class Velocity {
     this.lastTime=time
     this.epoch++
     this.active.length=0
+    this.blends.length=0
     scene.traverseVisible(this.collect)
   }
   end(){
+    for(const shape of this.blends)shape.save()
     for(let i=0;i<this.active.length;i++){
       const s=this.active[i]
       if(s.boneMatrices)this.pixels.set(s.boneMatrices.subarray(0,s.bones.length*16),stride*i)

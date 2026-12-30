@@ -4,6 +4,7 @@ import type { World } from '../sim/world.ts'
 import type { Signal } from '../sim/animal.ts'
 import { surface } from '../terrain.ts'
 import { type Sky, skyParams } from './sky.ts'
+import { probe } from './radiance.ts'
 
 const count=4932
 const vertexShader=skyParams+`
@@ -63,7 +64,7 @@ const vertexShader=skyParams+`
     gl_Position=projectionMatrix*view;
   }
 `
-const fragmentShader=skyParams+`
+const fragmentShader=skyParams+probe+`
   varying vec2 coord;
   varying vec4 typeLife;
   varying vec3 hue;
@@ -73,11 +74,14 @@ const fragmentShader=skyParams+`
     float kind=typeLife.x;
     float seed=typeLife.y;
     float alpha=typeLife.z;
-    vec3 c=hue;
+    vec3 normal=normalize(vec3(coord,sqrt(max(.0,1.-r)))*mat3(viewMatrix));
+    vec3 bounce=indirectLight(normal);
+    vec3 c=hue*(.83+.47*bounce);
     if(kind<.5){
       float g=dot(coord-vec2(.17,.57),coord-vec2(.17,.57));
       float lens=exp(-19.*g);
-      c*=.77+.47*r;
+      vec3 reflected=radiance(reflect(vec3(.0,.0,-1.)*mat3(viewMatrix),normal),.174);
+      c=mix(c*(.77+.47*r),reflected,.074+.38*r*r);
       c+=sunPower*lens*(.113+.721*seed);
       alpha*=1.-smoothstep(.42,.99,r);
     }else if(kind>1.5&&kind<2.5){

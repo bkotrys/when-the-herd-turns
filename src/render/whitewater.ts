@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { random } from '../math.ts'
 import { flowSource } from './river.ts'
+import { probe,dielectric } from './radiance.ts'
 import { skyParams, type Sky } from './sky.ts'
 
 const fall=skyParams+flowSource+`
@@ -47,7 +48,7 @@ const sheetVertex=fall+`
     gl_Position=projectionMatrix*viewMatrix*worldPosition;
   }
 `
-const sheetFragment=fall+`
+const sheetFragment=fall+probe+dielectric+`
   #include <common>
   #include <packing>
   #include <shadowmap_pars_fragment>
@@ -81,21 +82,30 @@ const sheetFragment=fall+`
     float cloud=smoothstep(.283,.762,foam+(.19*disperse+.149*jet-.21)+.41*(drag-.5));
     float fibrous=tubes.y*.476+rip.x*.271+rip.z*.163+fine.y*.09;
     float light=selfShade();
+    vec3 n=normalize(cross(dFdx(vPosition),dFdy(vPosition)));
+    vec3 ray=normalize(cameraPosition-vPosition);
+    // Break the specular lobe along stretched, falling filaments.
+    vec3 gradient=vec3(fine.x-.5,.231*(tubes.z-.5),rip.y-.5);
+    n=normalize(n+(gradient-n*dot(n,gradient))*(.94+.37*jet));
+    float rough=.168+.426*cloud+.217*disperse;
     vec3 dark=mix(vec3(.063,.133,.123),vec3(.113,.276,.239),fibrous)*(.16+.84*airClock.y);
     vec3 ambient=mix(zenith*.438,horizon*.756,.66)*(.66+body.x*.389);
+    ambient=mix(ambient,indirectLight(n),.438);
     vec3 pearl=ambient*.861+light*sunPower*.138+airClock.w*vec3(.34,.45,.56);
     float peak=smoothstep(.712,.921,fine.z+.31*rip.y)*smoothstep(.376,.86,drag);
     vec3 colour=mix(dark,pearl,.116+.796*cloud+.088*peak);
     colour*=.548+.588*drag+.322*(fine.y-.5);
     colour*=.719+.281*smoothstep(.0,.48,depth);
-    vec3 n=normalize(cross(dFdx(vPosition),dFdy(vPosition)));
-    vec3 ray=normalize(cameraPosition-vPosition);
-    float edge=pow(1.-clamp(abs(dot(n,ray)),.0,1.),3.);
-    colour+=edge*ambient*.166;
-    colour+=peak*light*sunPower*(.091+.181*edge);
+    float edge=surfaceFresnel(.02037,abs(dot(n,ray)));
+    vec3 reflected=radiance(reflect(-ray,n),rough);
+    colour=mix(colour,reflected,edge*(1.-cloud*.71));
+    colour+=light*sunPower*(min(.88,directGGX(n,ray,sunDirection,rough,.02037))+.051*peak);
     float alpha=smoothstep(.0,.37,depth+.19*(rip.z-.56));
     if(layer<.1){
       if(alpha<.291+.216*jet*drag)discard;
+      #ifdef CAPTURE_SURFACES
+        recordSurface(n,rough,.02037);
+      #endif
       gl_FragColor=vec4(colour,1.);
     }else{
       float puff=smoothstep(.36,.715,drag*.752+foam*.687-.241);
@@ -149,13 +159,14 @@ const mistVertex=fall+`
     vDrop=vec3(uv,alpha*smoothstep(.37,2.,-view.z));
   }
 `
-const mistFragment=fall+`
+const mistFragment=fall+probe+`
   varying float vapor;
   void main(){
     vec2 uv=2.*vDrop.xy-1.;
     float d=dot(uv,uv);
     if(d>.992)discard;
-    vec3 glint=mix(horizon,zenith,.47)*.481+sunPower*.021;
+    vec3 glint=mix(horizon,zenith,.47)*.351+sunPower*.021+
+      indirectLight(normalize(cameraPosition-vPosition))*.237;
     glint*=1.+.892*(1.-vapor);
     vec3 turbulence=texture2D(worldNoise,vDrop.xy*.129+vPosition.xz*.066).gab;
     float mask=1.-smoothstep(.0,1.,d);
