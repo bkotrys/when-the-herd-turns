@@ -38,10 +38,16 @@ export class Branches {
     const front=V(),across=V(),around=V(),n=V(),pos=V(),tone=V()
     const base=path[0],phase=.43*base.x+2*base.y+.68*base.z
     let along=0
-    const repeat=Math.max(.083,Math.round(radii[0]*TAU*.69))
+    const circumference=radii[0]*TAU*.69
+    const repeat=circumference<.72?Math.max(.061,circumference):Math.round(circumference)
     for(let i=0;i<rows;i++){
       const p=path[i],r=radii[i]
-      front.subVectors(path[Math.min(rows-1,i+1)],path[Math.max(0,i-1)]).normalize()
+      const prev=Math.max(0,i-1),next=Math.min(rows-1,i+1)
+      front.subVectors(path[next],path[prev])
+      // The surface normal of a narrowing branch leans towards its tip.
+      // Include the change in radius in the normal and the tangent frame.
+      const taper=clamp((radii[prev]-radii[next])/Math.max(.001,front.length()),-.76,.93)
+      front.normalize()
       if(!i)across.crossVectors(front,Math.abs(front.z)<.88?Z:Y).normalize()
       else{
         across.addScaledVector(front,-across.dot(front)).normalize()
@@ -60,7 +66,7 @@ export class Branches {
         pos.copy(p).addScaledVector(n,Math.max(.0008,r*knurl))
         const slope=foot*1.63*Math.cos(5*a+phase+.181*Math.sin(.63*p.y))*Math.sqrt(flare)
         n.addScaledVector(across,y*slope).addScaledVector(around,-x*slope)
-        n.addScaledVector(front,.42*foot*flare).normalize()
+        n.addScaledVector(front,taper+.42*foot*flare).normalize()
         tone.copy(colour).multiplyScalar((1-root*.361)*(.941+.073*Math.cos(a*9+phase)+.083*(knurl-1)))
         this.point(pos,n,phase+j/sides*repeat,uvY,tone,stiffness*Math.max(0,p.y)**2,0)
         if(i&&j){

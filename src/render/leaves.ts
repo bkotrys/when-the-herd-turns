@@ -209,7 +209,7 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+`
 const woodVary=`
   varying vec3 barkWorld;
   varying vec3 barkUp;
-  varying vec3 stem;
+  varying vec2 stem;
 `
 
 const maps=new Map<string,Promise<T.Texture>>()
@@ -281,6 +281,14 @@ export class Leaves {
       this.wood.onBeforeCompile=shader=>{
         Object.assign(shader.uniforms,this.uniforms)
         shader.vertexShader=wind+woodVary+shader.vertexShader
+          .replace('#include <uv_vertex>',`
+            #include <uv_vertex>
+            #if defined(USE_INSTANCING) && !defined(CUTTINGS)
+              // A fixed offset per tree hides repeated knots. Detached
+              // boughs retain their original grain as they move.
+              if(flex.y>=.0)vMapUv+=fract(mat2(.149,.593,.349,.294)*instanceMatrix[3].xz);
+            #endif
+          `)
           .replace('#include <begin_vertex>', 'vec3 transformed=bendPlant(position);')
           .replace('#include <project_vertex>',`
             #include <project_vertex>
@@ -289,7 +297,7 @@ export class Leaves {
               space=instanceMatrix*space;
             #endif
             barkWorld=(modelMatrix*space).xyz;
-            stem=position;
+            stem=vec2(flex.y,position.y);
             barkUp=inverseTransformDirection(transformedNormal,viewMatrix);
           `)
         shader.fragmentShader=skyParams+coverage+woodVary+barkTrace+fadeShadows(shader.fragmentShader,'barkWorld')

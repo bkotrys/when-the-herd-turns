@@ -63,7 +63,7 @@ export const barkSample=`
   vec3 dxWood=dFdx(barkWorld),dyWood=dFdy(barkWorld);
   vec3 observer=cameraPosition-barkWorld;
   float separation=length(observer);
-  float reliefGain=reliefDetail*(1.-smoothstep(3.,11.,separation));
+  float reliefGain=stem.x<-.5?.0:reliefDetail*(1.-smoothstep(3.,11.,separation));
   float grooveShadow;
   vec3 surfaceUp=normalize(barkUp);
   vec2 barkUV=traceBark(normalMap,vMapUv,bu,bv,observer/max(.001,separation),
@@ -107,6 +107,25 @@ export const barkColour=`
   vec3 velvet=diffuseColor.rgb*vec3(.591,.954,.379)+vec3(.051,.076,.019)*moss.x;
   diffuseColor.rgb=mix(diffuseColor.rgb,velvet,cover);
   diffuseColor.rgb*=(1.-wet*.342)*(.794+.427*moss.x);
+  if(stem.x<-.5){
+    // The broken face has its own UV disc and exposed end grain, not
+    // the longitudinal ridges of the outer bark.
+    vec2 p=(vMapUv-.5)*2.;
+    vec3 split=textureGrad(worldNoise,p*.122,bu*.244,bv*.244).gba;
+    float r=length(p)+.087*(split.y-.5)+.036*sin(p.x*11.+p.y);
+    float ring=sin(63.*r+5.4*split.z);
+    float line=smoothstep(.425,.987,ring);
+    float width=length(bu)+length(bv);
+    float grain=1.-smoothstep(.017,.062,width);
+    vec3 wood=mix(vec3(.073,.037,.018),vec3(.193,.125,.061),smoothstep(.0,.891,r));
+    float crack=barkRise(woodRelief.a);
+    wood*=1.-.208*line*grain;
+    wood*=clamp(.431+.98*split.y+.217*split.z+crack*2.43,.107,1.816);
+    wood*=1.-.773*smoothstep(.633,.933,r);
+    diffuseColor.rgb=wood*vColor.rgb*(1.-.418*wet);
+    fibres=(p*ring*.066+(split.yz-.5)*.372+(woodRelief.xy-.5)*1.41)*grain;
+    woodRelief=vec4(.5,.5,.843,.65);
+  }
 `
 
 export const barkNormal=`

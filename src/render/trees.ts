@@ -50,6 +50,82 @@ function broken(b:Branches,p:Vec,yaw:number,reach:number,r:number,tier:Tier,colo
   }
 }
 
+// Tear the last ring of a limb along its fibres and close it with a
+// separate sapwood surface. Its rim shares the bark's displacement.
+// Woody vertices never flutter, leaving flex.y available to mark a cut.
+function fracture(b:Branches,p:Vec,q:Vec,sides:number,r:number,seed:number,stiffness=.00041){
+  const u=random(seed)
+  const normal=q.clone().sub(p).normalize()
+  const start=b.positions.length/3-sides-1
+  const wood=pigment(.827+.23*u(),1.06,.96,.88)
+  const tooth=Math.floor(sides*u())
+  const bias=u()*TAU
+  const rim:Vec[]=[]
+  const lip:Vec[]=[]
+  const grain:Vec[]=[]
+  for(let i=0;i<sides;i++){
+    const index=start+i,j=index*3
+    const a=TAU*i/sides
+    const split=(i===tooth?.966:u()*.83-.43+.227*Math.sin(a+bias))*r
+    const v=V(b.positions[j],b.positions[j+1],b.positions[j+2])
+    const offset=v.clone().sub(q)
+    v.addScaledVector(normal,split)
+    v.addScaledVector(offset,(u()-.5)*.177)
+    const lift=stiffness*Math.max(0,v.y)**2
+    v.toArray(b.positions,j)
+    b.motion[index*2]=lift
+    if(!i){
+      v.toArray(b.positions,(start+sides)*3)
+      b.motion[2*(start+sides)]=lift
+    }
+    rim.push(v)
+    lip.push(v.clone().addScaledVector(offset,-.12-u()*.41).addScaledVector(normal,-(.12+u()*.43)*r))
+    grain.push(wood.clone().multiplyScalar(.5+.473*u()))
+  }
+  // The cut is cupped. Each wedge has different normals on its two
+  // exposed planes so the high spots catch the sun at different times.
+  const pit=q.clone().addScaledVector(normal,-.34*r)
+  const point=(v:Vec,n:Vec,i:number,s:number)=>{
+    const a=TAU*i/sides
+    b.point(v,n,.5+s*Math.cos(a),.5+s*Math.sin(a),grain[i],stiffness*Math.max(0,v.y)**2,-1)
+  }
+  for(let i=0;i<sides;i++){
+    const j=(i+1)%sides
+    const base=b.positions.length/3
+    const edge=rim[j].clone().sub(rim[i])
+    const side=edge.cross(lip[i].clone().sub(rim[i])).normalize()
+    const out=lip[i].clone().sub(pit).cross(lip[j].clone().sub(pit)).normalize()
+    point(rim[i],side,i,.49)
+    point(rim[j],side,j,.49)
+    point(lip[i],side,i,.34)
+    point(lip[j],side,j,.34)
+    point(lip[i],out,i,.34)
+    point(lip[j],out,j,.34)
+    point(pit,out,i,0)
+    b.indices.push(base,base+1,base+2,base+2,base+1,base+3,base+4,base+5,base+6)
+  }
+}
+
+function scar(b:Branches,p:Vec,trunk:number,angle:number,reach:number,r:number,tier:Tier,seed:number){
+  const u=random(seed)
+  const lean=(u()-.4)*.443
+  const from=p.clone().add(polar(angle,.58*trunk,.0))
+  const joint=p.clone().add(polar(angle,1.016*trunk,lean*trunk*.64))
+  const elbow=joint.clone().add(polar(angle+.091,reach*.383,reach*(.041+lean*.43)))
+  const tip=joint.clone().add(polar(angle+.28*(u()-.51),reach,reach*(.169+lean)))
+  const sides=tier===0?14:7
+  const width=r*(.323+u()*.29)
+  const wood=bark.clone().multiplyScalar(.849+u()*.357)
+  const collar=at(joint,elbow,.38)
+  b.limb([from,joint,collar,elbow,tip],[2.29*r,1.553*r,1.046*r,.733*r,width],sides,wood)
+  fracture(b,elbow,tip,sides,width,seed+63)
+  if(tier===0&&reach>.47&&u()>.37){
+    const twin=elbow.clone().add(polar(angle+.83,.286*reach,.187*reach))
+    b.limb([elbow,twin],[r*.475,r*.244],5,wood)
+    fracture(b,elbow,twin,5,r*.244,seed+182)
+  }
+}
+
 function bow(wood:Branches,green:Branches,p:Vec,angle:number,l:number,dy:number,sag:number,r:number,
     slot:number,seed:number,tier:Tier,tone:number){
   const u=random(seed)
@@ -136,7 +212,7 @@ function conifer(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
   for(let i=0;i<18;i++){
     const t=.047+lower*(i+.411*u())/18
     const l=.174+u()*.48+(i/18)**3*.94,r=.063+.047*u()
-    if(!simple)broken(wood,axis(t),i*2.41,l,r,tier)
+    if(!simple&&i%3!==1)scar(wood,axis(t),radius(t),i*2.41,l*.429,r*.87,tier,seed*29+i)
   }
   // Alternate clustered whorls with gaps left by old, shed lower branches.
   function leader(skeleton:(t:number)=>Vec,low:number,reach:number,total:number,randomSeed:number){
@@ -276,8 +352,10 @@ function snag(wood:Branches,green:Branches,seed:number,tier:Tier){
   const q=polar(seed*.945,u()*.86+.129,h)
   const {chain,radii}=curved(V(0,-1.417,0),q,11,.521,.169,.0,.231)
   chain.push(q.clone().add(V(.073,.286,.042)))
-  radii.push(.018)
-  wood.limb(chain,radii,tier===0?13:7,silver,.00013,.29,1.83)
+  radii.push(.147)
+  const sides=tier===0?13:7
+  wood.limb(chain,radii,sides,silver,.00013,.29,1.83)
+  fracture(wood,q,chain[chain.length-1],sides,.147,seed*103,.00013)
   feet(wood,random(seed),.47,6,tier)
   for(let i=0;i<7;i++){
     const p=chain[4+i]
@@ -285,7 +363,9 @@ function snag(wood:Branches,green:Branches,seed:number,tier:Tier){
     const heading=seed+i*2.319
     const tip=p.clone().add(polar(heading,length,2.423*u()))
     const limb=curved(p,tip,5,.138,.047,-.348,.191)
-    wood.limb(limb.chain,limb.radii,tier===0?7:4,silver)
+    const count=tier===0?7:4
+    wood.limb(limb.chain,limb.radii,count,silver)
+    fracture(wood,limb.chain[limb.chain.length-2],tip,count,.047,seed+19*i)
     broken(wood,limb.chain[3],heading+1.675,.713,.082,tier,silver)
     if(i===2||i===5){
       const a=limb.chain[4]
