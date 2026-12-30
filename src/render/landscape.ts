@@ -42,7 +42,8 @@ export class Landscape {
     this.frame=new Frame(this.sky,this.soil.contacts)
     this.rapids=new Whitewater(scene,this.sky)
     this.storm=new Discharge(scene)
-    this.particles=new Airborne(this.frame.composite,this.sky,this.soil.shelter,this.frame.water.uniforms.diving)
+    this.particles=new Airborne(this.frame.composite,this.sky,this.soil.shelter,
+      this.frame.water.uniforms.diving,this.frame.temporal.reprojection)
     this.silver=new Silver(scene,world.shoals.fish.length)
     this.small=new SmallGame(scene)
     this.nursery=new Nursery(scene,world,this.sky.params.worldNoise.value)

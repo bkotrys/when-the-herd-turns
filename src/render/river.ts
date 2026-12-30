@@ -8,6 +8,7 @@ import { depthSource, sunSource, type Sunlight } from './lighting.ts'
 import { caustics, rings } from './caustics.ts'
 import { interfaceOptics } from './interface.ts'
 import { Wakes } from './wakes.ts'
+import {reprojection,compositeMotion} from './reprojection.ts'
 import { contactSource,type ContactField } from './contact.ts'
 
 export const flowSource=`
@@ -23,18 +24,19 @@ export const flowSource=`
   float plunge(vec2 p){
     return (1.-smoothstep(1.13,11.31,abs(p.x+207.81)))*smoothstep(-6.,-1.7,p.y)*(1.-smoothstep(17.,21.,p.y))*step(-213.,p.x);
   }
-  vec3 swell(vec2 p){
-    vec3 phase=vec3(dot(p,vec2(.88,.51)),dot(p,vec2(.34,-.77)),dot(p,vec2(2.07,-.12)))-airClock.x*vec3(1.9,1.44,3.1);
+  vec3 swellAt(vec2 p,float t){
+    vec3 phase=vec3(dot(p,vec2(.88,.51)),dot(p,vec2(.34,-.77)),dot(p,vec2(2.07,-.12)))-t*vec3(1.9,1.44,3.1);
     vec3 amplitude=vec3(.026,.022,.008)*(1.+2.4*smoothstep(198.,267.,p.x));
     vec3 slope=cos(phase)*amplitude;
     vec3 v=vec3(dot(sin(phase),amplitude),dot(slope,vec3(.88,.34,2.07)),dot(slope,vec3(.51,-.77,-.12)));
     float boil=plunge(p);
     if(boil>.001){
-      float a=2.07*p.x+1.73*p.y-6.31*airClock.x,b=p.y*4.68-.71*p.x-4.133*airClock.x;
+      float a=2.07*p.x+1.73*p.y-6.31*t,b=p.y*4.68-.71*p.x-4.133*t;
       v+=boil*vec3(.138*sin(a)+.066*cos(b),.286*cos(a)+.047*sin(b),.239*cos(a)-.309*sin(b));
     }
     return v;
   }
+  vec3 swell(vec2 p){return swellAt(p,airClock.x);}
 `
 const common=skyParams+flowSource+`
   varying vec3 vSurface;
@@ -66,7 +68,7 @@ const vertexShader=common+`
   }
 `
 
-const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contactSource+`
+const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contactSource+reprojection+compositeMotion+`
   uniform sampler2D bottom;
 `+interfaceOptics+`
   void main(){
@@ -142,7 +144,8 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contact
     float agitation=clamp(.24*waveSize+.371*moisture.y+.227*wake.a,.0,1.);
     float rough=.104+.188*agitation+.059*smoothstep(18.,96.,dist);
     vec3 r=reflect(ray,normal);
-    vec3 mirror=waterReflection(p,r,dist,rough,scatter,extinction);
+    vec3 reflectedSpeed;
+    vec3 mirror=waterReflection(p,r,dist,rough,scatter,extinction,reflectedSpeed);
     if(diving>.5&&fresnel<.99999)colour=airBeyond(uv,p,transmitted,depth);
     colour=mix(colour,mirror,fresnel);
     if(diving<.5){
@@ -197,6 +200,26 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contact
       colour=mix(colour,vec3(.041,.238,.218)*(.097+.903*airClock.y),.236*(1.-apron)*sqrt(aeration));
     }
     colour=mix(sand,colour,smoothstep(.0,.053,depth));
+    // The strongest contributor follows its own previous position. The
+    // stream glides over a still bed, while a wading foot and its virtual
+    // reflection can move in an entirely different direction.
+    vec3 speed=vec3(.0,.0,1.);
+    if(enableHistory>.5){
+      vec2 drift=-vec2(.446,.0276)*flow*frameInterval;
+      float dy=swellAt(p.xz+drift,time-frameInterval).x-waves.x;
+      speed=pixelMotion(p,vec3(drift.x,dy,drift.y));
+      vec2 fromBed=speed.xy;
+      float clear=(1.-fresnel)*transmission.g*(1.-froth);
+      if(diving<.5&&clear>.063&&dist<57.){
+        vec3 hit=fromDepth(sampleUV,textureLod(cameraDepth,sampleUV,.0).r);
+        vec3 delta=textureLod(displacement,sampleUV,.0).xyz;
+        vec3 bed=pixelMotion(hit,delta);
+        fromBed=mix(speed.xy,bed.xy,step(.001,bed.z)*smoothstep(.063,.81,clear));
+      }
+      float mirrorShare=reflectedSpeed.z*(1.-froth)*smoothstep(.053,.761,fresnel);
+      speed.xy=mix(fromBed,reflectedSpeed.xy,mirrorShare);
+    }
+    historyMotion=vec4(speed,1.);
     // Alpha tags the water for temporal rejection. This is an opaque pass.
     gl_FragColor=vec4(max(colour,vec3(.0)),0.);
   }
@@ -239,10 +262,12 @@ export class River {
   private orientation=new T.Quaternion()
   private disk:T.IUniform<number>
   private side=0
-  reflection=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,generateMipmaps:true,
+  reflection=new T.WebGLRenderTarget(1,1,{count:2,type:T.HalfFloatType,generateMipmaps:true,
     minFilter:T.LinearMipmapLinearFilter,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)})
   uniforms={
     reflected:{value:this.reflection.texture},
+    mirrorMotion:{value:this.reflection.textures[1]},
+    motionAge:{value:1},
     mirrorDepth:{value:this.reflection.depthTexture},
     waterDetail:{value:1},
     mirrorWeight:{value:1},
@@ -255,6 +280,8 @@ export class River {
     cameraDepth:{value:null as T.Texture|null}
   }
   constructor(sky:Sky,lighting:Sunlight,contacts:ContactField){
+    this.reflection.textures[1].generateMipmaps=false
+    this.reflection.textures[1].minFilter=T.LinearFilter
     this.disk=sky.params.sunDisk
     this.mirror.layers.enable(2)
     const wakes=this.wakes=new Wakes(sky)
@@ -290,8 +317,10 @@ export class River {
     if(this.stagger&&this.reuse&&c.position.distanceToSquared(this.previous)<.067&&
       1-Math.abs(c.quaternion.dot(this.orientation))<.00031){
       this.reuse=false
+      u.motionAge.value=0
       return
     }
+    u.motionAge.value=1
     this.previous.copy(c.position)
     this.orientation.copy(c.quaternion)
     this.reuse=true

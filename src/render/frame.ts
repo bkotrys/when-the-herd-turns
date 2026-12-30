@@ -9,6 +9,7 @@ import {pass} from './fullscreen.ts'
 import {Photometry} from './photometry.ts'
 import {TemporalAA} from './resolve.ts'
 import {Velocity} from './velocity.ts'
+import {reprojection,compositeMotion} from './reprojection.ts'
 import {localRays} from './rays.ts'
 
 function hdr(samples=0,count=1){
@@ -16,11 +17,21 @@ function hdr(samples=0,count=1){
     type:T.HalfFloatType,samples,count,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)
   })
 }
-const copySource=`
-  uniform sampler2D cameraDepth;
+const copySource=depthSource+reprojection+compositeMotion+`
+  uniform sampler2D displacement;
+  uniform mat4 previousFromHere;
   uniform sampler2D bottom;
   void main(){
-    gl_FragDepth=texture2D(cameraDepth,screen).x;
+    float d=texture2D(cameraDepth,screen).x;
+    gl_FragDepth=d;
+    vec3 speed=vec3(0.,0.,1.);
+    if(enableHistory>.5){
+      vec4 old=previousFromHere*vec4(screen*2.-1.,d*2.-1.,1.);
+      vec3 delta=texture2D(displacement,screen).xyz;
+      old+=previousStable*vec4(delta/max(.001,perspectiveDepth(screen,d)),0.);
+      speed=old.w>.001?vec3(old.xy/old.w*.5+.5-screen,old.w):vec3(0.);
+    }
+    historyMotion=vec4(speed,1.);
     gl_FragColor=vec4(texture2D(bottom,screen).rgb,1.);
   }
 `
@@ -253,7 +264,7 @@ export class Frame {
   dry=hdr(4,3)
   motion=new Velocity()
   private cold=true
-  wet=hdr()
+  wet=hdr(0,2)
   air=soft()
   lighting=new Sunlight()
   water:River
@@ -276,13 +287,17 @@ export class Frame {
     const uniforms={...sky.params,...this.lighting.params,glass:{value:this.glass},
       source:{value:this.wet.texture},cameraDepth:{value:this.wet.depthTexture},
       atmosphere:{value:this.air.texture},displacement:{value:this.dry.textures[1]},
+      motionField:{value:this.wet.textures[1]},
       geometryBuffer:{value:data},rayQuality:{value:this.rayQuality},under:river.uniforms.diving}
     river.uniforms.bottom.value=this.dry.texture
     river.uniforms.cameraDepth.value=this.dry.depthTexture
-    this.copy=pass(copySource,river.uniforms,true)
+    this.temporal=new TemporalAA(uniforms)
+    this.wet.textures[1].name='UV motion and previous depth ratio'
+    const projection=this.temporal.reprojection
+    Object.assign(river.mesh.material.uniforms,projection,{displacement:uniforms.displacement})
+    this.copy=pass(copySource,{...uniforms,...projection,...river.uniforms},true)
     this.composite.add(this.copy,river.mesh)
     this.mist=pass(atmosphere,uniforms)
-    this.temporal=new TemporalAA(uniforms)
     const lens={source:{value:this.temporal.frame.texture},texel:this.lighting.params.texel}
     this.photometry=new Photometry({...lens,airClock:sky.params.airClock})
     this.display=pass(display,{...lens,...this.photometry.params})

@@ -5,9 +5,10 @@ import { ground } from '../terrain.ts'
 import type { World } from '../sim/world.ts'
 import { flowSource } from './river.ts'
 import { probe } from './radiance.ts'
+import {reprojection,compositeMotion} from './reprojection.ts'
 import { type Sky, skyParams } from './sky.ts'
 
-const fall=skyParams+flowSource+probe+`
+const fall=skyParams+flowSource+probe+reprojection+`
   uniform sampler2D floors;
   uniform sampler2D shelter;
   uniform vec2 origin;
@@ -19,6 +20,7 @@ const fall=skyParams+flowSource+probe+`
   attribute float kind;
   varying vec2 coord;
   varying vec4 colour;
+  varying vec3 driftMotion;
   void main(){
     gl_Position=vec4(0.,0.,2.,1.);
     float t=airClock.x;
@@ -64,7 +66,10 @@ const fall=skyParams+flowSource+probe+`
       p.y=vent.y+height-.37*cos(t*3.1+grain.y*6.283);
       fade=(1.-smoothstep(23.,39.,length(p.xz-cameraPosition.xz)))*smoothstep(1.3,4.,height)*(1.-smoothstep(26.,36.,height));
       if(fade<.002)return;
-      speed=vec3(vortex.y*2.,1.4,-vortex.x*2.);
+      float climb=1.59+grain.x*.93;
+      vec2 lateral=vec2(vortex.y,-vortex.x)*r*(.356+grain.x*.146+.061*climb)
+        +climb*(vortex*.147*(.09+grain.x*.731)+.276*horizontal);
+      speed=vec3(lateral.x,climb+1.147*sin(t*3.1+grain.y*6.283),lateral.y);
       float twinkle=.23+.77*pow(.5+.5*cos(phi*1.7+t*4.),2.);
       float halo=pow(max(0.,dot(normalize(p-cameraPosition),sunDirection)),6.);
       material=vec3(.633,.454,.249)*airClock.y+sunPower*(.226+halo*.471);
@@ -79,6 +84,9 @@ const fall=skyParams+flowSource+probe+`
       float y=water-below+.103*sin(t*.921+k);
       if(y>water-.016||y<earth+.039)return;
       p.y=y;
+      float past=swellAt(spot,t-.01).x;
+      speed=vec3(.09+.71*current(centre)+.1462*cos(t*.43+grain.w*104.),
+        -.039+.09486*cos(t*.921+k)+(swell(spot).x-past)*100.,.1368*cos(t*.72+grain.x*52.));
       float shine=pow(.5+.5*cos(k+t*(.74+grain.w*1.12)),3.);
       width=.0021+grain.w*grain.w*.0061;
       opacity=(.221+.289*shine)*smoothstep(.0,.32,below)*(1.-smoothstep(6.7,7.7,below));
@@ -95,14 +103,14 @@ const fall=skyParams+flowSource+probe+`
         vec2 lateral=vec2(sin(heading),cos(heading))*(.79+.86*grain.w);
         p.xz+=lateral*age;
         p.y+=age*(1.053+.97*grain.x-4.905*age);
-        speed=vec3(lateral.x,1.386-9.81*age,lateral.y);
+        speed=vec3(lateral.x,1.053+.97*grain.x-9.81*age,lateral.y);
         opacity=(1.-smoothstep(.063,.174,age))*(.52+.47*grain.w);
         width=.0081+.0068*grain.x;
         streak=.0083;
       }else{
         p.y+=y;
         p.xz-=horizontal*y/rate*(.611+grain.x*.54);
-        speed=vec3(horizontal.x,-rate,horizontal.y);
+        speed=vec3(horizontal.x*(.611+grain.x*.54),-rate,horizontal.y*(.611+grain.x*.54));
         width=.00126+.00163*grain.y;
         streak=.0041+.0081*grain.w;
         opacity=(.089+.192*grain.w)*smoothstep(.0,.83,26.-air);
@@ -113,7 +121,8 @@ const fall=skyParams+flowSource+probe+`
       float height=mod(grain.z*22.-t*(1.72+grain.w*.91),22.);
       p.y+=height+max(.0,altitude-9.);
       p.xz+=vec2(.31*sin(t+grain.z*512.),.48*cos(t*1.6+grain.x*77.61));
-      speed=vec3(horizontal.x,-1.,horizontal.y);
+      speed=vec3(.81*horizontal.x+.31*cos(t+grain.z*512.),-1.72-grain.w*.91,
+        .81*horizontal.y-.768*sin(t*1.6+grain.x*77.61));
       width=.007+.012*grain.w;
       streak=.0019;
       opacity=.847*moisture.w*smoothstep(.04,.53,height)*(1.-smoothstep(19.,22.,height));
@@ -124,6 +133,9 @@ const fall=skyParams+flowSource+probe+`
       float k=t*(1.72+1.62*grain.w)+grain.z*327.;
       p.y+=.22+grain.z*4.44+.38*sin(k*.57)+.08*cos(4.79*k);
       p.xz+=vec2(.336*sin(k)+.151*sin(k*2.7),.38*cos(k*.73)+.173*cos(k*2.49));
+      speed=vec3(.336*cos(k)+.4077*cos(k*2.7),.2166*cos(k*.57)-.3832*sin(4.79*k),
+        -.2774*sin(k*.73)-.43077*sin(k*2.49))*(1.72+1.62*grain.w);
+      speed.xz+=horizontal*.372;
       width=.0024+.0061*grain.w;
       vec3 line=normalize(p-cameraPosition);
       float halo=pow(max(0.,dot(line,sunDirection)),7.);
@@ -151,15 +163,18 @@ const fall=skyParams+flowSource+probe+`
     vec3 bounce=indirectLight(normalize(cameraPosition-p));
     material=material*.911+bounce*(drop?.39:submerged?.12:.048);
     colour=vec4(material,opacity*density);
+    driftMotion=pixelMotion(p,-speed*frameInterval);
   }
 `
-const drops=`
+const drops=compositeMotion+`
   varying vec2 coord;
   varying vec4 colour;
+  varying vec3 driftMotion;
   void main(){
     float d=dot(coord,coord);
     if(d>=1.)discard;
     gl_FragColor=vec4(colour.rgb,colour.a*(1.-smoothstep(.0,1.,d)));
+    historyMotion=vec4(driftMotion,gl_FragColor.a);
   }
 `
 
@@ -170,7 +185,7 @@ export class Airborne {
   center=new T.Vector2(1000,1000)
   mesh:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
   height=new T.DataTexture(this.surface,n,n,T.RedFormat,T.HalfFloatType)
-  constructor(scene:T.Scene,sky:Sky,shelter:T.DataTexture,diving:T.IUniform<number>){
+  constructor(scene:T.Scene,sky:Sky,shelter:T.DataTexture,diving:T.IUniform<number>,motion:Record<string,T.IUniform>){
     this.height.magFilter=this.height.minFilter=T.LinearFilter
     const u=random(8079),count=pollen+flakes+downpour
     const g=new T.InstancedBufferGeometry(),quad=new T.PlaneGeometry(1,1)
@@ -183,7 +198,7 @@ export class Airborne {
     const material=new T.ShaderMaterial({
       vertexShader:fall,fragmentShader:drops,
       transparent:true,depthWrite:false,
-      uniforms:{...sky.params,diving,source:{value:vents.map(v=>new T.Vector4(v.x,v.y,v.z,v.r))},
+      uniforms:{...sky.params,...motion,diving,source:{value:vents.map(v=>new T.Vector4(v.x,v.y,v.z,v.r))},
         heat:{value:0},origin:{value:this.center},shelter:{value:shelter},floors:{value:this.height},px:{value:.001}}
     })
     this.mesh=new T.Mesh(g,material)

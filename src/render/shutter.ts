@@ -3,9 +3,7 @@ import {depthSource} from './lighting.ts'
 /** History is stored in a bounded working space. The transfer is reversible
  * above display white, so the lens and bloom can still see bright highlights. */
 export const optics=depthSource+`
-  uniform sampler2D displacement;
-  uniform mat4 previousFromHere;
-  uniform mat4 previousFromWorld;
+  uniform sampler2D motionField;
   uniform float enableHistory;
   vec3 compressLight(vec3 light){
     vec3 e=clamp(light,vec3(.0),vec3(127.));
@@ -15,21 +13,13 @@ export const optics=depthSource+`
     vec3 v=e*e;
     return v/max(vec3(.0078),1.-v);
   }
-  vec4 previousPoint(float d,float z,float coverage){
-    // Both projection matrices are unjittered. Recover camera travel from
-    // depth and add the old world-space position relative to the current
-    // one. The water masks the submerged portion of the dry velocity pass.
-    vec4 old=previousFromHere*vec4(screen*2.-1.,d*2.-1.,1.);
-    vec3 delta=texture2D(displacement,screen).xyz*coverage;
-    return old+previousFromWorld*vec4(delta/max(.001,z),0.);
-  }
+
 `
 
 /** Integrate the shutter and aperture together. All colour operations
  * here are in scene linear HDR, before bloom and the display transform. */
 export const shutter=optics+`
   uniform sampler2D resolved;
-  uniform sampler2D surfaces;
   uniform float exposureFraction;
   uniform vec2 glass;
   float coc(float z){
@@ -42,15 +32,13 @@ export const shutter=optics+`
     float radius=coc(z);
     vec2 stroke=vec2(0.);
     if(exposureFraction>.0){
-      float d=texture2D(cameraDepth,screen).r;
-      float cover=texture2D(surfaces,screen).a;
-      vec4 old=previousPoint(d,z,cover);
-      vec2 pixels=(old.xy/max(.0001,old.w)*.5+.5-screen)/texel;
+      vec3 movement=texture2D(motionField,screen).xyz;
+      vec2 pixels=movement.xy/texel;
       float speed=length(pixels);
       float amount=smoothstep(.86,3.54,speed)*(1.-smoothstep(.067,.195,speed*texel.y));
       float maxTravel=.016/texel.y;
       float lengthHere=min(maxTravel,speed*exposureFraction);
-      stroke=pixels*(amount*lengthHere/max(.001,speed))*step(.001,old.w);
+      stroke=pixels*(amount*lengthHere/max(.001,speed))*step(.001,movement.z);
     }
     float travel=length(stroke);
     if(radius<.412&&travel<.616){

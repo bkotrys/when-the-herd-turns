@@ -36,16 +36,16 @@ const resolve=optics+`
     float z=perspectiveDepth(screen,d);
     vec4 sampleNow=texture2D(present,screen);
     vec3 c=compressLight(sampleNow.rgb);
-    vec4 old=previousPoint(d,z,sampleNow.a);
-    vec2 uv=old.xy/max(.0001,old.w)*.5+.5;
+    vec3 speed=texture2D(motionField,screen).xyz;
+    vec2 uv=screen+speed.xy;
     vec2 edge=min(uv,1.-uv);
-    if(enableHistory<.5||old.w<=.0||min(edge.x,edge.y)<.001){
+    if(enableHistory<.5||speed.z<=.0||min(edge.x,edge.y)<.001){
       gl_FragColor=vec4(c,z);
       return;
     }
     vec4 history=reconstruct(uv);
-    float velocity=length((uv-screen)/texel);
-    float dz=abs(history.w-old.w*z)/max(.21,z);
+    float velocity=length(speed.xy/texel);
+    float dz=abs(history.w-speed.z*z)/max(.21,z);
     float depthOK=1.-smoothstep(.013,.113,dz);
     vec3 left=colour(vec2(-1,0)), right=colour(vec2(1,0));
     vec3 up=colour(vec2(0,1)), down=colour(vec2(0,-1));
@@ -107,19 +107,21 @@ export class TemporalAA {
   private current={value:this.b.texture}
   private blend={value:0}
   private exposure={value:0}
+  reprojection={
+    previousStable:{value:this.lastClip},currentStable:{value:this.previous},
+    previousFromHere:{value:this.oldFromNew},frameInterval:{value:0},enableHistory:this.blend
+  }
   private resolve:ReturnType<typeof pass>
   private lens:ReturnType<typeof pass>
   reduced=false
   get cut(){return this.blend.value===0}
   constructor(inputs:Record<string,T.IUniform>){
     const uniforms={texel:inputs.texel,worldFromClip:inputs.worldFromClip,
-      cameraDepth:inputs.cameraDepth,previousFromHere:{value:this.oldFromNew},
-      previousFromWorld:{value:this.lastClip},enableHistory:this.blend,
-      displacement:inputs.displacement}
+      cameraDepth:inputs.cameraDepth,enableHistory:this.blend,motionField:inputs.motionField}
     this.resolve=pass(resolve,{...uniforms,previous:this.history,present:{value:this.frame.texture},
       jitterShift:{value:this.shift}})
     this.lens=pass(shutter,{...uniforms,resolved:this.current,exposureFraction:this.exposure,
-      surfaces:inputs.source,glass:inputs.glass})
+      glass:inputs.glass})
   }
   begin(c:T.PerspectiveCamera,w:number,h:number,time:number){
     const resize=this.frame.width!==w||this.frame.height!==h
@@ -134,6 +136,7 @@ export class TemporalAA {
     const turn=Math.min(1,Math.abs(c.quaternion.dot(this.orientation)))
     const cut=resize||this.index===0||dt<0||dt>.11||travel>1.21||turn<.9926
     this.blend.value=cut?0:1
+    this.reprojection.frameInterval.value=cut?0:Math.max(0,dt)
     this.exposure.value=this.reduced||cut||dt<=0?0:Math.min(.71,1/(145*dt))
     this.previous.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     this.lastEye.copy(c.position)

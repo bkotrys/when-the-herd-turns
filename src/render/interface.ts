@@ -24,7 +24,10 @@ export const snell=`
 
 export const interfaceOptics=snell+probe+dielectric+`
   uniform sampler2D reflected;
+  uniform sampler2D mirrorMotion;
   uniform sampler2D mirrorDepth;
+  uniform sampler2D displacement;
+  uniform float motionAge;
   uniform mat4 mirrorClip;
   uniform mat4 mirrorWorld;
   uniform float mirrorWeight;
@@ -54,7 +57,8 @@ export const interfaceOptics=snell+probe+dielectric+`
   // Estimate the distance from the wave to the reflected object using the
   // mirrored depth buffer. A foot in the water barely shifts; clouds far
   // behind it can travel many pixels under the very same surface normal.
-  vec3 waterReflection(vec3 p,vec3 r,float dist,float rough,vec3 scatter,vec3 extinction){
+  vec3 waterReflection(vec3 p,vec3 r,float dist,float rough,vec3 scatter,vec3 extinction,out vec3 movement){
+    movement=vec3(.0);
     bool under=diving>.5;
     float width=length(fwidth(r));
     vec3 alternative=under?scatter:mix(skyDome(r),radiance(r,rough),
@@ -95,6 +99,18 @@ export const interfaceOptics=snell+probe+dielectric+`
     float pixels=float(textureSize(reflected,0).y)*travel/(dist+travel+.01);
     float lod=clamp(log2(1.+pixels*(.227*width+.091*rough*rough)),.0,2.7);
     vec3 reflectedLight=textureLod(reflected,uv,lod).rgb;
+    if(enableHistory>.5&&dist<82.){
+      // Motion of a reflection belongs to a virtual object on the far
+      // side of the water plane. Retain the camera parallax even when
+      // the last mirror image is reused for a second frame.
+      vec3 hit=p+r*travel;
+      hit.y=2.*mirrorHeight-hit.y;
+      vec3 deltaWorld=textureLod(mirrorMotion,uv,.0).xyz*motionAge;
+      deltaWorld.y=-deltaWorld.y;
+      vec3 shift=pixelMotion(hit,deltaWorld);
+      float confidence=valid*step(.001,shift.z)*(1.-smoothstep(.021,.116,length(shift.xy)));
+      movement=vec3(shift.xy,confidence);
+    }
     if(under){
       vec3 attenuation=exp(-extinction*min(17.,travel));
       reflectedLight=mix(scatter,reflectedLight,attenuation);

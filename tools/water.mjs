@@ -8,7 +8,7 @@ await desktop(async ({page:p})=>{
     const {snell}=await import('/src/render/interface.ts')
     const {pass}=await import('/src/render/fullscreen.ts')
     const g=window.game,c=g.lens.camera,r=g.renderer,scene=g.terrain.frame
-    const target=scene.light.clone()
+    const target=scene.temporal.frame.clone()
     target.setSize(257,2)
     const sheet=pass(snell+`
       void main(){
