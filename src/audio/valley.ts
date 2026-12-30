@@ -35,6 +35,7 @@ const approach=(p:AudioParam,target:number,now:number,seconds=.081)=>p.setTarget
  * The ear travels with the camera during a handoff. No audio affects simulation. */
 export class ValleyAudio {
   private ctx?:AudioContext
+  private silent?:AudioContext
   private master!:GainNode
   private bus!:GainNode
   private far!:GainNode
@@ -60,6 +61,15 @@ export class ValleyAudio {
   private started=false
 
   constructor(){
+    // Opening the physical device can block the main thread for several
+    // frames. Do that while loading, before the first live input. No nodes,
+    // network audio or audible signal exist until the player wakes the mix.
+    if(typeof AudioContext!=='undefined'){
+      try{
+        const c=this.silent=new AudioContext({latencyHint:'interactive'})
+        if(c.state==='running')void c.suspend().catch(()=>{})
+      }catch{ /* Some platforms require a gesture even for construction. */ }
+    }
     if(typeof Worker==='undefined')return
     // Keep the first use of a call or a splash out of the render budget.
     // If a gesture arrives early or the worker cannot start, sample()
@@ -93,7 +103,15 @@ export class ValleyAudio {
     }
     if(this.started||typeof AudioContext==='undefined')return
     this.started=true
-    const c=this.ctx=new AudioContext({latencyHint:'interactive'})
+    let c:AudioContext
+    try{
+      c=this.silent??new AudioContext({latencyHint:'interactive'})
+    }catch{
+      this.started=false
+      return
+    }
+    this.ctx=c
+    this.silent=undefined
     this.bus=c.createGain()
     this.bus.gain.value=1.38
     this.master=c.createGain()
