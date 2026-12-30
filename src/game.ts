@@ -101,6 +101,7 @@ export class Game {
     forest.reach=understorey.reach=range
     forest.previous.setScalar(1e6)
     understorey.previous.setScalar(1e6)
+    sky.params.reliefDetail.value=level===0?1:level===1?.71:0
     frame.mirrorScale=mirror
     frame.rayQuality.set(level===0?1:level<3?.74:0,level<3?1:level===3?.67:0)
     frame.water.stagger=level>0

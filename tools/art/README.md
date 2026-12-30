@@ -10,9 +10,9 @@ node --experimental-strip-types tools/art/prepare.mjs --check
 node --experimental-strip-types tools/art/prepare.mjs --offline
 ```
 
-Pierwszy przebieg skryptu pobierze około 71 MB oryginałów z Poly Haven do `.cache/haven`. Sprawdzi rozmiar i sumę SHA-256 z [listy źródeł](sources.json). Drugi zastąpi przygotowane pliki w `public/valley`. Pojedyncze wywołanie bez opcji wykona oba kroki. Opcja `--check` pomija przetwarzanie, a `--offline` wyłącza pobieranie.
+Pierwszy przebieg skryptu pobierze około 83 MB oryginałów z Poly Haven do `.cache/haven`. Sprawdzi rozmiar i sumę SHA-256 z [listy źródeł](sources.json). Drugi zastąpi przygotowane pliki w `public/valley`. Pojedyncze wywołanie bez opcji wykona oba kroki. Opcja `--check` pomija przetwarzanie, a `--offline` wyłącza pobieranie.
 
-- `floor.mjs` pakuje dziewięć podłoży, korę i oświetlenie otoczenia.
+- `floor.mjs` pakuje dziewięć podłoży i oświetlenie otoczenia. Wywołuje `timber.mjs`, który przygotowuje kolor i wypukłości kory w rozdzielczości 2048 × 2048.
 - `leaves.mjs` tworzy atlas z fragmentów roślin i proceduralnie rysowanych liści.
 - `relief.mjs` przygotowuje poziomy szczegółowości drewna, skał i korzeni oraz ich mapy powierzchni.
 

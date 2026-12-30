@@ -1,4 +1,5 @@
 import {plantMotion} from './plant-motion.ts'
+import {barkTrace,barkSample,barkColour,barkNormal} from './bark.ts'
 import * as T from 'three'
 import { footprint } from './penumbra.ts'
 import { smooth } from '../math.ts'
@@ -291,26 +292,17 @@ export class Leaves {
             stem=position;
             barkUp=inverseTransformDirection(transformedNormal,viewMatrix);
           `)
-        shader.fragmentShader=skyParams+coverage+woodVary+fadeShadows(shader.fragmentShader,'barkWorld')
-          .replace('#include <color_fragment>',`
-            #include <color_fragment>
-            crownCoverage();
-            vec2 uvWood=vec2(dot(barkWorld.xz,vec2(.097,.066)),barkWorld.y*.106);
-            vec3 moss=texture2D(worldNoise,uvWood).gab;
-            float age=clamp(.418-.073*stem.y+.201*max(.0,barkUp.y),0.,1.);
-            float cover=smoothstep(.331,.686,moss.y+.37*(moss.x-.5)+.22*(moss.z-.5))*age;
-            float bank=1.-smoothstep(.04,.724,barkWorld.y-moisture.z-(barkWorld.x< -213.?29.:0.)+.19*moss.g);
-            float wet=clamp(bank+.39*moisture.x,0.,1.);
-            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.67,1.18,.56)+vec3(.039,.052,.017)*moss.x,cover);
-            diffuseColor.rgb*=(1.-wet*.342)*(.794+.427*moss.x);
-          `)
+        shader.fragmentShader=skyParams+coverage+woodVary+barkTrace+fadeShadows(shader.fragmentShader,'barkWorld')
+          .replace('#include <map_fragment>',barkSample)
+          .replace('#include <color_fragment>',barkColour)
           .replace('#include <roughnessmap_fragment>',`
-            vec3 woodRelief=texture2D(normalMap,vNormalMapUv).rgb;
-            float roughnessFactor=clamp(.238+.793*woodRelief.b+.064*cover-.372*wet,.238,.986);
+            float roughnessFactor=clamp(.238+.793*woodRelief.b+.108*cover-.372*wet,.238,.986);
           `)
-          .replace('#include <normal_fragment_maps>',`
-            vec2 grain=(woodRelief.xy*2.-1.)*normalScale*(1.-.168*wet);
-            normal=normalize(tbn*vec3(grain,sqrt(max(.012,1.-dot(grain,grain)))));
+          .replace('#include <normal_fragment_maps>',barkNormal)
+          .replace('#include <aomap_fragment>',`
+            #include <aomap_fragment>
+            reflectedLight.directDiffuse*=grooveShadow;
+            reflectedLight.directSpecular*=grooveShadow;
           `)
       }
       this.branch=this.wood.clone()

@@ -38,7 +38,7 @@ The opening illustration at `public/valley/ford.webp` was created for this game 
 
 The following sources are published by [Poly Haven](https://polyhaven.com/license) under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each title links to the original asset page.
 
-- **Ground and bark.** Repacked and compressed surface maps. Ground combines baked occlusion, two channels of tangent-space normals and roughness. The bark atlas also carries normal XY and roughness. The shader blends strata by slope, soil and water.
+- **Ground and bark.** Repacked and compressed surface maps. Ground combines baked occlusion, two channels of tangent-space normals and roughness. The 2K bark map carries normal XY, roughness and the measured displacement profile in alpha. The trunk shader traces the profile at close range and adds crevice shadows, lichen and layers of fine fibres. The shader blends strata by slope, soil and water.
 - **Foliage.** Leaf, fern and twig textures only. Masked, recoloured and composed into an atlas alongside procedurally drawn fronds. A second atlas rotates the source OpenGL normals with each sprig, packs roughness from the green channel of each ARM texture, and supplies procedural folds on the drawn fronds. Original generated trees and undergrowth.
 - **Ambient light.** The 1k HDR environment supplies image-based light through a prefiltered radiance map aligned with the solar heading. The visible sky, sun, clouds and weather are procedural.
 - **Scenery.** Simplified static meshes at multiple resolutions with remapped textures. Baked occlusion, normal and roughness channels recombined. Transformed and placed by habitat rules.

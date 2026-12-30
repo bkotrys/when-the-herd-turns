@@ -40,6 +40,7 @@ function turbulence(){
 
 export const skyParams=rangeShader+cloudLookup+skyField+`
 uniform sampler2D worldNoise;
+uniform float reliefDetail;
 uniform vec3 sunDirection;
 uniform float sunDisk;
 uniform vec3 sunPower;
@@ -150,6 +151,7 @@ export class Sky {
     sunDirection:{value:new T.Vector3()},
     sunDisk:{value:1},
     sampleCount:{value:4},
+    reliefDetail:{value:1},
     sunPower:{value:new T.Color()},
     zenith:{value:new T.Color()},
     horizon:{value:new T.Color()},
