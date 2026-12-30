@@ -64,7 +64,7 @@ To wyobrażona dolina mezozoiczna. Łączy zwierzęta z różnych epok i kontyne
 
 ## Światło, obraz i wydajność
 
-Zwróć uwagę na światło pod koronami, na ślady stóp na mokrym brzegu i na odbicie nóg przechodzących przez nurt. Ta sama panorama HDR oświetla skórę, ziemię, roślinność i wodę. Chmury przesłaniają słońce, a przestrzenna mapa prześwitów uwzględnia korony, głazy i zbocza. Fakturę i połysk powierzchni zmieniają mapy normalnych i szorstkości. Powietrze nad wodą i mgła w oddali rozpraszają światło inaczej.
+Zwróć uwagę na światło pod koronami, na ślady stóp na mokrym brzegu i na odbicie nóg przechodzących przez nurt. Ta sama panorama HDR oświetla skórę, ziemię, roślinność i wodę. Chmury przesłaniają słońce, a przestrzenna mapa prześwitów uwzględnia korony, głazy i zbocza. Fakturę i połysk powierzchni zmieniają mapy normalnych i szorstkości. Z bliska widać zagłębienia kory, kamyki wystające z błota i podniesione krawędzie tropów. Powietrze nad wodą i mgła w oddali rozpraszają światło inaczej.
 
 Rzeka korzysta z osobnego widoku odbitego, załamania światła i pochłaniania zależnego od głębokości. Na lśniącej skórze, mokrej skale i w kałużach gra szuka lokalnego odbicia w obrazie kamery. Gdy obiekt znika z kadru, pozostaje przybliżenie z panoramy HDR. Przy dwóch najwyższych poziomach jakości bliskie powierzchnie dodatkowo odbijają na siebie rozproszone światło. To przybliżenie uwzględnia kolor materiałów, ich ułożenie i odległość w aktualnym kadrze. Efekty liczone są w czasie rzeczywistym w WebGL 2.
 

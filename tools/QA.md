@@ -96,7 +96,7 @@ node tools/follow.mjs sideview 123456789
 Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
 
 ```sh
-for test in surfaces rays bounce bark water photometry penumbra insolation skylight velocity fragments brush shutter stability treeline meadow visibility quality
+for test in surfaces rays bounce bark relief water photometry penumbra insolation skylight velocity fragments brush shutter stability treeline meadow visibility quality
 do
   node "tools/$test.mjs" optics || break
 done
@@ -109,6 +109,7 @@ node tools/quality.mjs optics0 --no-msaa
 | `surfaces`, `rays` | Kierunki normalnych, szorstkość i odbicie materiału. Przy stałej kamerze wyłącz i włącz osobno odbicia oraz krótkie cienie. Dwa pomiary przy identycznych ustawieniach powinny dać taki sam obraz |
 | `bounce` | Wymianę rozproszonego światła przy gnieździe. Test pozostawia oświetlenie i geometrię sceny bez zmian. W drugim przebiegu bada kolejno odbicie czerwieni, zieleni i błękitu, kontrolując pozostałe kanały w liniowym obrazie HDR |
 | `bark` | Paralaksę na powierzchni o znanych wysokościach, cień na jednolitej płaszczyźnie i zachowanie przy wyłączeniu wypukłości |
+| `relief` | Wszystkie dziewięć warstw podłoża po przesłaniu na GPU, kierunek przesunięcia przy patrzeniu pod kątem oraz oświetloną i zacienioną stronę wgłębienia po stopie |
 | `water`, `photometry` | Współczynniki Fresnela po obu stronach wody, całkowite wewnętrzne odbicie, geometria odbitej kamery, rozkład poświaty i czas reakcji ekspozycji |
 | `penumbra`, `insolation`, `skylight` | Odległość od przeszkody rzucającej cień, ruch cieni chmur, odczyt danych o prześwitach nieba w trójwymiarowej teksturze |
 | `velocity`, `fragments`, `brush` | Przesunięcia szkieletu i skóry, odłamków skorupy, pędów oraz liści przygniecionych krokiem zwierzęcia. Przy nieruchomym obiekcie w nieruchomym powietrzu wynik powinien być bliski zeru |

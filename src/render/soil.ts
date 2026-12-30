@@ -8,6 +8,7 @@ import { Prints } from './prints.ts'
 import { ContactField, contactSource } from './contact.ts'
 import { columns } from './basalt.ts'
 import { rings } from './caustics.ts'
+import {earthRelief,printRelief} from './earth-relief.ts'
 
 /** One atlas per material property on disk. Individual layers on the GPU
  * permit seamless filtering, mip maps and repeat across the banks. */
@@ -21,7 +22,7 @@ export function prepareGround(){
       if(typeof data==='string')reject(Error(data))
       else resolve(data)
     }
-    task.postMessage(['beds','facets'].map(key=>new URL('/valley/'+key+'.webp',location.href).href))
+    task.postMessage(['beds','facets','heights'].map(key=>new URL('/valley/'+key+'.webp',location.href).href))
   })
   return unpacked
 }
@@ -63,21 +64,13 @@ uniform float focusSense;
 float depthOfStep(vec2 p){
   return dot(texture2D(footprintMap,p).rg,vec2(1.,-.615));
 }
-struct SoilSample {vec3 col;vec2 grad;float friction;};
-SoilSample sampleSoil(vec2 points,float id){
-  vec3 c=texture(earth,vec3(points,id)).rgb;
-  vec3 n=texture(relief,vec3(points,id)).rgb;
-  return SoilSample(c,n.rg*vec2(2.,-2.)+vec2(-1.,1.),n.b);
-}
-SoilSample combine(SoilSample a,SoilSample b,float t){
-  return SoilSample(mix(a.col,b.col,t),mix(a.grad,b.grad,t),mix(a.friction,b.friction,t));
-}
+`+earthRelief+printRelief+`
 float riverLevel(float x){
   return (x< -213.?29.:0.)+moisture.z*(1.-smoothstep(125.,244.,x));
 }
 `
 
-// The channels are (base colour), (normal x, normal y, roughness).
+// The channels are (base colour), (normal x, normal y, roughness, height).
 // Layers are millimetre silt, small gravel, mud litter, moss, rock, sand,
 // packed earth, damp needle duff and fine upland moss, each at its own scale.
 const paint=`
@@ -105,23 +98,82 @@ const paint=`
   float gravel=clamp((tuft.a-.411)*1.78+(grains.a-.499)*.48+(.556-variation)*shelf,0.,1.);
   float meadow=smoothstep(.234,.994,shore)*glade;
   float fringe=smoothstep(.186,.879,shore+glade*.286-beach*.366);
-  vec2 tc=flatPosition+vec2(vein.b,vein.a)*.193;
-  SoilSample silt=sampleSoil(tc*.38,0.);
-  SoilSample gravelBed=sampleSoil(tc*.41,1.);
-  SoilSample sand=sampleSoil(tc*.322,5.);
-  SoilSample litter=sampleSoil(tc*.444,2.);
-  SoilSample moss=sampleSoil(tc*.251,3.);
-  SoilSample packedBed=sampleSoil(tc*.289,6.);
-  SoilSample duff=sampleSoil(mat2(.173,.238,-.238,.173)*tc,7.);
-  SoilSample cushion=sampleSoil(tc*.093,8.);
-  vec2 cliffFace=abs(worldN.x)>abs(worldN.z)?vGround.zy:vGround.xy;
-  vec2 cliff=worldN.y<.862?cliffFace*vec2(1.,-1.):flatPosition;
-  SoilSample granite=sampleSoil(cliff*.109+vec2(.11*vein.g),4.);
-  // Break regular material repetition on open slopes using a second scale.
-  vec3 strata=texture(earth,vec3(cliff*.031+vec2(vGround.y*.011,0.),4.)).rgb;
-  granite.col=mix(granite.col,strata,.38)*vec3(.474,.6,.718);
-  granite.col*=1.+.424*variation;
   float basin=1.-smoothstep(.184,.473,level);
+  float tracks=clamp(rut+basin*.35,0.,1.);
+  float wood=clamp(.57+1.18*glade+variation*.34+tuft.g*.39-tracks*1.114+.754*roof,0.,1.);
+  float edge=smoothstep(.193,.66,level)*smoothstep(.15,.83,tracks+tuft.b*.33);
+  float speckle=(grains.a-.5)*.443+(grains.b-.5)*.173+(tuft.g-.43)*.933;
+  float verdant=.241+.442*glade+.13*meadow+1.037*variation+1.337*speckle+1.083*(vein.a-.52);
+  // Keep the grazing trails open. Local elevation, bare tracks and
+  // the salt line outweigh the surrounding colour of the canopy.
+  verdant+=(.79-vField.z)*1.32+(grains.g-.53)*.804;
+  verdant+=.101*roof-1.071*tracks-.24*beach;
+  float age=smoothstep(.324,.79,tuft.a+.437*(vein.g-.52)-.43*roof+.15*(grains.b-.44));
+  float needles=smoothstep(.294,.789,.42*glade+.718*roof+.241*tuft.g+.48*grains.a-.264*tracks);
+  float green=smoothstep(.312,.691,verdant);
+  float fine=smoothstep(.16,.71,verdant-.531*roof+.224*tuft.a);
+  float sandMix=clamp(.321+.41*tuft.g+.48*beach-.48*tracks,0.,1.);
+  float stones=gravel*(.33+.67*shelf);
+  float packedShare=edge*(.47+.461*grains.g);
+  float litterMix=.289+.706*needles;
+  float duffMix=.276+.694*age;
+  float fineMix=fine*(.341+.54*age);
+  vec2 stepCoord=(flatPosition-footprintSpace.xy)*footprintSpace.z;
+  float marked=1.-smoothstep(.338,.477,max(abs(stepCoord.x),abs(stepCoord.y)));
+  vec2 printUV=stepCoord+.5+(grains.aa+grains.rb-1.)*.023*footprintSpace.z;
+  vec3 imprint=vec3(.0);
+  float trackShade=1.;
+  float close=reliefDetail*(1.-smoothstep(3.,11.,dst));
+  vec3 eyeRay=lateral(worldN,(cameraPosition-vGround)/max(.001,dst));
+  vec2 tc=flatPosition+vec2(vein.b,vein.a)*.193;
+  if(marked>.0){
+    float depth=.047*close*marked*smoothstep(-.19,.142,level);
+    if(depth>.0001){
+      vec2 ray=eyeRay.xz*(depth*footprintSpace.z);
+      float trench=trackHeight(printUV,ray);
+      printUV+=ray*trench;
+      tc+=eyeRay.xz*depth*trench;
+      if(trench<-.021&&dot(worldN,sunDirection)>.062){
+        vec2 light=lateral(worldN,sunDirection).xz*(depth*footprintSpace.z);
+        trackShade=mix(1.,stepShadow(printUV,light,trench),close*marked);
+      }
+    }
+    imprint=textureLod(footprintMap,printUV,.0).rgb*marked;
+  }
+
+  // Calculate the expected contribution before tracing. Deeply buried
+  // layers and distant terrain use a single filtered texture lookup.
+  vec3 travel=eyeRay*close*(1.-.77*imprint.x);
+  float broad=(1.-rock)*(1.-wood*fringe);
+  float bare=broad*(1.-packedShare);
+  float forest=(1.-rock)*wood*fringe;
+  float greenWeight=forest*green;
+  float soilWeight=forest*(1.-green);
+  float stepped=dot(imprint,vec3(1.));
+  SoilSample silt=sampleSoil(tc*.38,0.,travel.xz*(.018*.38),max(stepped*.001,bare*(1.-stones)*(1.-sandMix)));
+  SoilSample gravelBed=sampleSoil(tc*.41,1.,travel.xz*(.038*.41),bare*stones);
+  SoilSample sand=sampleSoil(tc*.322,5.,travel.xz*(.016*.322),max(imprint.y*.001,bare*(1.-stones)*sandMix));
+  SoilSample litter=sampleSoil(tc*.444,2.,travel.xz*(.027*.444),soilWeight*litterMix);
+  SoilSample moss=sampleSoil(tc*.251,3.,travel.xz*(.032*.251),greenWeight*(1.-fineMix)*(1.-duffMix));
+  SoilSample packedBed=sampleSoil(tc*.289,6.,travel.xz*(.021*.289),broad*packedShare+soilWeight*(1.-litterMix));
+  const mat2 rotation=mat2(.173,.238,-.238,.173);
+  SoilSample duff=sampleSoil(rotation*tc,7.,rotation*travel.xz*.024,greenWeight*(1.-fineMix)*duffMix);
+  duff.grad=transpose(rotation)*duff.grad/.2942;
+  SoilSample cushion=sampleSoil(tc*.093,8.,travel.xz*(.041*.093),greenWeight*fineMix);
+  bool lateralX=abs(worldN.x)>abs(worldN.z);
+  bool upright=worldN.y<.862;
+  vec2 cliffFace=lateralX?vGround.zy:vGround.xy;
+  vec2 cliff=upright?cliffFace*vec2(1.,-1.):flatPosition;
+  vec2 ledge=upright?(lateralX?travel.zy:travel.xy)*vec2(1.,-1.):travel.xz;
+  SoilSample granite=sampleSoil(cliff*.109+vec2(.11*vein.g),4.,ledge*(.061*.109),max(rock,vField.w));
+  // Break regular material repetition on open slopes using a second scale.
+  vec2 strata=cliff*.031+vec2(vGround.y*.011,0.);
+  vec2 dx=dFdx(strata),dy=dFdy(strata);
+  if(max(rock,vField.w)>0.){
+    vec3 outcrop=textureGrad(earth,vec3(strata,4.),dx,dy).rgb;
+    granite.col=mix(granite.col,outcrop,.38)*vec3(.474,.6,.718);
+    granite.col*=1.+.424*variation;
+  }
   sand.col*=vec3(1.31,1.176,.982);
   silt.col*=vec3(1.026,.918,.81);
   gravelBed.col*=vec3(.911,.913,.843);
@@ -131,25 +183,12 @@ const paint=`
   duff.col*=vec3(.354,.516,.293);
   cushion.col*=vec3(.693,.928,.916);
   cushion.grad*=1.24;
-  float tracks=clamp(rut+basin*.35,0.,1.);
-  SoilSample soil=combine(silt,sand,clamp(.321+.41*tuft.g+.48*beach-.48*tracks,0.,1.));
-  soil=combine(soil,gravelBed,gravel*(.33+.67*shelf));
-  float wood=clamp(.57+1.18*glade+variation*.34+tuft.g*.39-tracks*1.114+.754*roof,0.,1.);
-  float edge=smoothstep(.193,.66,level)*smoothstep(.15,.83,tracks+tuft.b*.33);
-  soil=combine(soil,packedBed,edge*(.47+.461*grains.g));
-  // Humid cushions below the trees, fresh needle beds at their margins,
-  // exposed gravel on grazed paths. Colour and relief wear together.
-  float speckle=(grains.a-.5)*.443+(grains.b-.5)*.173+(tuft.g-.43)*.933;
-  float verdant=.241+.442*glade+.13*meadow+1.037*variation+1.337*speckle+1.083*(vein.a-.52);
-  verdant+=(.79-vField.z)*1.32+(grains.g-.53)*.804;
-  verdant+=.101*roof-1.071*tracks-.24*beach;
-  float age=smoothstep(.324,.79,tuft.a+.437*(vein.g-.52)-.43*roof+.15*(grains.b-.44));
-  float needles=smoothstep(.294,.789,.42*glade+.718*roof+.241*tuft.g+.48*grains.a-.264*tracks);
-  float green=smoothstep(.312,.691,verdant);
-  float fine=smoothstep(.16,.71,verdant-.531*roof+.224*tuft.a);
-  SoilSample floorMat=combine(moss,duff,.276+.694*age);
-  floorMat=combine(floorMat,cushion,fine*(.341+.54*age));
-  SoilSample mulch=combine(packedBed,litter,.289+.706*needles);
+  SoilSample soil=combine(silt,sand,sandMix);
+  soil=combine(soil,gravelBed,stones);
+  soil=combine(soil,packedBed,packedShare);
+  SoilSample floorMat=combine(moss,duff,duffMix);
+  floorMat=combine(floorMat,cushion,fineMix);
+  SoilSample mulch=combine(packedBed,litter,litterMix);
   SoilSample bed=combine(mulch,floorMat,green);
   soil=combine(soil,bed,wood*fringe);
   soil=combine(soil,granite,rock);
@@ -157,6 +196,7 @@ const paint=`
   float scuff=smoothstep(.52,.741,tuft.a+.195*(grains.a-.47))*.34*tracks;
   float shade=(.356+.644*exposure.r)*(.684+.316*exposure.g);
   natural*=mix(1.,.51,wet*.83+.17*moistureBand);
+  natural*=1.+.374*soil.elevation*(1.-smoothstep(8.,31.,dst));
   natural*=1.-scuff*.61;
   natural*=shade*(.806+.218*vField.z);
   natural*=mix(vec3(1.),vec3(.927,1.029,.739),green*fringe*(1.-rock)*wood);
@@ -184,14 +224,9 @@ const paint=`
   float slick=wet*wet*(.434+.519*gleam);
   vec2 mudN=soil.grad*(.929+rock*.312)*(1.-slick*.581);
   mudN*=1.-.556*smoothstep(22.,76.,dst);
-  vec2 stepCoord=(flatPosition-footprintSpace.xy)*footprintSpace.z;
-  float marked=1.-smoothstep(.338,.477,max(abs(stepCoord.x),abs(stepCoord.y)));
-  vec3 imprint=vec3(.0);
   vec2 rimSlope=vec2(.0);
   if(marked>.0){
-    vec2 printUV=stepCoord+.5+(grains.aa+grains.rb-1.)*.023*footprintSpace.z;
-    imprint=texture2D(footprintMap,printUV).rgb*marked;
-    if(dot(imprint,vec3(1.))>.001){
+    if(stepped>.001){
       vec2 texUnit=1./vec2(textureSize(footprintMap,0));
       rimSlope=vec2(depthOfStep(printUV+vec2(texUnit.x,0.))-depthOfStep(printUV-vec2(texUnit.x,0.)),
         depthOfStep(printUV+vec2(0.,texUnit.y))-depthOfStep(printUV-vec2(0.,texUnit.y)));
@@ -213,7 +248,8 @@ const paint=`
   float runoff=flatness*(1.-smoothstep(.07,.24,vField.w));
   float mud=1.-.813*green*wood*fringe;
   float depression=.643*tuft.g+.298*grains.g+.14*grains.a+.123*(vein.a-.5);
-  float pool=smoothstep(.621,.688,depression+.096*moistureBand+.084*tracks-.164*imprint.y);
+  float retainedHeight=.106*soil.elevation*(1.-smoothstep(7.,19.,dst));
+  float pool=smoothstep(.621,.688,depression+.096*moistureBand+.084*tracks-.164*imprint.y-retainedHeight);
   float retained=smoothstep(.36,.943,moisture.x+.29*moistureBand);
   float skinOfWater=runoff*retained*max(mud*pool,.982*smoothstep(.21,.89,imprint.x));
   skinOfWater*=smoothstep(-.046,.044,level)*(1.-smoothstep(27.,53.,dst));
@@ -222,6 +258,12 @@ const paint=`
 const micro=`
   vec3 axis=normalize(abs(worldN.x)<.995?cross(worldN,vec3(0.,0.,1.)):cross(worldN,vec3(0.,1.,0.)));
   vec3 tangentB=normalize(cross(axis,worldN));
+  if(upright){
+    vec3 u=lateralX?vec3(.0,.0,1.):vec3(1.,.0,.0);
+    axis=normalize(u-worldN*dot(u,worldN));
+    tangentB=normalize(cross(axis,worldN));
+    if(tangentB.y>.0)tangentB=-tangentB;
+  }
   vec3 physicalNormal=normalize(worldN+axis*mudN.x+tangentB*mudN.y+vec3(rimSlope.x,0.,rimSlope.y));
   if(skinOfWater>.006){
     vec2 ripple=.027*(grains.zw-.5);
@@ -352,6 +394,11 @@ export class Soil {
           .replace('#include <color_fragment>','#include <color_fragment>\n'+paint)
           .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+finish)
           .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+micro)
+          .replace('#include <aomap_fragment>',`
+            #include <aomap_fragment>
+            reflectedLight.directDiffuse*=trackShade;
+            reflectedLight.directSpecular*=mix(trackShade,1.,skinOfWater);
+          `)
           .replace('#include <lights_physical_fragment>',`
             #include <lights_physical_fragment>
             material.specularColor=mix(material.specularColor,vec3(.02037),skinOfWater);
