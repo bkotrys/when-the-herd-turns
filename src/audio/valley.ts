@@ -7,7 +7,7 @@ import type { Kind } from '../sim/species.ts'
 import { cover } from '../sim/habitat.ts'
 import { protection } from '../sim/seasons.ts'
 import { fallsX, ground, riverZ, surface } from '../terrain.ts'
-import { synth, type Timbre } from './synthesis.ts'
+import { rate, samples, type Timbre } from './synthesis.ts'
 
 type Bed={gain:GainNode,pan:StereoPannerNode,filter:BiquadFilterNode,source:AudioBufferSourceNode}
 type Layer='shore'|'trees'|'wind'|'rain'|'falls'
@@ -58,6 +58,21 @@ export class ValleyAudio {
   private nextWash=0
   private nextGust=0
   private started=false
+
+  constructor(){
+    if(typeof Worker==='undefined')return
+    // Keep the first use of a call or a splash out of the render budget.
+    // If a gesture arrives early or the worker cannot start, sample()
+    // can still produce any missing buffer synchronously.
+    try{
+      const worker=new Worker(new URL('./samples-worker.ts',import.meta.url),{type:'module'})
+      worker.onmessage=({data})=>{
+        if(!data)worker.terminate()
+        else if(!this.sounds.has(data.key))this.buffer(data.key,data.data)
+      }
+      worker.onerror=()=>worker.terminate()
+    }catch{ /* Worker creation can be restricted by site policy. */ }
+  }
 
   get state(){return this.ctx?.state}
 
@@ -129,14 +144,15 @@ export class ValleyAudio {
     else void this.ctx.resume()
   }
 
+  private buffer(key:string,data:Float32Array){
+    const sound=new AudioBuffer({numberOfChannels:1,length:data.length,sampleRate:rate})
+    sound.getChannelData(0).set(data)
+    this.sounds.set(key,sound)
+    return sound
+  }
   private sample(name:Timbre,variant=0){
     const key=name+variant
-    let sound=this.sounds.get(key)
-    if(!sound){
-      sound=synth(this.ctx!,name,variant)
-      this.sounds.set(key,sound)
-    }
-    return sound
+    return this.sounds.get(key)??this.buffer(key,samples(name,variant))
   }
   private channel(buffer:AudioBuffer,rate:number){
     const c=this.ctx!

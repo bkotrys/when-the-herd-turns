@@ -1,10 +1,11 @@
 import { clamp, random, smooth, TAU } from '../math.ts'
 
 /** Small deterministic pressure transients for footsteps, water and weather.
- * Each is built once on first use and transposed for mass and effort at playback. */
-export type Timbre='mud'|'stone'|'leaf'|'water'|'wind'|'rain'|'thunder'|'twig'|'hit'|'bite'|
-  'breath'|'wings'|'nibble'|'bubbles'|'insect'|'rustle'|'pulse'|'gust'|'call'|'sniff'|'drip'|'gulp'|'crest'|'contact'|'chuff'|'rattle'|'snarl'
-const rate=24000
+ * Each is built once and transposed for mass and effort at playback. */
+export const timbres=['wind','mud','stone','leaf','water','breath','crest','contact','chuff','rattle','snarl',
+  'wings','nibble','bubbles','insect','rustle','pulse','gust','call','sniff','drip','gulp','twig','hit','bite','rain','thunder'] as const
+export type Timbre=typeof timbres[number]
+export const rate=24000
 
 class Layer {
   samples:Float32Array
@@ -70,14 +71,12 @@ class Layer {
       this.samples[n-1-i]*=i/80
     }
   }
-  into(ctx:AudioContext,level:number){
-    const sound=ctx.createBuffer(1,this.samples.length,rate)
+  normalise(level:number){
     let top=.001
     for(const n of this.samples)top=Math.max(Math.abs(n),top)
-    const data=sound.getChannelData(0)
     const gain=level/top
-    for(let i=0;i<data.length;i++)data[i]=this.samples[i]*gain
-    return sound
+    for(let i=0;i<this.samples.length;i++)this.samples[i]*=gain
+    return this.samples
   }
 }
 
@@ -161,7 +160,7 @@ const duration:Partial<Record<Timbre,number>>={
   wind:3.71,rain:5.09,thunder:5.4,breath:1.55,call:2.4,water:1.05,wings:.76,gust:2.85
 }
 
-export function synth(ctx:AudioContext,name:Timbre,variant:number){
+export function samples(name:Timbre,variant:number){
   const layer=new Layer(duration[name]??.84,14989+name.length*4385+variant*1453)
   const r=layer.rng
   switch(name){
@@ -279,5 +278,5 @@ export function synth(ctx:AudioContext,name:Timbre,variant:number){
       }
       break
   }
-  return layer.into(ctx,.88)
+  return layer.normalise(.88)
 }

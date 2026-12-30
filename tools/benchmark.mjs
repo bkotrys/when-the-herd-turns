@@ -20,11 +20,32 @@ const label=process.argv[2]||'route'
 const duration=Number(process.env.SECONDS_TO_TEST)||60
 await desktop(async ({page})=>{
   await page.waitForFunction(()=>performance.getEntriesByName('valley.live').length>0)
+  // Keep the ordinary benchmark independent of the sampling profiler.
+  const cdp=process.argv.includes('--profile')?await page.context().newCDPSession(page):null
+  let origin
+  if(cdp){
+    await cdp.send('Performance.enable')
+    await cdp.send('Profiler.enable')
+    await cdp.send('Profiler.setSamplingInterval',{interval:1500})
+    await cdp.send('Profiler.start')
+    const times=await cdp.send('Performance.getMetrics')
+    origin=times.metrics.find(m=>m.name==='NavigationStart').value*1e6
+  }
   await page.keyboard.press('Shift')
   const header=await page.evaluate(()=>{
     const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2')
     const debug=gl.getExtension('WEBGL_debug_renderer_info')
-    const timeline={t:0,log:[],size:[],start:0,last:0,done:false,width:0,height:0}
+    const timeline={t:0,log:[],size:[],long:[],start:0,last:0,done:false,width:0,height:0}
+    if(PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')){
+      new PerformanceObserver(entries=>{
+        for(const entry of entries.getEntries()){
+          timeline.long.push({
+            t:+((entry.startTime-timeline.start)*.001).toFixed(3),
+            ms:Math.round(entry.duration),js:entry.scripts.map(s=>[s.invoker,Math.round(s.duration),Math.round(s.forcedStyleAndLayoutDuration)])
+          })
+        }
+      }).observe({type:'long-animation-frame'})
+    }
     window.route=timeline
     const poll=()=>{
       const now=performance.now(),p=timeline
@@ -57,8 +78,27 @@ await desktop(async ({page})=>{
     else await page.keyboard.press(key)
   }
   await wait(duration)
-  const {log,size,t}=await page.evaluate(()=>{window.route.done=true;return window.route})
-  await writeFile('.cache/review/'+label+'-route.json',JSON.stringify({header,size,log}))
+  const {log,size,t,long,start}=await page.evaluate(()=>{window.route.done=true;return window.route})
+  if(cdp){
+    const {profile}=await cdp.send('Profiler.stop')
+    const offset=(profile.startTime-origin)*.001-start
+    await writeFile('.cache/review/'+label+'.cpuprofile',JSON.stringify(profile))
+    const frames=profile.nodes.map(n=>[n.id,n.callFrame])
+    const index=new Map(frames)
+    let ms=offset
+    const samples=profile.samples.map((id,i)=>[ms+=profile.timeDeltas[i]*.001,index.get(id)])
+    for(const [at,len] of log.filter(row=>row[1]>40).slice(0,8)){
+      const end=at*1000
+      const counts=new Map()
+      for(const [when,fn] of samples)if(when>=end-len&&when<=end){
+        const key=(fn.functionName||'anon')+' '+fn.url.split('/').at(-1)+':'+fn.lineNumber+':'+fn.columnNumber
+        counts.set(key,(counts.get(key)||0)+1)
+      }
+      console.log(at.toFixed(3),len.toFixed(2),[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5))
+    }
+  }
+  if(long.length)console.log('long frames',JSON.stringify(long.slice(0,8)))
+  await writeFile('.cache/review/'+label+'-route.json',JSON.stringify({header,size,log,long}))
   const intervals=log.map(p=>p[1]).sort((a,b)=>a-b)
   const n=intervals.length
   const get=q=>intervals[Math.floor(q*n)]
