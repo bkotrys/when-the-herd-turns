@@ -20,6 +20,9 @@ node tools/startup.mjs
 node tools/startup.mjs release
 node tools/startup.mjs watch
 node tools/startup.mjs eyes
+node tools/guidance.mjs guide
+node tools/retry.mjs retry
+node tools/loading.mjs
 node tools/release.mjs
 node tools/sightline.mjs conifer
 node tools/inputs.mjs keys --release
@@ -32,6 +35,7 @@ node tools/benchmark.mjs route
 - **Spotkania.** `release.mjs` otwiera świeżą przeglądarkę dla każdego scenariusza. Można ograniczyć zestaw, np. `node tools/release.mjs quiet defend loss peace`. Domyślne ziarno świata to 22193, krok symulacji wynosi 1/60 s. Testy obserwują dane z `?sample`. Wysyłają zdarzenia myszy i klawiatury, a zegarem steruje gra.
 - **Widoczność.** `sightline.mjs` przemieszcza obserwatora za drzewo, celuje w tyranozaura i puszcza Q. Obserwacja powinna trwać. Po odsunięciu się w bok cel znów staje się dostępny. Porównaj obrazy `conifer-hidden.jpg` i `conifer-clear.jpg` w `.cache/review`.
 - **Sterowanie.** Sprawdź pierwsze kliknięcie, tryb przeciągania, szybkie zmiany ciała, zmianę rozmiaru okna, H, Esc, utratę i odzyskanie aktywności. W zwykłej przeglądarce przytrzymaj też W, zmień kartę, wróć i puść W. W tle przeglądarki bez okna nie wszystkie zdarzenia widoczności występują tak samo.
+- **Podpowiedzi i wczytywanie.** `guidance.mjs` opóźnia odpowiedź serwera z modułem gry, utrwala ilustrację i wysyła W przed pierwszym kadrem. Następnie sprawdza pasek przy wodzie, szarżę, zmianę ciała, lot, krótkie i długie H, kliknięcie pomocy, pauzę, obserwację, tryb spokojny, małe okno i pamięć ustawienia I. `retry.mjs` blokuje jeden model, a potem ponawia wczytywanie. `loading.mjs` mierzy czas oczekiwania na główny wątek. Opcja `--trace` rejestruje też zapytania do sterownika GPU i wpływa na wyniki.
 - **Populacja.** Przez pierwsze 60 s nie dotykaj sterowania. Potem włącz obserwację i śledzenie przez O i V na pięć minut. Skrypt zapisuje liczebność, ślady, pogodę, użycie sterty i liczbę zasobów renderera w `.cache/review/wild-watch.json`. Liczba zasobów może wzrosnąć przy pierwszej wizycie w kolejnym rejonie.
 - **Płynność.** Zamknij inne obciążające GPU programy. Pomiar obejmuje 60 s ruchu przez bród, stado, korony i podszyt w oknie 1920 × 1080 bez zapisu wideo. Plik `.cache/review/route-route.json` zawiera nazwę renderera WebGL, rozmiary bufora i czasy między kolejnymi wywołaniami `requestAnimationFrame`. Sprawdź medianę, 95. percentyl i najdłuższy odstęp. To pomiar przeglądarki, bez pomiaru opóźnienia monitora.
 
@@ -52,10 +56,11 @@ node tools/benchmark.mjs route
 
 ```sh
 node --experimental-strip-types tools/gait.mjs
+node --experimental-strip-types tools/ford-steps.mjs
 node --experimental-strip-types tools/eye-clearance.mjs
 ```
 
-Pierwszy skrypt mierzy przesunięcie punktu na odkształconej skórze stopy od początku pełnego obciążenia do kolejnych klatek tej samej fazy na płaszczyźnie. Porównaj `driftPct` z celem 5% długości stopy. Drugi bada położenie obiektywu względem animowanych trójkątów podczas zmian widoku. Wynik dotyczy badanych trajektorii.
+Pierwszy skrypt mierzy przesunięcie punktu na odkształconej skórze stopy od początku pełnego obciążenia do kolejnych klatek tej samej fazy na płaszczyźnie. Porównaj `driftPct` z celem 5% długości stopy. Drugi mierzy podparcie stóp podczas starcia nad rzeką. Trzeci bada położenie obiektywu względem animowanych trójkątów podczas zmian widoku. Wynik dotyczy badanych trajektorii.
 
 ## Jak odtworzyć ujęcia
 
@@ -86,6 +91,27 @@ node tools/passage.mjs coast --film --walk
 node tools/follow.mjs sideview 123456789
 ```
 
-### Loading, guide and controls
+## Kontrola renderowania
 
-Run `node tools/guidance.mjs guide` on the preview build (default port 4192, or set `PORT`). The test holds the game module response for one still and presses W before releasing it. It then uses real inputs on the live page to check movement, E, B, Q, flight, hold and tap on H, mouse help, pause, observation, peaceful mode, control visibility after a reload and the small landscape layout. Production inputs use Shift to wake audio without opening help. The opening still is not gameplay.
+Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
+
+```sh
+for test in surfaces rays water photometry penumbra insolation skylight velocity fragments brush shutter stability treeline visibility quality
+do
+  node "tools/$test.mjs" optics || break
+done
+node tools/quality.mjs optics2 --two-samples
+node tools/quality.mjs optics0 --no-msaa
+```
+
+| Próba | Co można sprawdzić |
+| --- | --- |
+| `surfaces`, `rays` | Kierunki normalnych, szorstkość i odbicie materiału. Przy stałej kamerze wyłącz i włącz osobno odbicia oraz krótkie cienie. Dwa pomiary przy identycznych ustawieniach powinny dać taki sam obraz |
+| `water`, `photometry` | Współczynniki Fresnela po obu stronach wody, całkowite wewnętrzne odbicie, geometria odbitej kamery, rozkład poświaty i czas reakcji ekspozycji |
+| `penumbra`, `insolation`, `skylight` | Odległość od przeszkody rzucającej cień, ruch cieni chmur, odczyt danych o prześwitach nieba w trójwymiarowej teksturze |
+| `velocity`, `fragments`, `brush` | Przesunięcia szkieletu i skóry, odłamków skorupy, pędów oraz liści przygniecionych krokiem zwierzęcia. Przy nieruchomym obiekcie w nieruchomym powietrzu wynik powinien być bliski zeru |
+| `shutter`, `stability` | Ruch kamery i odbicia, wyłączenie rozmycia przy cięciu i ograniczeniu ruchu, zmienność krawędzi podczas przesunięć o ułamek piksela |
+| `treeline`, `visibility` | Zmianę sylwetki drzew między poziomami szczegółów. Obraz HDR sceny, odbicia i mapę cieni porównuje się z rysowaniem wszystkich grup obiektów w zasięgu |
+| `quality` | Wielokrotne przejście przez pięć poziomów jakości, dostępne tryby MSAA, stabilność liczby tekstur i szczegółowość ciała gracza. Dwa ostatnie polecenia ograniczają raportowane możliwości WebGL w próbnej przeglądarce |
+
+Przy porównywaniu dwóch wersji wybierz różne prefiksy zamiast `optics`. W długiej sesji użyj `node tools/benchmark.mjs profile --profile` do osobnego zapisu profilu CPU. Domyślna trasa trwa 60 s. Zmienna `SECONDS_TO_TEST` wydłuża pomiar po ostatnim poleceniu ruchu. Powtórz go bez profilera przed podaniem wyniku.

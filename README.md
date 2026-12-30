@@ -62,6 +62,16 @@ Gra zaczyna się w trybie eksploracji. Zwierzęta polują, a głód i pragnienie
 
 To wyobrażona dolina mezozoiczna. Łączy zwierzęta z różnych epok i kontynentów. Zachowania społeczne, głosy i kolory są interpretacją artystyczną. Potyczki korzystają z uproszczonych brył kontaktu. Przy ciasnych zwrotach i blisko roślin mogą zdarzyć się przenikające się fragmenty modeli.
 
+## Światło, obraz i wydajność
+
+Zwróć uwagę na światło pod koronami, na ślady stóp na mokrym brzegu i na odbicie nóg przechodzących przez nurt. Ta sama panorama HDR oświetla skórę, ziemię, roślinność i wodę. Chmury przesłaniają słońce, a przestrzenna mapa prześwitów uwzględnia korony, głazy i zbocza. Fakturę i połysk powierzchni zmieniają mapy normalnych i szorstkości. Powietrze nad wodą i mgła w oddali rozpraszają światło inaczej.
+
+Rzeka korzysta z osobnego widoku odbitego, załamania światła i pochłaniania zależnego od głębokości. Na lśniącej skórze, mokrej skale i w kałużach gra szuka lokalnego odbicia w obrazie kamery. Gdy obiekt znika z kadru, pozostaje przybliżenie z panoramy HDR. Efekty liczone są w czasie rzeczywistym w WebGL 2.
+
+Gra śledzi ruch kamery, kości, skrzydeł, liści i powierzchni wody, żeby wygładzać krawędzie między klatkami. Krótkie rozmycie ruchu wyłącza się na czas zmiany ciała. Jeśli wolisz ostrzejszy ruch, włącz ograniczenie ruchu w ustawieniach systemu i odśwież grę. Ekspozycja dostosowuje się stopniowo. Delikatna poświata powstaje z jasnych partii obrazu przed odwzorowaniem barw ACES.
+
+Do gry w 1920 × 1080 zalecana jest akceleracja sprzętowa z obsługą buforów HDR. Gra dobiera poziom szczegółów do rzeczywistego czasu klatek. Najpierw zmniejsza zasięg detali oraz rozdzielczość cieni i odbić, później rozdzielczość całego obrazu. Na słabszej karcie ogranicza też lokalne odbicia i krótkie cienie. Zachowuje ruch i wygląd sterowanego zwierzęcia, krok symulacji oraz reguły walki.
+
 ## Budowa i weryfikacja
 
 ```sh
