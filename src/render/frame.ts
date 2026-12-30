@@ -320,8 +320,10 @@ export class Frame {
       this.cold=false
     }
     this.motion.begin(scene,sky.params.airClock.value.x)
+    sky.params.sampleCount.value=this.dry.samples
     renderer.render(scene,c)
     this.lighting.update(c,sky,w,h)
+    sky.params.sampleCount.value=0
     this.water.reflect(renderer,scene,c,this.mirrorScale)
     renderer.setRenderTarget(this.wet)
     renderer.render(this.composite,c)

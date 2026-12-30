@@ -181,6 +181,7 @@ const chlorophyll=skyParams+vary+probe+dielectric+`
   #include <normalmap_pars_fragment>
   uniform sampler2D spray;
   uniform sampler2D bladeFacets;
+  uniform float sampleCount;
   uniform vec4 eyeGuard;
   uniform vec4 aimGuard;
   uniform vec4 shoulderGuard;
@@ -204,8 +205,9 @@ const chlorophyll=skyParams+vary+probe+dielectric+`
     mat3 tangentFrame=getTangentFrame(location,n,leafUV);
     vec3 v=cameraPosition-location;
     float dist=length(v);
-    float cutoff=mix(.37,.204,smoothstep(12.,86.,dist));
-    if(leaf.a<cutoff-.105)discard;
+    float cutoff=mix(.454,.286,smoothstep(12.,86.,dist));
+    float width=clamp(.65*fwidth(leaf.a),.191,.386);
+    if(leaf.a<max(.093,cutoff-width))discard;
     // Keep an aperture through foliage crossing the lens.
     vec3 guard=location-eyeGuard.xyz;
     float along=dot(guard,aimGuard.xyz);
@@ -234,7 +236,10 @@ const chlorophyll=skyParams+vary+probe+dielectric+`
       aperture*=1.-smoothstep(.221,.893,clear);
       if(aperture<.046)discard;
     }
-    float alpha=smoothstep(cutoff-.106,cutoff+.279,leaf.a)*aperture;
+    float alpha=smoothstep(cutoff-width,cutoff+width,leaf.a)*aperture;
+    // The mirror and lower-resolution tiers have a single coverage sample.
+    // Treating the fringe as fully opaque makes reflected crowns look solid.
+    if(sampleCount<1.5&&alpha<.429)discard;
     float remotely=smoothstep(12.,73.,dist);
     vec3 base=leaf.rgb/max(.471,mix(leaf.a*.763+.238,1.071,remotely));
     float grey=dot(base,vec3(.308,.591,.101));
@@ -253,6 +258,9 @@ const chlorophyll=skyParams+vary+probe+dielectric+`
     }
     float footprint=max(length(ux),length(uy))*2304.;
     rough=clamp(rough-.246*wet*grain+.132*smoothstep(1.,8.,footprint),.249,.927);
+    vec3 nx=dFdx(n),ny=dFdy(n);
+    float variance=min(.047,.096*(dot(nx,nx)+dot(ny,ny)));
+    rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     vec3 outward=gl_FrontFacing?n:-n;
     outward=normalize(outward+eye*max(.0,.052-dot(eye,outward)));
     float sun=canopyLight();
@@ -293,7 +301,9 @@ const chlorophyll=skyParams+vary+probe+dielectric+`
         float glint=exp(-19.*dot(shift,shift));
         vec3 crystal=col*(1.17-.52*d2)+.18*zenith*lens;
         crystal+=(horizon*.54+sunPower*sun*.81)*glint;
-        col=mix(col,crystal,wet*(1.-smoothstep(4.31,8.71,dist)));
+        float span=max(length(ux*vec2(164.,229.)),length(uy*vec2(164.,229.)));
+        float coverage=smoothstep(.22,1.22,radius/max(.0001,span));
+        col=mix(col,crystal,coverage*wet*(1.-smoothstep(4.31,8.71,dist)));
       }
     }
     float water=location.y-(location.x< -213.?29.:.0)-moisture.z;

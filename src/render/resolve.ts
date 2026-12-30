@@ -51,10 +51,18 @@ const resolve=optics+`
     vec3 up=colour(vec2(0,1)), down=colour(vec2(0,-1));
     vec3 lo=min(c,min(min(left,right),min(up,down)));
     vec3 hi=max(c,max(max(left,right),max(up,down)));
-    vec3 mean=(c+left+right+up+down)*.2;
-    vec3 variance=(c*c+left*left+right*right+up*up+down*down)*.2-mean*mean;
-    float quiet=1.-smoothstep(.56,4.2,velocity);
-    vec3 radius=(1.34+.76*quiet)*sqrt(max(vec3(.000001),variance))+.004;
+    // Narrow leaves and diagonal wing edges can pass between the cardinal
+    // samples. Admit fractional coverage from the corners, keeping twice as
+    // much weight on the centre and direct neighbours in the variance test.
+    vec3 tl=colour(vec2(-1,1)),tr=colour(vec2(1,1));
+    vec3 bl=colour(vec2(-1,-1)),br=colour(vec2(1,-1));
+    vec3 cornersLo=min(min(tl,tr),min(bl,br)),cornersHi=max(max(tl,tr),max(bl,br));
+    lo=mix(lo,min(lo,cornersLo),.36);
+    hi=mix(hi,max(hi,cornersHi),.36);
+    vec3 mean=(c+left+right+up+down+.5*(tl+tr+bl+br))/7.;
+    vec3 variance=(c*c+left*left+right*right+up*up+down*down+.5*(tl*tl+tr*tr+bl*bl+br*br))/7.-mean*mean;
+    float quiet=1.-smoothstep(.64,4.6,velocity);
+    vec3 radius=(1.38+.813*quiet)*sqrt(max(vec3(.000001),variance))+.004;
     lo=max(lo-.003,mean-radius);
     hi=min(hi+.003,mean+radius);
     // Estimate the sample at pixel centre. Reprojection uses a stable
@@ -62,6 +70,7 @@ const resolve=optics+`
     vec2 j=jitterShift;
     vec3 centered=c+.5*(j.x*(left-right)+j.y*(down-up));
     centered+=.5*(j.x*j.x*(left+right-2.*c)+j.y*j.y*(up+down-2.*c));
+    centered+=.25*j.x*j.y*(tr+bl-tl-br);
     c=clamp(centered,lo,hi);
     vec3 luma=vec3(.236,.686,.078);
     // Alternate coverage of a twig and the distant sky is expected near
@@ -75,7 +84,7 @@ const resolve=optics+`
     // it will disagree. Do not retain the old outline on newly exposed sky.
     float accept=mix(.274+.72*quiet,1.,depthOK)*(1.-.92*smoothstep(.43+.49*quiet,1.13+.39*quiet,jump));
     float preserve=(1.-smoothstep(6.,16.,z))*(1.-smoothstep(.043,.185,edgeRange));
-    float weight=(.826+.078*quiet-.214*smoothstep(3.,40.,velocity))*(1.-.164*preserve)*accept;
+    float weight=(.826+.105*quiet-.214*smoothstep(3.,40.,velocity))*(1.-.143*preserve)*accept;
     weight*=mix(.76+.198*quiet,1.,sampleNow.a);
     gl_FragColor=vec4(mix(c,carried,weight),z);
   }

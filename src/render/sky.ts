@@ -140,6 +140,7 @@ export class Sky {
     densityVolume:{value:density()},
     sunDirection:{value:new T.Vector3()},
     sunDisk:{value:1},
+    sampleCount:{value:4},
     sunPower:{value:new T.Color()},
     zenith:{value:new T.Color()},
     horizon:{value:new T.Color()},
