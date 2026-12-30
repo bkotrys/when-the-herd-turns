@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {smooth,sq} from '../math.ts'
 import type {Habitat} from '../sim/habitat.ts'
-import {patchData,size,subdivisions,tileDistance,type Patch,type Section} from './landform.ts'
+import {size,subdivisions,tileDistance,type Patch} from './landform.ts'
+import {TerrainStream} from './terrain-stream.ts'
 import {linkParent,TerrainMorph} from './terrain-morph.ts'
 import { Sky, skyParams } from './sky.ts'
 import { fadeShadows } from './lighting.ts'
@@ -317,15 +318,6 @@ function canopyMap(habitat:Habitat){
 type Tile={x:number;z:number;mesh:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;steps:number;distance:number;level:number}
 const indexCache=new Map<number,Uint16Array>()
 
-function initialTiles(){
-  return new Promise<Section[]>((resolve,reject)=>{
-    const task=new Worker(new URL('./terrain-worker.ts',import.meta.url),{type:'module'})
-    task.onerror=error=>{task.terminate();reject(error)}
-    task.onmessage=({data})=>{task.terminate();resolve(data)}
-    task.postMessage(null)
-  })
-}
-
 function patch(n:number,bed:Patch){
   const pos=new T.BufferAttribute(bed.pos,3)
   const normal=new T.BufferAttribute(bed.normal,3)
@@ -372,6 +364,7 @@ export class Soil {
   private lastX=1e5
   private lastZ=1e5
   private pending:Tile[]=[]
+  private stream=new TerrainStream()
   constructor(scene:T.Scene,sky:Sky,habitat:Habitat){
     const material=this.terrain=new T.MeshStandardMaterial({roughness:.78})
     this.shelter=canopyMap(habitat)
@@ -413,7 +406,7 @@ export class Soil {
       }
       material.needsUpdate=true
     })
-    const tiles=initialTiles().then(sections=>{
+    const tiles=this.stream.open().then(sections=>{
       for(const {x,z,steps,distance,bed} of sections){
         const mesh=new T.Mesh(patch(steps,bed),material)
         mesh.receiveShadow=Number.isFinite(distance)
@@ -458,6 +451,7 @@ export class Soil {
         tile.level=subdivisions(d,last)
         if(tile.level!==last)this.pending.push(tile)
       }
+      this.stream.anticipate(this.tiles)
       this.pending.sort((a,b)=>b.distance-a.distance)
     }
     for(let i=0;i<3;i++){
@@ -465,7 +459,7 @@ export class Soil {
       if(!item)break
       const old=item.mesh.geometry
       item.steps=item.level
-      item.mesh.geometry=patch(item.steps,patchData(item.x,item.z,size,item.steps))
+      item.mesh.geometry=patch(item.steps,this.stream.take(item))
       old.dispose()
       if(item.steps>=48)break
     }

@@ -1,10 +1,20 @@
-import {initialTerrain} from './landform.ts'
+import {initialTerrain,patchData,size,type Patch} from './landform.ts'
 
-// The player and distant skyline use the same height and trail functions
-// as later LOD changes. Transfer these buffers directly into the geometry.
-self.onmessage=()=>{
-  const tiles=initialTerrain()
-  const buffers=tiles.flatMap(({bed})=>[bed.pos.buffer,bed.normal.buffer,bed.data.buffer])
-  for(const {bed} of tiles)if(bed.parent)buffers.push(bed.parent.buffer)
-  self.postMessage(tiles,{transfer:buffers})
+function transfer(bed:Patch){
+  const buffers=[bed.pos.buffer,bed.normal.buffer,bed.data.buffer]
+  if(bed.parent)buffers.push(bed.parent.buffer)
+  return buffers
+}
+
+// The initial horizon and future subdivisions share the same height cache.
+// Transfer the typed arrays to the display thread without copying.
+self.onmessage=({data})=>{
+  if(data===null){
+    const tiles=initialTerrain()
+    self.postMessage(tiles,{transfer:tiles.flatMap(({bed})=>transfer(bed))})
+    return
+  }
+  const {id,x,z,steps}=data
+  const bed=patchData(x,z,size,steps)
+  self.postMessage({id,bed},{transfer:transfer(bed)})
 }
