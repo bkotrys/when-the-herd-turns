@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { footprint } from './penumbra.ts'
-import { random } from '../math.ts'
+import { random,smooth } from '../math.ts'
 import { flowSource } from './river.ts'
 import { probe,dielectric } from './radiance.ts'
 import { skyParams, type Sky } from './sky.ts'
@@ -125,6 +125,7 @@ const sheetFragment=footprint+fall+probe+dielectric+`
 
 const mistVertex=fall+`
   attribute vec4 grain;
+  uniform float sprayDensity;
   varying float vapor;
   void main(){
     float z=-5.524+24.43*grain.x;
@@ -162,7 +163,7 @@ const mistVertex=fall+`
     view.xy+=size*position.xy;
     gl_Position=projectionMatrix*view;
     vPosition=p;
-    vDrop=vec3(uv,alpha*smoothstep(.37,2.,-view.z));
+    vDrop=vec3(uv,alpha*sprayDensity*smoothstep(.37,2.,-view.z));
   }
 `
 const mistFragment=fall+probe+`
@@ -186,6 +187,7 @@ const mistFragment=fall+probe+`
 export class Whitewater {
   group=new T.Group()
   clouds:T.Mesh
+  private density={value:0}
   constructor(scene:T.Scene,sky:Sky){
     this.group.name='The cataract'
     const geometry=new T.PlaneGeometry(1,1,179,93)
@@ -211,7 +213,7 @@ export class Whitewater {
     g.instanceCount=n
     g.boundingSphere=geometry.boundingSphere
     const m=new T.ShaderMaterial({
-      uniforms:sky.params,vertexShader:mistVertex,fragmentShader:mistFragment,
+      uniforms:{...sky.params,sprayDensity:this.density},vertexShader:mistVertex,fragmentShader:mistFragment,
       transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true
     })
     this.clouds=new T.Mesh(g,m)
@@ -222,7 +224,12 @@ export class Whitewater {
   update(c:T.PerspectiveCamera){
     const p=c.position
     const d=Math.hypot(p.x+210,p.z-7)
-    this.group.visible=d<236
-    this.clouds.visible=d<124
+    // Prime the spray on the same HDR targets as its parent waterfall.
+    // Its normal distance cull would otherwise hide the first dry draw
+    // from the driver until the observer flew over the gorge.
+    const warm=!this.clouds.frustumCulled
+    this.density.value=1-smooth(104,124,d)
+    this.group.visible=warm||d<236
+    this.clouds.visible=warm||d<124
   }
 }
