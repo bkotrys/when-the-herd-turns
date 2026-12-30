@@ -33,6 +33,18 @@ test('lack of parallel shader support still prepares every variant and allows co
   await assert.rejects(finishPrograms(renderer,()=>{}),/context lost/)
 })
 
+test('do not poll old handles if a device restore finished between polls',async()=>{
+  let queries=0
+  const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),isContextLost:()=>false,
+    getProgramParameter:()=>++queries!==1}
+  const cold={program:{},getUniforms:()=>assert.fail('stale GL handle')}
+  const renderer={getContext:()=>gl,info:{programs:[cold]}}
+  await assert.rejects(finishPrograms(renderer as unknown as T.WebGLRenderer,()=>{
+    renderer.info={programs:[]}
+  }),/context lost/)
+  assert.equal(queries,1)
+})
+
 test('small animals keep their own skeleton through visibility changes',()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(),w=new World()
   const mammals=new SmallGame(scene)

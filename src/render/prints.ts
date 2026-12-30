@@ -112,6 +112,7 @@ const resolution=1792
 export class Prints {
   buffer=new T.WebGLRenderTarget(resolution,resolution,{depthBuffer:false})
   private prior=this.buffer.clone()
+  get buffers(){return [this.buffer,this.prior]}
   private drawnAt=new T.Vector3()
   uniforms={
     oldPrints:{value:this.prior.texture},
@@ -127,6 +128,10 @@ export class Prints {
   last=1e6
   drawn=-1
   pending=true
+  invalidate(){
+    this.drawnAt.setScalar(0)
+    this.pending=true
+  }
   constructor(){
     const g=new T.InstancedBufferGeometry()
     const plane=new T.PlaneGeometry(2,2)

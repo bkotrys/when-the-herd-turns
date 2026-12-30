@@ -21,7 +21,7 @@ async function start(){
   progress(.08)
   const {Game}=await import('./game.ts')
   progress(.2)
-  const game=new Game(canvas,input)
+  const game=Game.open(canvas,input)
   await game.start(progress)
   // Controls and the live scene never wait for the art or the transition.
   progress(1)
@@ -37,7 +37,8 @@ start().catch(e=>{
   console.error(e)
   if(!opening.isConnected)document.body.append(opening)
   opening.classList.add('failed')
-  opening.querySelector('.arrival-label span')!.textContent='Nie udało się wczytać doliny. Sprawdź pliki gry i obsługę WebGL 2.'
+  opening.querySelector('.arrival-label span')!.textContent=e instanceof Error&&e.name==='GraphicsUnavailable'?
+    e.message:'Nie udało się wczytać doliny. Sprawdź pliki gry i obsługę WebGL 2.'
   const retry=opening.querySelector('button')!
   retry.hidden=false
   retry.onclick=()=>location.reload()

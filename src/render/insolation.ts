@@ -71,6 +71,7 @@ export class Insolation {
   private previous=-1
   private sun=new T.Vector3()
   private storm=-1
+  invalidate(){this.previous=-1}
   constructor(){
     this.field.texture.name='Sun through the cumulus layer'
   }

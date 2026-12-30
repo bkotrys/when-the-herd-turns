@@ -261,6 +261,7 @@ export class River {
   mirror=new T.PerspectiveCamera()
   stagger=false
   private reuse=false
+  invalidate(){this.reuse=false}
   private previous=new T.Vector3()
   private orientation=new T.Quaternion()
   private disk:T.IUniform<number>

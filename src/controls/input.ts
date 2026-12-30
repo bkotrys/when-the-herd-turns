@@ -34,6 +34,7 @@ export class Input {
   primary=false
   pointerMoved=false
   pausedByTab=false
+  suspended=false
   private suppressEscUntil=-1
   private helpSince=0
 
@@ -75,6 +76,7 @@ export class Input {
       if(!keys.has(e.code)||e.ctrlKey||e.altKey||e.metaKey)return
       if(e.code==='Space'&&e.target instanceof HTMLButtonElement)return
       e.preventDefault()
+      if(this.suspended)return
       if(e.repeat||this.held.has(e.code))return
       game.wake()
       if(e.code==='Escape'){
@@ -104,6 +106,7 @@ export class Input {
       if(e.code==='KeyB')this.pending.add('release')
     })
     canvas.addEventListener('pointerdown',e=>{
+      if(this.suspended)return
       if(e.button!==0&&e.button!==2)return
       game.wake()
       if(game.guide(false))return
@@ -170,6 +173,7 @@ export class Input {
     window.addEventListener('blur',()=>this.clear())
     document.addEventListener('visibilitychange',()=>{
       this.clear()
+      if(this.suspended)return
       if(document.hidden)this.pausedByTab=game.pause()
       else if(this.pausedByTab){game.resume();this.pausedByTab=false}
     })

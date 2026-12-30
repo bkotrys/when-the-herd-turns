@@ -1,9 +1,18 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Budget,grades,pixelRatio,sampleModes} from '../src/render/budget.ts'
+import {Budget,grades,pixelRatio,sampleModes,supportsHDR} from '../src/render/budget.ts'
 import {readRig} from '../tools/measure-rigs.mjs'
 import {Rig} from '../src/render/pose.ts'
 import {Animal} from '../src/sim/animal.ts'
+
+test('HDR targets require at least one renderable floating point format',()=>{
+  const browser=(extension:string)=>supportsHDR({
+    getExtension:(name:string)=>name===extension?{}:null
+  } as unknown as WebGL2RenderingContext)
+  assert.ok(browser('EXT_color_buffer_float'))
+  assert.ok(browser('EXT_color_buffer_half_float'))
+  assert.ok(!browser('OES_texture_float_linear'))
+})
 
 test('multisampling requires an exact match for all three formats',()=>{
   const support=([hdr,normal,depth]:number[][],ext=true)=>sampleModes({

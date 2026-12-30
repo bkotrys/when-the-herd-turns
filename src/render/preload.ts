@@ -14,10 +14,13 @@ export function releaseThread(){
 export async function finishPrograms(r:T.WebGLRenderer,progress:(value:number)=>void){
   const gl=r.getContext()
   const parallel=gl.getExtension('KHR_parallel_shader_compile')
-  const pending=new Set(r.info.programs??[])
+  const session=r.info
+  const pending=new Set(session.programs??[])
   const count=pending.size
   while(pending.size){
-    if(gl.isContextLost())throw Error('WebGL context lost during scene preparation')
+    // A restore may already have completed during the yield. The context
+    // object itself is reused, but the renderer's program table is fresh.
+    if(gl.isContextLost()||session!==r.info)throw Error('WebGL context lost during scene preparation')
     const started=performance.now()
     let linking=false
     for(const entry of pending){

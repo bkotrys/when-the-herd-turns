@@ -35,17 +35,21 @@ export class Radiance {
   }
   private yaw=0
   private rotation=new T.Matrix4()
+  private panorama?:T.DataTexture
   async load(r:T.WebGLRenderer,scene:T.Scene){
     const generator=new T.PMREMGenerator(r)
-    const loading=new HDRLoader().loadAsync('/valley/canopy.hdr')
+    const loading=this.panorama??new HDRLoader().loadAsync('/valley/canopy.hdr')
     try{
       generator.compileEquirectangularShader()
-      const source=await loading
+      // Only the prefiltered map is kept on the GPU. Retain the decoded
+      // pixels for reconstruction, even if the network is now offline.
+      const source=this.panorama=await loading
       try{
+        source.needsUpdate=true
         this.yaw=heading(source)
         source.mapping=T.EquirectangularReflectionMapping
         const env=generator.fromEquirectangular(source)
-        this.params.canopySize.value.set(1/env.width,1/env.height,Math.log2(env.height)-2,1)
+        this.params.canopySize.value.set(1/env.width,1/env.height,Math.log2(env.height)-2,scene.environmentIntensity)
         this.params.canopyLightMap.value=scene.environment=env.texture
       }finally{source.dispose()}
     }finally{generator.dispose()}

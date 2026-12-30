@@ -111,9 +111,8 @@ export class Photometry {
     this.adjust=pass(meter,{smallImage:{value:this.mip[levels-1].texture},
       lastMeter:this.prior,airClock:inputs.airClock,interval:this.interval})
   }
-  prepare(r:T.WebGLRenderer,c:T.PerspectiveCamera){
-    for(const quad of [this.extract,this.reduce,this.combine,this.adjust])r.compile(quad,c)
-  }
+  get passes(){return [this.extract,this.reduce,this.combine,this.adjust]}
+  get buffers(){return [...this.mip,...this.coat,this.before,this.after]}
   render(r:T.WebGLRenderer,c:T.PerspectiveCamera,time:number,cut:boolean){
     const {width:w,height:h}=r.domElement
     let x=Math.ceil(w/4),y=Math.ceil(h/4)

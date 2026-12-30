@@ -124,6 +124,7 @@ export class TemporalAA {
   private lens:ReturnType<typeof pass>
   reduced=false
   get cut(){return this.blend.value===0}
+  invalidate(){this.index=0}
   constructor(inputs:Record<string,T.IUniform>){
     const uniforms={texel:inputs.texel,worldFromClip:inputs.worldFromClip,
       cameraDepth:inputs.cameraDepth,enableHistory:this.blend,motionField:inputs.motionField}
@@ -132,10 +133,7 @@ export class TemporalAA {
     this.lens=pass(shutter,{...uniforms,resolved:this.current,exposureFraction:this.exposure,
       glass:inputs.glass})
   }
-  prepare(r:T.WebGLRenderer,c:T.PerspectiveCamera){
-    r.compile(this.resolve,c)
-    r.compile(this.lens,c)
-  }
+  get passes(){return [this.resolve,this.lens]}
   begin(c:T.PerspectiveCamera,w:number,h:number,time:number){
     const resize=this.frame.width!==w||this.frame.height!==h
     this.frame.setSize(w,h)

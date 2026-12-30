@@ -70,7 +70,9 @@ Rzeka korzysta z osobnego widoku odbitego, załamania światła i pochłaniania 
 
 Gra śledzi ruch kamery, kości, skrzydeł, liści i powierzchni wody, żeby wygładzać krawędzie między klatkami. Krótkie rozmycie ruchu wyłącza się na czas zmiany ciała. Jeśli wolisz ostrzejszy ruch, włącz ograniczenie ruchu w ustawieniach systemu i odśwież grę. Ekspozycja dostosowuje się stopniowo. Delikatna poświata powstaje z jasnych partii obrazu przed odwzorowaniem barw ACES.
 
-Do gry w 1920 × 1080 zalecana jest akceleracja sprzętowa z obsługą buforów HDR. Gra dobiera poziom szczegółów do rzeczywistego czasu klatek. Najpierw zmniejsza zasięg detali oraz rozdzielczość cieni i odbić, później rozdzielczość całego obrazu. Na słabszej karcie ogranicza też lokalne odbicia i krótkie cienie. Zachowuje ruch i wygląd sterowanego zwierzęcia, krok symulacji oraz reguły walki.
+Gra wymaga WebGL 2 z obsługą buforów HDR. Do gry w 1920 × 1080 zalecana jest akceleracja sprzętowa. Gra dobiera poziom szczegółów do rzeczywistego czasu klatek. Najpierw zmniejsza zasięg detali oraz rozdzielczość cieni i odbić, później rozdzielczość całego obrazu. Na słabszej karcie ogranicza też lokalne odbicia i krótkie cienie. Zachowuje ruch i wygląd sterowanego zwierzęcia, krok symulacji oraz reguły walki.
+
+Jeżeli przeglądarka chwilowo utraci dostęp do grafiki, gra zatrzyma czas. Gdy obraz wróci, naciśnij **Esc** lub rusz się, żeby kontynuować. Jeśli przeglądarka nie przywróci obrazu, dostępne będzie ręczne wczytanie gry od początku. Zamknięcie lub ponowne wczytanie karty rozpoczyna nową sesję.
 
 ## Budowa i weryfikacja
 

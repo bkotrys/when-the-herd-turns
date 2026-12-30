@@ -22,6 +22,7 @@ node tools/startup.mjs watch
 node tools/startup.mjs eyes
 node tools/guidance.mjs guide
 node tools/retry.mjs retry
+node tools/recover.mjs reset
 node tools/loading.mjs
 node tools/release.mjs
 node tools/sightline.mjs conifer
@@ -36,6 +37,7 @@ node tools/benchmark.mjs route
 - **Widoczność.** `sightline.mjs` przemieszcza obserwatora za drzewo, celuje w tyranozaura i puszcza Q. Obserwacja powinna trwać. Po odsunięciu się w bok cel znów staje się dostępny. Porównaj obrazy `conifer-hidden.jpg` i `conifer-clear.jpg` w `.cache/review`.
 - **Sterowanie.** Sprawdź pierwsze kliknięcie, tryb przeciągania, szybkie zmiany ciała, zmianę rozmiaru okna, H, Esc, utratę i odzyskanie aktywności. W zwykłej przeglądarce przytrzymaj też W, zmień kartę, wróć i puść W. W tle przeglądarki bez okna nie wszystkie zdarzenia widoczności występują tak samo.
 - **Podpowiedzi i wczytywanie.** `guidance.mjs` opóźnia odpowiedź serwera z modułem gry, utrwala ilustrację i wysyła W przed pierwszym kadrem. Następnie sprawdza pasek przy wodzie, szarżę, zmianę ciała, lot, krótkie i długie H, kliknięcie pomocy, pauzę, obserwację, tryb spokojny, małe okno i pamięć ustawienia I. `retry.mjs` blokuje jeden model, a potem ponawia wczytywanie. `loading.mjs` mierzy czas oczekiwania na główny wątek. Opcja `--trace` rejestruje też zapytania do sterownika GPU i wpływa na wyniki.
+- **Odzyskiwanie obrazu.** `recover.mjs` wymusza przez `WEBGL_lose_context` dwie przerwy w dostępie do GPU w jednej karcie po odłączeniu sieci. Sprawdza obraz po pauzie, stan wszystkich zwierząt i śladów, wznowienie lotu po zmianie wielkości okna oraz osobno komunikat na urządzeniu bez obsługi buforów HDR.
 - **Populacja.** Przez pierwsze 60 s nie dotykaj sterowania. Potem włącz obserwację i śledzenie przez O i V na pięć minut. Skrypt zapisuje liczebność, ślady, pogodę, użycie sterty i liczbę zasobów renderera w `.cache/review/wild-watch.json`. Liczba zasobów może wzrosnąć przy pierwszej wizycie w kolejnym rejonie.
 - **Płynność.** Zamknij inne obciążające GPU programy. Pomiar obejmuje 60 s ruchu przez bród, stado, korony i podszyt w oknie 1920 × 1080 bez zapisu wideo. Plik `.cache/review/route-route.json` zawiera nazwę renderera WebGL, rozmiary bufora i czasy między kolejnymi wywołaniami `requestAnimationFrame`. Sprawdź medianę, 95. percentyl i najdłuższy odstęp. To pomiar przeglądarki, bez pomiaru opóźnienia monitora.
 

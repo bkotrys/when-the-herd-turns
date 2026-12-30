@@ -8,6 +8,7 @@ import { depthSource, Sunlight, sunSource } from './lighting.ts'
 import {pass} from './fullscreen.ts'
 import {finishPrograms} from './preload.ts'
 import {sampleModes} from './budget.ts'
+import {releaseGraphics} from './session.ts'
 import {Photometry} from './photometry.ts'
 import {TemporalAA} from './resolve.ts'
 import {Velocity} from './velocity.ts'
@@ -312,9 +313,26 @@ export class Frame {
       this.diffuse.value=dry.textures[2]
     }
   }
-  async prepare(r:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,progress:(value:number)=>void){
+  private get passes(){
+    return [this.mist,this.finish,this.sky.insolation.quad,this.soil.prints.mesh,this.soil.contacts.mesh,
+      this.water.wakes.quads,...this.temporal.passes,...this.photometry.passes]
+  }
+  release(r:T.WebGLRenderer,scene:T.Scene,decoded:Set<T.Texture>){
+    const {temporal,sky,water}=this
+    const buffers=[this.dry,this.wet,this.air,temporal.frame,temporal.a,temporal.b,
+      water.reflection,water.wakes.buffer,sky.insolation.field,...sky.range.shadows,
+      ...this.soil.prints.buffers,...this.photometry.buffers]
+    if(sky.sun.shadow.map)buffers.push(sky.sun.shadow.map)
+    releaseGraphics(r,[scene,this.composite,sky.range.scene,this.display,...this.passes],buffers,decoded)
+    this.sky.range.last=-1
+    this.sky.insolation.invalidate()
+    this.temporal.invalidate()
+    this.water.invalidate()
+    this.soil.prints.invalidate()
+  }
+  async prepare(r:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,progress:(value:number)=>void,sampleLimit=4){
     this.modes=sampleModes(r.getContext() as WebGL2RenderingContext)
-    this.dry.samples=this.modes[0]??0
+    this.dry.samples=this.modes.find(n=>n<=sampleLimit)??0
     // Compile for the same linear HDR targets as play, without holding the
     // input thread while a parallel shader compiler finishes linking.
     this.motion.prepare(scene)
@@ -325,10 +343,8 @@ export class Frame {
       r.setRenderTarget(this.wet)
       r.compile(this.composite,c)
       r.setRenderTarget(this.air)
-      const {insolation,penumbra,range}=this.sky
-      for(const quad of [this.mist,this.finish,insolation.quad,this.soil.prints.mesh,this.soil.contacts.mesh,this.water.wakes.quads])r.compile(quad,c)
-      this.temporal.prepare(r,c)
-      this.photometry.prepare(r,c)
+      const {penumbra,range}=this.sky
+      for(const quad of this.passes)r.compile(quad,c)
       r.compile(range.scene,range.camera)
       penumbra.prepare(r,c,scene)
       r.setRenderTarget(null)

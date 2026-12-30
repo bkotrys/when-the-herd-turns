@@ -11,6 +11,7 @@ import { Budget, grades, pixelRatio } from './render/budget.ts'
 import { terrainMaps } from './render/soil.ts'
 import { prepareAtlas } from './render/leaves.ts'
 import {releaseThread} from './render/preload.ts'
+import {checkGraphics,protectSession} from './render/session.ts'
 import { Landscape } from './render/landscape.ts'
 import { distance, mix } from './math.ts'
 import { ValleyAudio } from './audio/valley.ts'
@@ -38,9 +39,16 @@ export class Game {
   scale=1
   private spawn=()=>{}
   private record?:ReturnType<typeof fieldNotes>
-  constructor(canvas:HTMLCanvasElement,input:Input){
+  static open(canvas:HTMLCanvasElement,input:Input){
+    const renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance',antialias:false})
+    // Fail before allocating the model and landscape workers. A device
+    // without HDR cannot render the linear intermediate buffers at all.
+    checkGraphics(renderer)
+    return new Game(renderer,input)
+  }
+  private constructor(renderer:T.WebGLRenderer,input:Input){
     this.input=input
-    this.renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance',antialias:false})
+    this.renderer=renderer
     this.lens.camera.layers.enable(1)
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.type=T.PCFShadowMap
@@ -116,7 +124,7 @@ export class Game {
     this.renderer.setPixelRatio(pixelRatio(window.innerWidth,window.innerHeight,window.devicePixelRatio,this.scale))
     this.renderer.setSize(window.innerWidth,window.innerHeight,false)
     this.lens.resize(window.innerWidth,window.innerHeight)
-    if(this.paused&&this.firstDraw)this.compose()
+    if(this.paused&&this.firstDraw&&!this.input.suspended)this.compose()
   }
   async start(progress:(amount:number)=>void){
     let loaded=0
@@ -126,8 +134,10 @@ export class Game {
       progress(.25+.55*++loaded/(this.models.length+this.maps.length+1))
       return asset
     }
+    const decoded=new Set<T.Texture>()
     const upload=async(textures:Iterable<T.Texture>)=>{
       for(const map of textures){
+        decoded.add(map)
         this.renderer.initTexture(map)
         await releaseThread()
       }
@@ -186,11 +196,39 @@ export class Game {
     progress(.972)
     await releaseThread()
     this.render(0)
+    if(this.renderer.getContext().isContextLost())throw Error('Graphics reset during loading')
     this.last=this.firstDraw=performance.now()
+    protectSession(this.renderer,()=>{
+      this.input.suspended=true
+      this.input.pausedByTab=false
+      this.input.clear()
+      this.paused=true
+      this.sound.pause(true)
+      if(this.input.locked)document.exitPointerLock()
+      this.terrain.frame.release(this.renderer,this.scene,decoded)
+    },async valid=>{
+      const {frame,sky}=this.terrain
+      await sky.radiance.load(this.renderer,this.scene)
+      for(const map of decoded){
+        if(!valid())return
+        this.renderer.initTexture(map)
+        await releaseThread()
+      }
+      if(!valid())return
+      await frame.prepare(this.renderer,this.scene,this.lens.camera,()=>{},grades[this.budget.level].samples)
+      if(!valid())return
+      this.resize()
+      this.compose()
+      if(!valid())return
+      this.last=performance.now()
+      this.input.suspended=false
+      this.frame(0)
+    })
     performance.mark('valley.first-draw')
     if(import.meta.env.DEV) Object.assign(window,{game:this,ready:true})
     let live=false
     if(!manual)this.renderer.setAnimationLoop(time=>{
+      if(this.input.suspended)return
       const elapsed=(time-this.last)*.001
       if(!this.paused&&this.budget.sample(elapsed))this.quality(this.budget.level)
       const dt=Math.max(0,Math.min(.1,elapsed))
