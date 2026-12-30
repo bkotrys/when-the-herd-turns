@@ -27,6 +27,9 @@ function heading(source:T.DataTexture){
  * Never refilter the panorama per frame or render it as a sky backdrop. */
 export class Radiance {
   params={
+    // WebGLRenderer binds the same preintegrated GGX table here that it
+    // uses on the standard animal, rock and terrain materials.
+    dfgLUT:{value:null as T.Texture|null},
     canopyLightMap:{value:null as T.Texture|null},
     canopySpace:{value:new T.Matrix3()},
     canopySize:{value:new T.Vector4()},
@@ -63,6 +66,17 @@ export class Radiance {
     this.params.indirectLower.value.copy(fill.groundColor).multiplyScalar(fill.intensity/Math.PI)
   }
 }
+
+// Split-sum weight of the prefiltered incident radiance. The lobe contains
+// many half vectors at grazing angles. Applying mirror Fresnel to the whole
+// lobe produces bright, flat silver patches on rough, backlit fronds.
+export const preintegrated=`
+  uniform sampler2D dfgLUT;
+  float specularWeight(float cosine,float roughness,float f0){
+    vec2 dfg=textureLod(dfgLUT,clamp(vec2(roughness,cosine),.0,1.),.0).rg;
+    return f0*dfg.x+dfg.y;
+  }
+`
 
 // Match the renderer's CubeUV tile layout, roughness levels and sign of
 // the environment rotation. The last mip is diffuse irradiance divided by pi.

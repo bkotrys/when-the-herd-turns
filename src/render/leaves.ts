@@ -5,7 +5,7 @@ import { footprint } from './penumbra.ts'
 import { smooth } from '../math.ts'
 import { fadeShadows } from './lighting.ts'
 import { skyParams, type Sky } from './sky.ts'
-import { probe, dielectric } from './radiance.ts'
+import { probe, dielectric, preintegrated } from './radiance.ts'
 import type { Rig } from './pose.ts'
 import type { Prints } from './prints.ts'
 import type { World } from '../sim/world.ts'
@@ -62,7 +62,7 @@ const blades=wind+vary+`
     gl_Position=projectionMatrix*viewMatrix*worldPosition;
   }
 `
-const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+`
+const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrated+`
   #include <common>
   #include <packing>
   #include <shadowmap_pars_fragment>
@@ -138,6 +138,9 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+`
     vec3 eye=v/max(.001,dist);
     float wet=moisture.x;
     float grain=1.-smoothstep(11.,33.,dist);
+    // The top-left cell is a spray of narrow, round needles. A frond
+    // elsewhere in the atlas has an actual broad front and back.
+    bool needles=leafUV.x<.333333&&leafUV.y>.666667;
     float rough=.687;
     if(grain>.001){
       vec3 facets=textureGrad(bladeFacets,leafUV,ux,uy).rgb;
@@ -150,6 +153,7 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+`
     rough=clamp(rough-.246*wet*grain+.132*smoothstep(1.,8.,footprint),.249,.927);
     vec3 nx=dFdx(n),ny=dFdy(n);
     float variance=min(.047,.096*(dot(nx,nx)+dot(ny,ny)));
+    if(needles)variance+=.071;
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     vec3 outward=gl_FrontFacing?n:-n;
     outward=normalize(outward+eye*max(.0,.052-dot(eye,outward)));
@@ -175,8 +179,19 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+`
     if(grain>.001){
       vec3 r=reflect(-eye,outward);
       r=normalize(mix(r,outward,rough*rough*rough*rough));
-      float f=surfaceFresnel(f0,dot(eye,outward));
-      col+=radiance(r,rough)*skySpecular(r,sky,rough)*min(.32,f)*grain*(1.-rough*.841);
+      float incidence=dot(eye,outward);
+      if(needles){
+        // A cylindrical needle turns towards the eye at any azimuth.
+        // Integrate over its projected chord (mean cosine pi/4). Other
+        // needles within the spray diverge from its main axis.
+        vec3 axis=tangentFrame[1];
+        float axial=dot(eye,axis);
+        float along=axial*axial/max(.00001,dot(axis,axis));
+        float bundle=.785398*sqrt(max(.0,1.-.661*along-.16*(1.-incidence*incidence)));
+        incidence=mix(incidence,bundle,.797);
+      }
+      float f=specularWeight(incidence,rough,f0)*grain;
+      col=col*(1.-f)+radiance(r,rough)*skySpecular(r,sky,rough)*f;
     }
     if(dist<8.71&&wet>.07){
       vec2 beadUV=leafUV*vec2(164.,229.);

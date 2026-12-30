@@ -2,7 +2,7 @@ import * as T from 'three'
 import { footprint } from './penumbra.ts'
 import { random,smooth } from '../math.ts'
 import { flowSource } from './river.ts'
-import { probe,dielectric } from './radiance.ts'
+import { probe,dielectric,preintegrated } from './radiance.ts'
 import { skyParams, type Sky } from './sky.ts'
 
 const fall=skyParams+flowSource+`
@@ -49,7 +49,7 @@ const sheetVertex=fall+`
     gl_Position=projectionMatrix*viewMatrix*worldPosition;
   }
 `
-const sheetFragment=footprint+fall+probe+dielectric+`
+const sheetFragment=footprint+fall+probe+dielectric+preintegrated+`
   #include <common>
   #include <packing>
   #include <shadowmap_pars_fragment>
@@ -100,7 +100,7 @@ const sheetFragment=footprint+fall+probe+dielectric+`
     vec3 colour=mix(dark,pearl,.116+.796*cloud+.088*peak);
     colour*=.548+.588*drag+.322*(fine.y-.5);
     colour*=.719+.281*smoothstep(.0,.48,depth);
-    float edge=surfaceFresnel(.02037,abs(dot(n,ray)));
+    float edge=specularWeight(abs(dot(n,ray)),rough,.02037);
     vec3 reflected=radiance(reflect(-ray,n),rough)*skySpecular(reflect(-ray,n),sky,rough);
     colour=mix(colour,reflected,edge*(1.-cloud*.71));
     colour+=light*sunPower*(min(.88,directGGX(n,ray,sunDirection,rough,.02037))+.051*peak);

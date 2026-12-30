@@ -1,10 +1,10 @@
-import {probe} from './radiance.ts'
+import {probe,preintegrated} from './radiance.ts'
 import {surfaceRead} from './surfaces.ts'
 
 // Surfaces already have probe lighting. Amend only the specular lobe
 // backed by a plausible on-screen hit. Screen edges, disocclusions,
 // very rough materials and rays leaving the frustum keep the HDR probe.
-export const localRays=probe+surfaceRead+`
+export const localRays=probe+preintegrated+surfaceRead+`
   uniform vec2 rayQuality;
 
   // Screen coordinates of a world-space segment; w is camera depth in
@@ -66,11 +66,12 @@ export const localRays=probe+surfaceRead+`
         incoming+=.16*(textureLod(source,q.xy+d,0.).rgb+textureLod(source,q.xy-d,0.).rgb);
         d=radius*vec2(-.52,.833);
         incoming+=.16*(textureLod(source,q.xy+d,0.).rgb+textureLod(source,q.xy-d,0.).rgb);
-        float fresnel=f+(max(f,1.-r)-f)*pow(1.-clamp(nv,.0,1.),5.);
-        float visibility=.94-.66*r;
+        // Remove the same GGX lobe used to light the original surface.
+        // Keep the unresolved multiple-scattering term in the sky fill.
+        float fresnel=specularWeight(nv,r,f);
         vec3 env=radiance(normalize(mix(reflected,n,r*r*r*r)),r);
         env*=skySpecular(reflected,valleyLight(p+n*.46+vec3(.0,.31,.0)),r);
-        vec3 delta=(min(incoming,vec3(6.))-env)*fresnel*visibility;
+        vec3 delta=(min(incoming,vec3(6.))-env)*fresnel;
         return col+max(-col*.411,delta)*(amount*confidence);
       }
       lastGap=gap;

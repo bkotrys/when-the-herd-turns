@@ -98,7 +98,7 @@ node tools/follow.mjs sideview 123456789
 Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
 
 ```sh
-for test in surfaces dermis glints transmission rays bounce bark relief water photometry penumbra insolation skylight velocity fragments brush shutter stability treeline meadow visibility terraces terrain-stream quality
+for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra insolation skylight velocity fragments brush shutter stability treeline meadow visibility terraces terrain-stream quality
 do
   node "tools/$test.mjs" optics || break
 done
@@ -109,6 +109,7 @@ node tools/quality.mjs optics0 --no-msaa
 | Próba | Co można sprawdzić |
 | --- | --- |
 | `surfaces`, `rays` | Kierunki normalnych, szorstkość i odbicie materiału. Przy stałej kamerze wyłącz i włącz osobno odbicia oraz krótkie cienie. Dwa pomiary przy identycznych ustawieniach powinny dać taki sam obraz |
+| `reflectance` | Ocena odbić liści, tafli wodospadu i pobliskich obiektów na 768 próbkach. Porównanie całki dla źródła o jednolitej radiancji z tabelą GGX używaną przez materiały standardowe i własne programy cieniujące |
 | `dermis` | Odczyt szorstkości skóry każdego z dziewięciu gatunków. Zmiana wyłącznie zielonego kanału mapy powinna dać odpowiedni kierunek zmiany połysku. Skóra zmoczona w deszczu ma pośrednią szorstkość między skórą suchą a zanurzoną |
 | `glints` | Stabilność refleksów na suchej i mokrej skórze triceratopsa. Kamera przesuwa się o ćwierć piksela na klatkę. Test mierzy lokalny kontrast i drganie jasności przed wygładzeniem czasowym i po nim |
 | `transmission` | Przepuszczanie światła przez poruszane kośćmi skrzydło. Zmiany grubości przy identycznej pozie i porównanie trzech kanałów liniowego obrazu HDR. `node tools/membrane.mjs lot` zapisuje też widoki z czterech stron w trzech fazach lotu i przy trzech położeniach słońca |
