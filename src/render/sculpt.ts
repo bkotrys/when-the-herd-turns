@@ -1,0 +1,354 @@
+import * as T from 'three'
+import { smooth, sq } from '../math.ts'
+import type { Kind } from '../sim/species.ts'
+
+/** In the source weights the hock pulls roughly a third of the central pad
+ * backward even when the metatarsal is perfectly still. Keep some give in the
+ * soft tissue and transfer the load to the foot, fading out above the ankle. */
+function seatPads(mesh:T.SkinnedMesh) {
+  const {position,skinWeight,skinIndex}=mesh.geometry.attributes
+  const sk=mesh.skeleton
+  const parts=sk.bones.map((bone,index)=>{
+    if(!/^(Left|Right)(Hand|Foot)$/.test(bone.name))return undefined
+    const height=sk.boneInverses[index].clone().invert().elements[13]
+    return height
+  })
+  for(let i=0;i<position.count;i++){
+    for(let k=0;k<4;k++){
+      const index=skinIndex.getComponent(i,k)
+      const height=parts[index]
+      if(!height||skinWeight.getComponent(i,k)<.16)continue
+      const amount=.88*(1-smooth(.135,1.24,position.getY(i)/height))
+      if(!amount)continue
+      let extra=0
+      for(let j=0;j<4;j++){
+        if(j===k)continue
+        const src=skinIndex.getComponent(i,j)
+        if(!/Hock|Wrist|Shin|ArmLower/.test(sk.bones[src].name))continue
+        const w=skinWeight.getComponent(i,j)
+        extra+=amount*w
+        skinWeight.setComponent(i,j,w*(1-amount))
+      }
+      skinWeight.setComponent(i,k,skinWeight.getComponent(i,k)+extra)
+      break
+    }
+  }
+  skinWeight.needsUpdate=true
+}
+
+/** The tips of four teeth on the maxilla inherited weights from the
+ * opposing jaw. Splitting at the measured gap keeps them rigid in a bite. */
+function seatTeeth(mesh:T.SkinnedMesh){
+  const {position,skinWeight,skinIndex}=mesh.geometry.attributes
+  const head=mesh.skeleton.bones.findIndex(b=>b.name==='Head')
+  for(let i=0;i<position.count;i++){
+    const z=position.getZ(i),y=position.getY(i)
+    // The last tooth on the right sits outside the resting lip. Follow
+    // the same socket, recess the crown and taper the offset at its root.
+    const x=position.getX(i)
+    const rear=x>-.369&&x<-.303&&y>4.724&&y<4.867&&z>3.586&&z<3.654
+    if(rear)position.setX(i,x+.045*(1-smooth(4.812,4.877,y)))
+    else if(z<3.97||y<4.477+Math.max(0,4.18-z)*.458)continue
+    // The enlarged crown behind the incisors needs to slide just inside
+    // the lower lip when the jaw closes, without shortening its socket.
+    if(z>4.041&&z<4.146&&y<4.794&&Math.abs(x)<.286){
+      const taper=1-smooth(4.581,4.794,y)
+      position.setX(i,x-Math.sign(x)*.031*taper)
+      position.setY(i,y+.037*taper)
+    }
+    if(z>4.291&&y<4.64){
+      const taper=smooth(4.291,4.4,z)*(1-smooth(4.535,4.64,y))
+      position.setY(i,y+.076*taper)
+      position.setX(i,x-Math.sign(x)*.008*taper)
+    }
+    skinIndex.setXYZW(i,head,0,0,0)
+    skinWeight.setXYZW(i,1,0,0,0)
+  }
+  skinWeight.needsUpdate=skinIndex.needsUpdate=true
+}
+
+/** Feather the abrupt Neck2 → Head boundary on the ventral throat.
+ * The two material islands share this field, including split UV vertices. */
+function throatWeights(mesh:T.SkinnedMesh,large=false){
+  const {position,skinWeight,skinIndex}=mesh.geometry.attributes
+  const bones=mesh.skeleton.bones
+  const joints=(large?['Neck4','Neck5','Head','Jaw']:['Neck2','Neck3','Head','Jaw']).map(k=>bones.findIndex(b=>b.name===k))
+  for(let i=0;i<position.count;i++){
+    const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i)
+    if(large?(z<4.983||z>5.984||y<10.34):(z<.38||z>.54||y<.973||y>1.297))continue
+    const u=large?z-5.549-(y-10.83)*.073:((y-1.094)*.774+(z-.47)*.662)
+    const w=large?(1-smooth(.16,.33,Math.abs(u)))*smooth(10.36,10.61,y):
+      (1-smooth(.043,.079,Math.abs(u)))*(1-smooth(.641,.738,y-.99*z))*(1-smooth(.049,.092,x))
+    if(w<.001)continue
+    const original=new Map<number,number>()
+    for(let k=0;k<4;k++){
+      const bone=skinIndex.getComponent(i,k)
+      original.set(bone,(original.get(bone)??0)+(1-w)*skinWeight.getComponent(i,k))
+    }
+    const t=smooth(-.087,.076,u),throat=.64*Math.sin(t*Math.PI),beak=.206*smooth(.018,.075,u)
+    const long=smooth(-.341,.251,u)
+    const lower=.206*smooth(.019,.271,u)*(1-smooth(11.02,11.222,y))
+    const blend=large?[0,1-long,long-lower,lower]:[(1-t)*(1-throat),throat,t*(1-throat)-beak,beak]
+    for(const [k,id]of joints.entries())original.set(id,(original.get(id)??0)+blend[k]*w)
+    const top=[...original.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4)
+    const sum=top.reduce((s,p)=>s+p[1],0)
+    for(let k=0;k<4;k++){
+      skinIndex.setComponent(i,k,top[k]?.[0]??0)
+      skinWeight.setComponent(i,k,(top[k]?.[1]??0)/sum)
+    }
+  }
+  skinWeight.needsUpdate=skinIndex.needsUpdate=true
+}
+
+const prepared=new WeakSet<T.BufferGeometry>()
+// Smooth signed falloffs keep split UV borders and the neck seam together.
+function bulge(x:number,y:number,z:number){
+  return Math.exp(-x*x-y*y-z*z)
+}
+
+export function sculpt(p:T.Vector3,kind:Kind) {
+  const {x,y,z}=p
+  const side=Math.abs(x)
+  if(kind==='rex'){
+    // Nuchal ridge, throat folds and the great caudofemoral muscle.
+    const head=smooth(2.42,3.38,z)*smooth(3.57,4.35,y)
+    const nose=smooth(3.56,4.29,z)
+    const top=smooth(3.49,4.54,y)
+    const ridge=bulge(side/.56,(y-4.34)/.94,(z-1.42)/1.44)
+    const throat=bulge(side/.48,(y-3.68)/.60,(z-2.52)/.67)
+    const neck=bulge(0,(y-4.15)/1.04,(z-2.1)/1.03)
+    const folds=Math.sin(z*30-y*11+Math.sin(y*7)+3*x*x)*.015+
+      Math.sin(31*y-18*z+.41*Math.sin(z*7))*.011
+    const chest=bulge(0,(y-3.3)/.93,(z-1.37)/1.07)
+    const bulk=bulge(0,(y-3.23)/.99,(z+1.79)/1.44)
+    const brow=bulge((side-.36)/.15,(y-5.339)/.10,(z-3.66)/.197)
+    const cheek=bulge((side-.359)/.20,(y-4.96)/.281,(z-3.47)/.323)
+    const jaw=bulge(0,(y-4.20)/.39,(z-3.65)/.57)
+    p.x*=1+.183*neck+.089*chest+.081*bulk+head*(.039+.113*nose)+.087*cheek+.111*jaw
+    p.x+=x*folds*neck*1.75
+    p.y+=.283*ridge+.193*neck*top+throat*(folds-.073)+.078*brow
+    p.y+=head*(.082*(y-4.85)+nose*(y-4.783)*.156)-.097*jaw
+    p.y-=.051*bulge(side/.31,(y-5.55)/.27,(z-3.13)/.37)
+    const lacrimal=bulge((side-.288)/.085,(y-5.326)/.12,(z-3.77)/.113)
+    p.y+=.068*lacrimal
+    p.x+=x*.096*lacrimal
+    p.x+=x*.106*bulge((side-.249)/.121,(y-4.994)/.167,(z-4.391)/.248)
+    p.y+=.066*bulk*(y-3.25)
+    p.y+=.032*bulge((side-.17)/.12,(y-4.503)/.079,(z-4.344)/.269)
+    p.z+=head*(z-3.08)*.047+neck*.012
+    const flank=bulge((side-.93)/.22,(y-2.35)/.78,(z-.27)/.92)
+    p.x+=x*(.038*flank+.028*bulge(0,(y-1.26)/.73,(z+.74)/1.14))
+    p.y+=Math.sin(z*18.6+.41*Math.sin(13*z))*.011*ridge
+  }else if(kind==='trike'){
+    // A broad, flared shield with a slightly asymmetrical scalloped edge.
+    const casque=smooth(2.66,3.21,y)*(1-smooth(2.18,2.77,z))
+    const theta=Math.atan2(x,y-2.87)
+    const edge=smooth(.59,.94,Math.hypot(x*1.06,y-2.87))
+    const vein=Math.sin(theta*23)+.41*Math.sin(theta*11+.41)
+    const neck=bulge(0,(y-2.26)/.79,(z-1.64)/.61)
+    const mandible=bulge(0,(y-2.13)/.42,(z-2.761)/.377)
+    const brow=bulge((side-.24)/.16,(y-2.57)/.123,(z-2.89)/.18)
+    p.x*=1+casque*(.217+.021*edge*vein)+.082*neck+.274*mandible+.141*brow
+    p.y+=.039*brow
+    p.z+=casque*(-.098+.255*sq(x)+.031*vein*edge)
+    p.y+=casque*(.025*vein*edge-.112*smooth(.42,.93,Math.abs(theta)))
+    p.y-=mandible*.106
+    p.x*=1+.154*bulge(0,(y-2.1)/.29,(z-3.13)/.439)
+    p.z+=.046*smooth(2.62,3.72,z)
+    const hump=bulge(x/.64,(y-3.1)/.4,(z-.74)/1.27)
+    p.y+=.124*hump+.019*neck*Math.sin(y*31+z*13)
+    p.x*=1+.084*bulge(0,(y-1.97)/.92,(z-.43)/1.52)
+    p.y-=.103*bulge(0,(y-1.41)/.36,(z-.32)/.816)
+    p.x+=x*.097*bulge(0,(y-.781)/.51,(z-1.41)/.464)
+  }else if(kind==='brachio'){
+    const shoulder=bulge(0,(y-5.67)/1.31,(z-1.92)/1.72)
+    const neck=smooth(5.2,7.44,y)*(1-smooth(10.21,11.44,y))
+    const throat=bulge(0,(y-10.83)/.52,(z-5.71)/.53)
+    const flex=Math.sin(23*y-4.71*z+Math.sin(7*x+y*2.71))
+    p.x*=1+.092*shoulder+(.09+.021*flex)*neck+.128*throat
+    p.y+=.218*shoulder
+    p.z+=.061*throat+neck*(.045+.012*flex)
+    p.y-=.091*throat
+    if(z>5.46&&y>10.23){
+      const f=smooth(5.46,6.26,z)*smooth(10.23,11,y)
+      p.x*=1+.148*f
+      p.y+=.114*f*(y-11.21)
+    }
+  }else if(kind==='raptor'){
+    const neck=bulge(0,(y-.785)/.169,(z-.372)/.172)
+    const wing=bulge((side-.125)/.065,(y-.55)/.20,(z-.258)/.143)
+    p.x*=1+neck*.16+.042*wing
+    p.y+=neck*.014+.011*bulge(0,(y-.67)/.10,(z-.19)/.29)
+  }else if(kind==='ptera'){
+    const crest=smooth(1.334,1.459,y)*(1-smooth(.49,.633,z))
+    const y0=y-1.355,z0=z-.49
+    p.z+=crest*(-.537*y0+.389*z0)
+    p.y+=crest*(-.041*y0+.253*z0)
+    p.x*=1+.371*crest
+    const beak=smooth(.793,1.397,z)
+    p.y+=.058*beak*beak+.031*smooth(1.207,1.476,z)
+    p.z+=.051*beak
+    p.x*=1+.17*beak
+    p.x*=1+.083*bulge(0,(y-.81)/.33,(z-.11)/.34)
+  }else if(kind==='anky'){
+    // A broad beak, squat shoulders, irregular keels on the osteoderms,
+    // a reinforced handle and two full lobes on the head of the club.
+    const head=smooth(1.82,2.38,z)
+    const beak=smooth(2.46,2.87,z)
+    const shield=bulge(0,(y-1.446)/.49,z/1.557)
+    const plate=smooth(1.198,1.614,y)
+    const lateral=smooth(.661,1.116,side)
+    const ridges=Math.sin(z*12.7+x*.73)*.51+Math.sin(17.2*x+2.7*z)*.43
+    const club=1-smooth(-3.78,-3.39,z)
+    const strut=(1-smooth(-3.07,-2.23,z))*(1-club)
+    const flank=bulge(0,(y-.983)/.43,z/1.18)
+    p.x*=1+.221*head+.628*beak+.119*shield+.157*strut+.122*club+.163*flank
+    p.y+=plate*(.096+.039*ridges)*shield
+    p.y+=beak*(y-.883)*.37+.074*bulge((side-.25)/.116,(y-1.169)/.105,(z-2.41)/.219)
+    p.y+=lateral*(.059+.067*Math.sin(z*8.46+x))-.084*flank
+    p.x+=.052*x*Math.sin(13*y+7.61*z)*lateral+.084*club*x*Math.cos(8*(z+3.89))
+    p.z-=.093*beak-.056*shield*side*side+.042*lateral
+    p.y+=club*(y-.894)*(.42-.46*bulge(side/.101,0,0))
+    p.z+=club*(.058*Math.cos(6*side)-.127)
+  }else if(kind==='para'){
+    const crest=smooth(3.82,4.21,y)*(1-smooth(3.12,3.54,z))
+    const cheek=bulge(0,(y-3.57)/.267,(z-3.231)/.27)
+    const bill=smooth(3.53,4.03,z)
+    const rib=bulge(0,(y-2.44)/.94,(z-.28)/1.07)
+    const throat=bulge(0,(y-2.91)/.392,(z-2.24)/.544)
+    p.y+=crest*(.053*Math.sin((3.21-z)*4.371)-.057)+bill*(3.28-y)*.123
+    p.z-=crest*(.111+.184*smooth(4.14,4.91,y))
+    p.x*=1+.28*crest+.19*cheek+.686*bill+.134*rib+.136*throat
+    p.y+=.171*bulge(0,(y-3.24)/.681,(z+1.41)/1.724)-.247*rib-.072*throat
+    p.y+=.058*bulge((side-.211)/.083,(y-3.916)/.097,(z-3.314)/.149)
+    p.z+=throat*(.051+.015*Math.sin(y*24+z*13))
+    p.x*=1+.096*bulge(0,(y-1.542)/.648,(z-1.19)/.439)
+  }else if(kind==='stego'){
+    // Irregular edges on the paired rows. The distal spikes point out as
+    // well as up, with a thicker tail and a low, broad grazing muzzle.
+    const mantle=smooth(2.72,3.67,y)
+    const plate=smooth(2.94,3.78,y+.104*z*z)
+    const spikes=(1-smooth(-4.36,-4.05,z))*smooth(.163,.671,side)
+    const cheek=bulge(0,(y-1.456)/.245,(z-3.299)/.389)
+    const neck=bulge(0,(y-1.68)/.514,(z-2.373)/.587)
+    const trunk=bulge(0,(y-2.372)/.77,(z-.412)/1.22)
+    const shaft=bulge(0,(y-2.1)/.629,(z+3.359)/1.21)
+    p.x*=1+.212*cheek+.516*smooth(3.55,3.92,z)+.133*trunk+.142*neck+.213*shaft+.197*spikes
+    p.x+=mantle*(.348*x+.047*Math.sin(z*8.731+.318))
+    p.y+=mantle*(.049*Math.sin(z*6.37)+.112*plate-.041*Math.sin(z*11.67))
+    p.z+=mantle*(.19*Math.sin(z*1.14)-.212)-.064*spikes
+    p.y-=.167*trunk+.061*neck+.127*spikes
+    p.y+=.031*bulge((side-.178)/.095,(y-1.606)/.061,(z-3.326)/.101)
+  }else if(kind==='spino'){
+    // Raise a continuous paddle along the distal half of the tail. The
+    // reference rig ends in a slender whip above the waterline.
+    const blade=1-smooth(-5.84,-2.467,z)
+    const rail=3.88-.207*smooth(3.6,9.21,-z)
+    const web=blade*(1-smooth(-4.88,-3.88,z))
+    const arch=smooth(4.52,6.369,y)*(1-smooth(2.54,3.59,z))
+    const trunk=bulge(0,(y-3.72)/1.261,(z-1.2)/1.522)
+    const jaw=smooth(4.69,5.63,z)
+    const rosette=smooth(5.48,6.04,z)
+    p.y+=blade*(y-rail)*(.96+.081*(z+3.16)**2)+web*(.186-.156*smooth(7.21,8.81,-z))
+    p.y-=.245*blade*smooth(6.31,9.177,-z)
+    p.y+=arch*(.071*Math.sin(z*9.37)+.082*Math.cos(z*4.67)-.19*bulge(0,0,(z-.461)/.331))
+    p.y+=.146*bulge((side-.208)/.132,(y-5.311)/.132,(z-4.728)/.326)
+    p.x*=1+.114*trunk+.163*jaw+.232*rosette+.093*arch
+    p.y+=.046*jaw-.024*rosette-.127*trunk
+    p.x*=1+.125*bulge(0,(y-4.336)/.62,(z-3.06)/1.031)
+  }
+  return p
+}
+
+const temp=new T.Vector3(),probe=new T.Vector3(),shift=new T.Vector3()
+const normal=new T.Vector3(),tangent=new T.Vector3(),bitangent=new T.Vector3()
+const direction=new T.Vector3()
+
+/** Transport the smooth source normals with the same deformation gradient.
+ * Recomputing indexed normals directly would split every painted UV island. */
+export function shapeGeometry(geometry:T.BufferGeometry,kind:Kind){
+  const pos=geometry.attributes.position
+  const norms=geometry.attributes.normal
+  const h=kind==='raptor'?.00042:.0014
+  for(let i=0;i<pos.count;i++){
+    temp.fromBufferAttribute(pos,i)
+    normal.fromBufferAttribute(norms,i)
+    direction.set(0,1,0)
+    if(Math.abs(normal.y)>.9)direction.set(0,0,1)
+    tangent.crossVectors(direction,normal).normalize()
+    bitangent.crossVectors(normal,tangent)
+    sculpt(probe.copy(temp).addScaledVector(tangent,h),kind)
+    sculpt(shift.copy(temp).addScaledVector(bitangent,h),kind)
+    sculpt(temp,kind)
+    normal.crossVectors(probe.sub(temp),shift.sub(temp)).normalize()
+    pos.setXYZ(i,temp.x,temp.y,temp.z)
+    norms.setXYZ(i,normal.x,normal.y,normal.z)
+  }
+  pos.needsUpdate=norms.needsUpdate=true
+  geometry.boundingBox=null
+  geometry.boundingSphere=null
+}
+
+const juveniles=new WeakMap<T.BufferGeometry,T.BufferGeometry>()
+// On this rig the seam halfway along the nasal crest splits it between
+// the body and head meshes. Apply the same compression to both halves.
+function shortCrest(mesh:T.SkinnedMesh){
+  const base=mesh.geometry
+  let young=juveniles.get(base)
+  if(!young){
+    young=base.clone()
+    const pos=young.attributes.position,norm=young.attributes.normal
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+      if(y<=3.996||z>3.342)continue
+      const t=smooth(3.996,4.163,y)*(1-smooth(3.124,3.342,z))
+      const inner=1-.607*t,up=1-.434*t
+      pos.setXYZ(i,x*(1-.108*t),3.996+(y-3.996)*up,3.112+(z-3.112)*inner)
+      normal.fromBufferAttribute(norm,i)
+      normal.set(normal.x/(1-.108*t),normal.y/up,normal.z/inner).normalize()
+      norm.setXYZ(i,normal.x,normal.y,normal.z)
+    }
+    young.boundingBox=null
+    young.boundingSphere=null
+    juveniles.set(base,young)
+    prepared.add(young)
+  }
+  mesh.geometry=young
+}
+function shortHorns(mesh:T.SkinnedMesh){
+  const base=mesh.geometry
+  let young=juveniles.get(base)
+  if(!young){
+    young=base.clone()
+    const pos=young.attributes.position
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+      const horn=smooth(2.49,2.575,y)*smooth(.09,.168,Math.abs(x))
+      const tip=Math.max(0,z-3.04)*horn
+      pos.setXYZ(i,x-Math.sign(x)*tip*.089,y+tip*(.178-.039*tip),z-tip*.743)
+    }
+    young.computeVertexNormals()
+    young.boundingBox=null
+    young.boundingSphere=null
+    juveniles.set(base,young)
+    prepared.add(young)
+  }
+  mesh.geometry=young
+}
+
+export function refineBody(mesh:T.SkinnedMesh,kind:Kind,calf=false){
+  if(!prepared.has(mesh.geometry)){
+    prepared.add(mesh.geometry)
+    if(mesh.name==='Body')seatPads(mesh)
+    if(kind==='rex'&&mesh.name==='Head_1')seatTeeth(mesh)
+    if((kind==='ptera'||kind==='brachio')&&(mesh.name==='Head_1'||mesh.name==='Body'))throatWeights(mesh,kind==='brachio')
+    if((kind==='stego'||kind==='spino')&&mesh.name.startsWith('Eye')){
+      const p=mesh.geometry.attributes.position
+      const inset=kind==='spino'?.009:.014
+      for(let i=0;i<p.count;i++)p.setX(i,p.getX(i)-Math.sign(p.getX(i))*inset)
+    }
+    shapeGeometry(mesh.geometry,kind)
+  }
+  if(kind==='trike'&&calf&&mesh.name==='Head_1')shortHorns(mesh)
+  if(kind==='para'&&calf&&(mesh.name==='Head_1'||mesh.name==='Body'))shortCrest(mesh)
+}

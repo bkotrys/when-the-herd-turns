@@ -1,0 +1,113 @@
+import * as T from 'three'
+import {clamp,mix,smooth,sq} from '../math.ts'
+import {gaitTracks,support} from '../sim/gait.ts'
+import type {Animal} from '../sim/animal.ts'
+
+/** In bind space the hip and knee are the two ends of the extensor mass.
+ * Add the same displacement on both sides of any UV seam. The first target
+ * is one inhalation, followed by a target for each weight-bearing limb. */
+function prepare(body:T.SkinnedMesh,a:Animal){
+  const g=body.geometry
+  const p=g.attributes.position
+  const s=body.skeleton
+  const rest=(name:string)=>{
+    const i=s.bones.findIndex(b=>b.name===name)
+    return new T.Vector3().setFromMatrixPosition(s.boneInverses[i].clone().invert())
+  }
+  const r=a.species.radius
+  const forms:T.BufferAttribute[]=[]
+  const shape=(name:string)=>{
+    const d=new T.BufferAttribute(new Float32Array(p.count*3),3)
+    d.name=name
+    forms.push(d)
+    return d
+  }
+  const ribs=shape('Ribs')
+  const hip=rest('Hips'),chest=rest('Chest')
+  const center=hip.clone().lerp(chest,.61)
+  const length=chest.z-hip.z
+  const chestY=center.y-.17*r
+  const low=Math.max(.31*r,.326*hip.y)
+  const rigid=a.kind==='anky'?.41:a.kind==='stego'?.72:1
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    if(y<low||z<hip.z||z>chest.z+.16*r)continue
+    const stretch=(z-hip.z)/(length+.16*r)
+    const belly=(y-chestY)/r
+    const ring=sq(Math.sin(Math.PI*stretch))*Math.exp(-sq(belly*.85))*
+      smooth(low,low+.612*r,y)*(1-smooth(.39,1.08,belly))
+    // The skin between the last two ribs slides against the hip.
+    const tuck=.19*Math.cos(21.3*stretch+belly*1.63)*smooth(-1.1,.14,belly)
+    const pressure=ring*rigid
+    ribs.setXYZ(i,x*(.043+tuck*.049)*pressure,r*(.016*belly-.018)*pressure,
+      r*(.013+.012*tuck)*pressure)
+  }
+
+  for(const [leg]of gaitTracks(a.kind).entries()){
+    const upper=rest(leg?'LeftArmUpper':'LeftThigh')
+    const hinge=rest(leg?'LeftArmLower':'LeftShin')
+    const axis=upper.clone().sub(hinge)
+    const length=axis.length()
+    axis.divideScalar(length)
+    const radius=leg?.428*r:.571*r
+    const tension=leg?.043:.068
+    const left=shape(leg?'Left shoulder':'Left thigh')
+    const right=shape(leg?'Right shoulder':'Right thigh')
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const side=x>0?1:-1
+      if(y<hinge.y-.2*length||y>upper.y+.38*length||Math.abs(x)<.239*r)continue
+      const dx=Math.abs(x)-hinge.x,dy=y-hinge.y,dz=z-hinge.z
+      const along=axis.x*dx+axis.y*dy+axis.z*dz
+      const t=along/length
+      if(t<-.18||t>1.34)continue
+      const u=dx-axis.x*along,v=dy-axis.y*along,w=dz-axis.z*along
+      const distance2=sq(u)+sq(v)+sq(w)
+      if(distance2>sq(radius*2))continue
+      const envelope=smooth(-.157,.531,t)*(1-smooth(.627,1.284,t))*
+        (1-smooth(.77,3.126,distance2/sq(radius)))*smooth(.24*r,.68*r,Math.abs(x))
+      // At contact a bulge rolls forward while the returning fold flattens.
+      const lean=leg?-1:1
+      const fold=lean*w/radius+.621*t
+      const bulge=1-.621*Math.exp(-sq((fold+.38)*5.31))
+      const weight=envelope*tension*bulge
+      const offset=(.534-t)*weight*.798
+      const form=side>0?left:right
+      form.setXYZ(i,side*(weight*(u+.19*radius)+offset*axis.x*length),
+        weight*v+offset*axis.y*length,weight*(w+lean*.162*radius)+offset*axis.z*length)
+    }
+  }
+  g.morphTargetsRelative=true
+  g.morphAttributes.position=forms
+}
+
+export function prepareMuscles(body:T.SkinnedMesh,a:Animal){
+  // The smaller animals have a separate coat or continuous flight skin.
+  if(a.kind==='ptera'||a.kind==='raptor')return
+  if(!body.geometry.morphAttributes.position)prepare(body,a)
+  body.updateMorphTargets()
+  return body.morphTargetInfluences!
+}
+
+export function loadMuscles(a:Animal,weights:number[],effort:number){
+  const breath=Math.sin(a.respiration)
+  const tension=a.action==='brace'?smooth(.074,.329,a.elapsed):0
+  const pulse=.51*breath+.247+.114*Math.sin(2*a.respiration+.44)
+  const life=a.alive?1:1-smooth(.0,.32,a.elapsed)
+  weights[0]=(pulse*(1+.58*a.pant)*(.67+.33*effort)+.32*tension)*life
+  const tracks=gaitTracks(a.kind)
+  const steps=a.walk*(1-a.swim)
+  const readiness=a.exertion*.246+.763
+  for(let i=0;i<tracks.length;i++){
+    for(let j=0;j<2;j++){
+      const side=j===0?1:-1
+      const {start,end}=support(tracks[i],a.gait,side)
+      const phase=a.stride-start+.039
+      const part=(phase-Math.floor(phase))/(end-start)
+      const hold=smooth(0,.333,part)*(1-smooth(.645,1.138,part))
+      const favor=side===a.woundSide?1-.56*a.wound:1
+      const load=clamp(hold*readiness*steps*effort+.68*tension)
+      weights[1+2*i+j]=mix(-.053*steps,1,load)*favor*life
+    }
+  }
+}

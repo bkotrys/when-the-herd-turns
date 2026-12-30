@@ -1,0 +1,159 @@
+import type { World } from './world.ts'
+import type { Food } from './habitat.ts'
+import type { Animal, Aim } from './animal.ts'
+import { angle, bearing, clamp, distance, mix, smooth } from '../math.ts'
+import { ground, surface, waterLevel } from '../terrain.ts'
+
+export function compatible(a:Animal,f:Food) {
+  if(f.type==='egg')return f.amount>=1&&a.kind==='raptor'&&a.kind!==f.nest?.kind
+  // A tiny catch under planted talons is below the bite of a large scavenger.
+  if(f.type==='carrion'&&f.source< -1&&a.kind!=='raptor')return false
+  return f.amount>=1 && (a.species.diet==='meat'?f.type==='carrion':a.species.diet===f.type)
+}
+
+const dist3=(a:Aim,b:Aim)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+
+function rib(w:World,a:Animal,f:Food) {
+  const b=w.animals[f.source]
+  const p=a.at(a.species.feedReach)
+  if(!b)return {x:f.x,y:f.y,z:f.z}
+  const dx=p.x-b.x,dz=p.z-b.z
+  const forward=(dx*Math.sin(b.yaw)+dz*Math.cos(b.yaw))/b.size
+  const length=b.kind==='trike'?1.29:b.kind==='rex'?1.49:b.kind==='brachio'?2.43:.126
+  const span=b.kind==='brachio'?-1:b.kind==='trike'?-.2:b.kind==='rex'?-.29:-.114
+  // The rib cage has rolled onto its side by the end of the fall.
+  const centre=b.at(clamp(forward,-length*.83,length),0,span)
+  const t=clamp(b.radius*.86/Math.max(.001,distance(p,centre)))
+  const height=Math.min(b.radius*1.22,a.size*(a.kind==='raptor'?.48:1.55))
+  return {x:mix(centre.x,p.x,t),z:mix(centre.z,p.z,t),y:b.y+height}
+}
+
+export function biteLocation(w:World,a:Animal,f:Food):Aim|undefined {
+  // A long-snouted fisher must actually land a moving fish in the
+  // jaws. Neither a drink nor a stationary forage can remove one.
+  if(!compatible(a,f)||a.kind==='spino'&&f.type==='fish')return
+  const p=a.at(a.species.feedReach)
+  let goal:Aim
+  if(f.type==='crown'){
+    const base=a.at(2.84,6.53)
+    const reach=dist3(base,f)/a.size
+    if(reach>6.91||reach<4.06||f.y-a.y<4.94*a.size||Math.abs(angle(bearing(a,f)-a.yaw))>.49)return
+    if(distance(p,f)>2.8*a.size)return
+    goal={x:f.x,y:f.y,z:f.z}
+  }else if(f.type==='fern'){
+    // A frond can be cropped anywhere within its diminishing crown.
+    const left=.238+.762*f.amount/f.initial
+    // A higher frond meets a straighter neck. Low, short-necked grazers
+    // can take the near or far edge of the same shrinking crown.
+    if(a.kind==='anky'||a.kind==='stego'){
+      const extra=(a.kind==='anky'?.218:.442)*clamp((f.y-a.y)/a.size,0,.81)*left
+      p.x+=Math.sin(a.yaw)*extra*a.size
+      p.z+=Math.cos(a.yaw)*extra*a.size
+    }
+    const t=clamp(.54*left/Math.max(.001,distance(f,p)))
+    const floor=ground(f.x,f.z)
+    goal={x:mix(f.x,p.x,t),z:mix(f.z,p.z,t),y:mix(floor,f.y,left)}
+  }else if(f.type==='carrion'){
+    goal=rib(w,a,f)
+  }else{
+    if(w.peaceful)return
+    goal={x:f.x,y:f.y,z:f.z}
+  }
+  if(f.type!=='crown'){
+    const r=distance(p,goal)/a.size
+    const forward=((goal.x-p.x)*Math.sin(a.yaw)+(goal.z-p.z)*Math.cos(a.yaw))/a.size
+    const high=(goal.y-a.y)/a.size
+    const grazes=a.species.diet==='fern'
+    const reach=a.kind==='rex'?1.71:grazes?(a.kind==='anky'?.666:1.03):a.kind==='ptera'?.379:.307
+    const over=a.kind==='rex'?.455+.48*high:grazes?.506+.387*high:a.kind==='ptera'?.213:.135+.22*high
+    if(r>reach||forward>over||high<-.136*a.species.chest||high>a.species.eye*.77)return
+  }
+  if(w.habitat.blocked(a,a.eye,goal,goal.y+.24))return
+  return goal
+}
+
+export function findMeal(w:World,a:Animal){
+  const reach=a.species.feedReach*a.size
+  const p=a.at(a.species.feedReach)
+  let result:Food|undefined
+  let score=Infinity
+  w.habitat.forage.near(a.x,a.z,reach+5.6,f=>{
+    if(!compatible(a,f))return
+    const err=distance(p,f)
+    if(err>=score||!biteLocation(w,a,f))return
+    result=f
+    score=err
+  })
+  return result
+}
+
+export function sipAt(w:World,a:Animal){
+  const p=a.at(a.species.feedReach)
+  const level=waterLevel(p.x,w.weather.flood)
+  // The tip must be above real water, even if the hind feet are submerged.
+  if(ground(p.x,p.z)>level-.018||a.y-level>a.species.chest*.182*a.size)return
+  p.y=surface(p.x,p.z,w.time,w.weather.flood)+.009
+  if(w.habitat.blocked(a,a.eye,p,p.y+.13))return
+  return p
+}
+
+export function startEating(w:World,a:Animal,preference:'either'|'water'|'food'='either'){
+  if(!a.canAct||a.air||Math.abs(a.speed)>a.species.walk*1.24)return false
+  let f=preference==='water'?undefined:findMeal(w,a)
+  const water=preference==='food'?undefined:sipAt(w,a)
+  if(water&&a.thirst>.82&&a.thirst>a.hunger)f=undefined
+  if(f){
+    const goal=biteLocation(w,a,f)
+    if(!goal)return false
+    a.do('eat',a.kind==='raptor'?1.68:3.35)
+    a.foodId=f.id
+    a.goal=goal
+  }else if(water){
+    const duration={brachio:5,rex:4.29,trike:3.23,ptera:2.55,raptor:1.87,anky:2.94,para:3.28,stego:3.76,spino:3.88}
+    a.do('drink',duration[a.kind])
+    a.goal=water
+  }else return false
+  return true
+}
+
+export function feed(w:World,a:Animal){
+  if(a.action==='tend'){w.broods.touch(w,a);return}
+  const t=a.progress
+  const food=w.habitat.food[a.foodId]
+  if(a.action==='drink'){
+    // Lower the head with the swell. A shove back onto land can interrupt
+    // a drink, even after the initial approach succeeded.
+    const water=sipAt(w,a)
+    if(water)a.goal=water
+    else if(!a.contacted)return
+  }
+  if(!a.goal)return
+  if(food?.type==='crown'){
+    const weight=smooth(.304,.451,t)*(1-smooth(.557,.713,t))*Math.min(1,a.size)
+    food.y=a.goal.y=food.homeY-.633*weight
+    food.x=a.goal.x=food.homeX-.363*Math.sin(a.yaw)*weight
+    food.z=a.goal.z=food.homeZ-.363*Math.cos(a.yaw)*weight
+  }
+  if(a.contacted||t<.42)return
+  a.contacted=true
+  if(a.action==='drink'){
+    a.thirst=clamp(a.thirst-.67)
+    a.stamina=clamp(a.stamina+.13)
+    w.emit(a,'drink',.72,a.goal)
+  }else{
+    if(!food||!compatible(a,food))return
+    if(food.type!=='crown'){
+      const point=biteLocation(w,a,food)
+      if(!point||dist3(point,a.goal)>.43*a.size)return
+    }else if(distance(a,a.goal)>9.86*a.size)return
+    food.amount=Math.max(0,food.amount-1)
+    food.lastBite=w.time
+    if(food.type==='egg')w.broods.raid(w,a,food)
+    a.hunger=clamp(a.hunger-.37)
+    a.vitality=clamp(a.vitality+.022)
+    const carcass=w.animals[food.source]
+    if(food.type==='carrion'&&carcass)carcass.eaten=1-food.amount/food.initial
+    w.emit(a,'eat',.81,a.goal)
+  }
+  a.hit=true
+}

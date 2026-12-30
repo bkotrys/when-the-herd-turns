@@ -1,0 +1,310 @@
+import * as T from 'three'
+import { skyParams, type Sky } from './sky.ts'
+import { caustics } from './caustics.ts'
+import { River } from './river.ts'
+import { depthSource, Sunlight, sunSource } from './lighting.ts'
+
+import {pass} from './fullscreen.ts'
+import {TemporalAA} from './resolve.ts'
+
+function hdr(samples=0){
+  return new T.WebGLRenderTarget(1,1,{
+    type:T.HalfFloatType,samples,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)
+  })
+}
+const copySource=`
+  uniform sampler2D cameraDepth;
+  uniform sampler2D bottom;
+  void main(){
+    gl_FragDepth=texture2D(cameraDepth,screen).x;
+    gl_FragColor=texture2D(bottom,screen);
+  }
+`
+const atmosphere=skyParams+depthSource+sunSource+`
+  uniform float under;
+  void main(){
+    float d=texture2D(cameraDepth,screen).r;
+    vec3 ray=fromDepth(screen,d)-cameraPosition;
+    float path=length(ray);
+    ray/=max(.001,path);
+    float jitter=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float storm=airClock.z;
+    float air=clamp(dot(ray,sunDirection),0.,1.);
+    float halo=.053+pow(air,5.)*.171+pow(air,37.)*.421;
+    // The thin moving layer hugging wet soil is integrated only across
+    // the nearest part of the view ray. It scatters the actual shadowed sun.
+    float lengthHere=min(path,under>.5?15.:67.);
+    float silver=0.;
+    float bright=0.;
+    float dapple=0.;
+    float damp=(.18+.65*moisture.x+.35*storm);
+    for(int i=0;i<9;i++){
+      float r=(float(i)+.33+.34*fract(jitter+.618*float(i)))/9.;
+      float z=lengthHere*r*r;
+      vec3 q=cameraPosition+ray*z;
+      float lit=visibility(q);
+      float depth=(r*.22222+.00061)*lengthHere;
+      vec2 uv=q.xz*.0113-windTravel*.000991+q.y*vec2(.024,-.009);
+      vec3 w=texture2D(worldNoise,uv).gab;
+      float bank=max(.0,q.y-.19-(q.x< -213.?29.:0.)-.53*w.g);
+      float filaments=smoothstep(.316,.716,w.x+.36*(w.y-.5)+.113*(w.z-.5));
+      float layer=(.19+1.71*filaments)*exp(-.665*bank*bank)*damp;
+      if(under>.5){
+        vec2 prism=q.xz-q.y*sunDirection.xz*.853;
+        vec2 ink=texture2D(worldNoise,prism*.044-airClock.x*.0031).ga;
+        float column=smoothstep(.372,.694,ink.x+ink.y*.234-.1);
+        dapple+=depth*(.091+column*.81)*lit*exp(-z*.27);
+        continue;
+      }
+      if(q.x< -176.){
+        vec3 delta=q-vec3(-207.91+2.*w.x,moisture.z,8.64);
+        float cloud=dot(delta*delta,vec3(.0127,.021,.0039));
+        layer+=exp(-cloud)*(1.26+filaments*3.1);
+      }
+      float amount=depth*layer;
+      silver+=amount;
+      bright+=lit*amount;
+      float dust=depth*(.51+w.y)*exp(-max(.0,q.y)*.019);
+      dapple+=dust*lit;
+    }
+    if(under>.5){
+      vec3 daylight=mix(zenith,vec3(.022,.173,.147),.564)*airClock.y;
+      float rim=pow(clamp(dot(ray,normalize(vec3(sunDirection.x*.76,.78,sunDirection.z*.76))),0.,1.),8.);
+      gl_FragColor=vec4((daylight*.087+sunPower*.017*rim)*dapple,1.);
+      return;
+    }
+    float riverFog=1.-exp(-silver*(.0091+storm*.0054));
+    float rim=bright/(silver+.01);
+    vec3 spray=mix(horizon*.467,zenith*.86,.438)*(.86+.14*rim)+sunPower*halo*rim*.69;
+    vec3 haze=spray*riverFog;
+    haze+=sunPower*(.00031+storm*.00042)*halo*dapple;
+    gl_FragColor=vec4(haze,1.-riverFog);
+  }
+`
+// Read neighbourhood geometry in metres. Only nearer surfaces inside the
+// local hemisphere contribute. The fall-off suppresses distant silhouettes.
+const ambient=`
+  float contact(vec3 p,float z,float jitter){
+    vec3 dx=dFdx(p),dy=dFdy(p);
+    vec3 n=normalize(cross(dx,dy));
+    if(z>69.||length(dx)+length(dy)>z*texel.y*12.)return 1.;
+    float radius=.17+.92*smoothstep(1.,23.,z);
+    float projected=min(.218,radius/(.93*z));
+    vec2 axis=vec2(cos(jitter*6.283),sin(jitter*6.283));
+    float weight=0.;
+    float occlusion=0.;
+    for(int i=0;i<10;i++){
+      float k=float(i)*.1+.079;
+      vec2 offset=axis*max(2.*texel.y,projected*k*k)*vec2(texel.x/texel.y,1.);
+      vec2 uv=screen+offset;
+      vec3 other=fromDepth(uv,texture2D(cameraDepth,uv).r);
+      vec3 v=other-p;
+      float d=length(v);
+      float bias=.0028+.00043*z;
+      float facing=max(.0,(dot(n,v)-bias)/(d+.0001)-.047);
+      float range=1.-smoothstep(.0,1.21*radius,d);
+      occlusion+=facing*range;
+      weight+=1.;
+      axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;
+    }
+    return 1.-(1.-smoothstep(34.,69.,z))*min(.49,occlusion*2.15/weight);
+  }
+`
+
+const extract=`
+  uniform sampler2D source;
+  uniform vec2 texel;
+  void main(){
+    vec2 d=texel*1.13;
+    vec3 c=texture2D(source,screen+d).rgb+texture2D(source,screen-d).rgb;
+    c+=texture2D(source,screen+d*vec2(1.,-1.)).rgb+texture2D(source,screen-d*vec2(1.,-1.)).rgb;
+    c*=.25;
+    float brightness=dot(c,vec3(.252,.675,.073));
+    gl_FragColor=vec4(min(vec3(4.5),c)*smoothstep(.554,2.38,brightness),1.);
+  }
+`
+const blur=`
+  uniform vec2 scatterAxis;
+  uniform sampler2D light;
+  void main(){
+    vec3 c=texture2D(light,screen).rgb*.201;
+    vec2 a=scatterAxis*1.373;
+    vec2 b=scatterAxis*3.294;
+    vec2 d=scatterAxis*5.155;
+    c+=(texture2D(light,screen+a).rgb+texture2D(light,screen-a).rgb)*.294;
+    c+=(texture2D(light,screen+b).rgb+texture2D(light,screen-b).rgb)*.092;
+    c+=(texture2D(light,screen+d).rgb+texture2D(light,screen-d).rgb)*.0135;
+    gl_FragColor=vec4(c,1.);
+  }
+`
+const finish=skyParams+depthSource+ambient+caustics+`
+  #ifndef TONE_MAPPING
+    #include <tonemapping_pars_fragment>
+  #endif
+  uniform sampler2D source;
+  uniform sampler2D glow;
+  uniform sampler2D atmosphere;
+  uniform float under;
+
+// A small circle of confusion around the focus plane. First-person views
+// have a smaller aperture to preserve the outline of a near beak or snout.
+uniform vec2 glass;
+float coc(float z){
+  return min(6.6,max(.0,abs(1./max(.11,z)-glass.x)-.048)*glass.y/texel.y);
+}
+// Submerged silhouettes can receive one MSAA sample of unobstructed sky
+// behind a fin. Restrict only these high-contrast edge pixels to local light.
+vec3 waterEdge(vec3 c,float z){
+  if(under<.5||z>19.)return c;
+  float edge=smoothstep(.087,.24,length(vec2(dFdx(z),dFdy(z)))/z);
+  if(edge<.001)return c;
+  vec3 around=texture2D(source,screen+vec2(texel.x,0.)).rgb+texture2D(source,screen-vec2(texel.x,0.)).rgb;
+  around+=texture2D(source,screen+vec2(0.,texel.y)).rgb+texture2D(source,screen-vec2(0.,texel.y)).rgb;
+  return mix(c,min(c,around*.223+.033),edge);
+}
+vec3 aperture(float z,float seed){
+  vec3 c=waterEdge(texture2D(source,screen).rgb,z);
+  float r=coc(z);
+  if(r<.412)return c;
+  float w=1.;
+  vec2 axis=vec2(cos(seed*6.28),sin(seed*6.28));
+  for(int i=0;i<11;i++){
+    float q=sqrt((float(i)+.81)/11.);
+    vec2 uv=screen+axis*(q*r)*texel;
+    float depth=perspectiveDepth(uv,texture2D(cameraDepth,uv).r);
+    // Keep an in-focus animal from bleeding into the blurred foreground.
+    float include=depth<z?smoothstep(q*r*.36,q*r,coc(depth)):1.;
+    c+=texture2D(source,uv).rgb*include;
+    w+=include;
+    axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;
+  }
+  return c/w;
+}
+
+  void main(){
+    float d=texture2D(cameraDepth,screen).r;
+    vec3 p=fromDepth(screen,d);
+    float z=perspectiveDepth(screen,d);
+    float jitter=fract(52.982*.999*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    vec3 c=aperture(z,jitter);
+    float ao=contact(p,z,jitter);
+    c*=ao;
+    vec2 delta=texel*1.67;
+    vec4 air=texture2D(atmosphere,screen)*.284;
+    air+=.179*(texture2D(atmosphere,screen+delta)+texture2D(atmosphere,screen-delta));
+    delta.y=-delta.y;
+    air+=.179*(texture2D(atmosphere,screen+delta)+texture2D(atmosphere,screen-delta));
+    vec3 ray=p-cameraPosition;
+    float path=length(ray);
+    ray/=max(.001,path);
+    float airDot=clamp(dot(ray,sunDirection),0.,1.);
+    float elevation=max(0.,(cameraPosition.y*1.14+min(p.y,150.))*.5);
+    float density=(.00207+airClock.z*.0046+moisture.w*.0011)*exp(-elevation*.0047);
+    float fog=1.-exp(-density*max(.0,path-2.7));
+    vec3 aerial=mix(horizon*.826,zenith,.52)*(1.+airClock.w*.42);
+    aerial+=sunPower*(.017*pow(airDot,4.)+.049*pow(airDot,34.));
+    float amount=smoothstep(.43,7.53,path);
+    if(under<.5)c=mix(c,c*air.a+air.rgb,amount);
+    c=mix(c,aerial,fog*(1.-smoothstep(.9999983,.99999998,d)));
+    if(under>.5){
+      float level=(cameraPosition.x< -213.?29.:0.)+moisture.z*(1.-smoothstep(125.,244.,cameraPosition.x));
+      float descent=max(.0,level-cameraPosition.y);
+      float wetDistance=min(path,max(.12,descent/max(.001,ray.y)));
+      float clear=smoothstep(83.,217.,cameraPosition.x);
+      float silt=1.13-.58*clear+.69*moisture.z;
+      vec3 absorption=exp(-vec3(.778,.423,.283)*wetDistance*silt);
+      vec3 deep=mix(vec3(.032,.086,.061),vec3(.017,.099,.123),clear);
+      deep*=.16+1.03*airClock.y*exp(-.273*descent);
+      deep*=.474+.471*smoothstep(-.49,.33,ray.y);
+      if(path<19.&&p.y<level-.11)c*=1.+refractedLight(p,airClock.x,level-p.y)*airClock.y;
+      c=mix(deep,c,absorption)+air.rgb*exp(-.336*descent);
+    }
+    // Dark adaptation has most effect on nearby, unlit surfaces. Preserve
+    // the outline of the moon and the dark horizon above the ridges.
+    float night=(1.-smoothstep(.0,.79,airClock.y))*(1.-smoothstep(82.,376.,path));
+    float luma=dot(c,vec3(.253,.684,.063));
+    float shade=1.-smoothstep(.016,.174,luma);
+    vec3 rods=mix(c,vec3(luma)*vec3(.72,.93,1.21),.367)*2.46+vec3(.00126,.00193,.00371);
+    c=mix(c,rods,night*shade);
+    vec3 bloom=texture2D(glow,screen).rgb;
+    c+=bloom*.129;
+    vec2 uv=(screen-.5)*vec2(1.,.823);
+    float vignette=1.-smoothstep(.077,.468,dot(uv,uv))*.257;
+    c*=vignette;
+    // Small cool lift in shade, warm light and a soft photographic shoulder.
+    c=max(vec3(.0),c*vec3(1.052,1.015,.96)+vec3(.00039,.00072,.00123));
+    gl_FragColor=sRGBTransferOETF(vec4(ACESFilmicToneMapping(c),1.));
+    gl_FragColor.rgb+=vec3((jitter-.5)*.0061);
+  }
+`
+
+const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
+export class Frame {
+  dry=hdr(4)
+  wet=hdr()
+  light=soft()
+  scatter=soft()
+  air=soft()
+  lighting=new Sunlight()
+  water:River
+  copy:ReturnType<typeof pass>
+  mist:ReturnType<typeof pass>
+  extract:ReturnType<typeof pass>
+  blur:ReturnType<typeof pass>
+  finish:ReturnType<typeof pass>
+  temporal:TemporalAA
+  composite=new T.Scene()
+  scatterAxis=new T.Vector2()
+  blurSource={value:this.light.texture}
+  mirrorScale=.393
+  glass=new T.Vector2(.073,.001321)
+  constructor(sky:Sky){
+    const river=this.water=new River(sky,this.lighting)
+    const uniforms={...sky.params,...this.lighting.params,glass:{value:this.glass},
+      source:{value:this.wet.texture},cameraDepth:{value:this.wet.depthTexture},
+      atmosphere:{value:this.air.texture},glow:{value:this.light.texture},under:river.uniforms.diving}
+    river.uniforms.bottom.value=this.dry.texture
+    river.uniforms.cameraDepth.value=this.dry.depthTexture
+    this.copy=pass(copySource,river.uniforms,true)
+    this.composite.add(this.copy,river.mesh)
+    this.mist=pass(atmosphere,uniforms)
+    this.extract=pass(extract,uniforms)
+    this.blur=pass(blur,{scatterAxis:{value:this.scatterAxis},light:this.blurSource})
+    this.finish=pass(finish,uniforms)
+    this.temporal=new TemporalAA(uniforms)
+  }
+  render(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,sky:Sky){
+    const {width:w,height:h}=renderer.domElement
+    this.dry.setSize(w,h)
+    this.wet.setSize(w,h)
+    this.light.setSize(Math.ceil(w/4),Math.ceil(h/4))
+    this.scatter.setSize(this.light.width,this.light.height)
+    this.air.setSize(Math.ceil(w*.5),Math.ceil(h*.5))
+    renderer.info.autoReset=false
+    renderer.info.reset()
+    renderer.toneMappingExposure=sky.exposure
+    sky.range.refresh(renderer,c,sky.params.sunDirection.value,sky.params.airClock.value.x)
+    this.temporal.begin(c,w,h)
+    renderer.setRenderTarget(this.dry)
+    renderer.render(scene,c)
+    this.lighting.update(c,sky,w,h)
+    this.water.reflect(renderer,scene,c,this.mirrorScale)
+    renderer.setRenderTarget(this.wet)
+    renderer.render(this.composite,c)
+    renderer.setRenderTarget(this.air)
+    renderer.render(this.mist,c)
+    renderer.setRenderTarget(this.light)
+    renderer.render(this.extract,c)
+    this.scatterAxis.set(1/this.light.width,0)
+    this.blurSource.value=this.light.texture
+    renderer.setRenderTarget(this.scatter)
+    renderer.render(this.blur,c)
+    this.scatterAxis.set(0,1/this.light.height)
+    this.blurSource.value=this.scatter.texture
+    renderer.setRenderTarget(this.light)
+    renderer.render(this.blur,c)
+    renderer.setRenderTarget(this.temporal.frame)
+    renderer.render(this.finish,c)
+    this.temporal.end(renderer,c)
+  }
+}

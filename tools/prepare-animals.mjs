@@ -22,7 +22,7 @@ const animals = [
 const flags = process.argv.slice(2)
 if (flags.includes('--help') || flags.some(flag => !['--offline', '--all'].includes(flag))) {
   console.log('Usage: node tools/prepare-animals.mjs [--offline] [--all]')
-  console.log('Verify cached files and fetch missing models. --offline disables downloads. --all includes four optional species.')
+  console.log('Verify cached files and fetch missing models. --offline disables downloads. --all checks all nine playable animals.')
   process.exit(flags.length === 1 && flags[0] === '--help' ? 0 : 2)
 }
 

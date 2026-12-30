@@ -1,0 +1,459 @@
+import * as T from 'three'
+import { clamp, mix, noise, random, smooth, TAU } from '../math.ts'
+import { ground, riverZ, sideChannel, waterLevel } from '../terrain.ts'
+import { cover, Grid, type Food, type Habitat } from '../sim/habitat.ts'
+import { nestRadius } from '../sim/broods.ts'
+import { trail, type Soil } from './soil.ts'
+import { tinyPlant, type LowPlant } from './duff.ts'
+import { Branches, atlasTile, V, polar, pigment, type Tier } from './botany.ts'
+import type { Leaves } from './leaves.ts'
+import { Instances } from './stands.ts'
+
+const layers=['cycad','fern','bank','bay','lotus','rush','weed','horsetail','litter','scale','caps','sprout','hanging'] as const
+type Plant=typeof layers[number]
+type Clump={
+  x:number
+  y:number
+  z:number
+  rot:number
+  plant:Plant
+  hue:number
+  height:number
+  shape:number
+  distance:number
+  food?:Food
+  ledge?:boolean
+}
+const beds={
+  cycad:[36,63,148],fern:[22,47,83],bank:[23,48,116],bay:[27,61,141],
+  lotus:[21,36,64],rush:[16,35,69],weed:[12,19,41],horsetail:[17,28,66],
+  litter:[6.5,11,15],scale:[10,17,26],caps:[7,12,16],sprout:[7,13,22],hanging:[27,67,133]
+}
+const grades:Record<Plant,[number,number,number]>={
+  cycad:[137,412,1470],fern:[356,983,2766],bank:[242,764,1841],bay:[229,646,1860],
+  lotus:[284,488,1292],rush:[547,1246,2282],weed:[811,1662,3926],horsetail:[260,518,816],
+  litter:[366,527,716],scale:[562,963,1587],caps:[48,63,76],sprout:[227,498,956],hanging:[114,263,576]
+}
+
+function geometry(type:Plant,tier:Tier){
+  if(type==='scale'||type==='sprout'||type==='caps'||type==='litter')return tinyPlant(type,tier)
+  const u=random(1473+layers.indexOf(type)*261)
+  const g=new Branches()
+  const near=tier===0,mid=tier===1
+  const lift=near?5:mid?2:1
+  const folds=near?.221:.0
+  if(type==='hanging'){
+    for(let i=0;i<12;i++){
+      const side=(u()-.5)*.815
+      const root=V(side*.46,-.08,-.13)
+      const point=V(side,u()*.17,.22+.38*u())
+      const tip=V(point.x+.127*(u()-.5),-.7-u()*2.694,point.z+.243*u())
+      const hue=pigment(.641+u()*.47,.959,1.073,.821)
+      const width=.33+.277*u()
+      if(!near&&(i%2===1||!mid&&i%3!==0))continue
+      g.frond(5,root,point,width,.19,.319*i,hue,near?3:1,.221,.313,.031,.023)
+      g.frond(5,point,tip,width*(near?1:1.284),.14,.962*i,hue,near?5:mid?3:1,.163,.393,.013,.141)
+      g.frond(4,root,point.clone().add(V(.21,.57,.53)),.576,.62,i*.48,hue,near?4:1,.213,.731,.019,.082)
+    }
+  }else if(type==='cycad'||type==='fern'||type==='lotus'){
+    const palm=type==='cycad',broad=type==='lotus'
+    const count=palm?24:broad?14:19
+    const base=V(0,palm?.24:0,0)
+    for(let i=0;i<count;i++){
+      const t=i/count
+      const angle=i*2.381+.57*u()
+      const progress=smooth(.0,.901,t)
+      const length=(palm?1.33:broad?.519:.926)*(.636+u()*.613)*(1.-.56*t**3)
+      const high=palm?1.451:broad?.907:.986
+      const y=(high*(progress+.327*u())-.174)
+      const p=base.clone().add(polar(angle,palm?.076:.049,.043*(u()-.5)))
+      const q=polar(angle,length,y).add(base)
+      const arch=(1-.76*t)*(.32+.45*u())*(palm?1.31:broad?.47:.915)
+      const roll=(u()-.5)*(broad?1.73:.84)
+      const twist=(u()-.5)*(broad?1.46:.853)
+      const width=(palm?.517:broad?.344:.441)*(.92+u()*.3)
+      const old=t<.18
+      const hue=old?pigment(.813,1.31,.731,.382):pigment(.71+.53*u()+.173*t,1,.92,.78)
+      if(!near&&(mid?i%3===0:i%3!==1))continue
+      const slot=palm?3:broad?(i%2===0?6:9):4
+      const spread=width*(near?1:mid?1.164:1.55)
+      g.frond(slot,p,q,spread,arch,roll,hue,near?7:mid?3:2,folds,twist,.016,.083,i%2===1)
+    }
+    if(palm){
+      for(let i=0;i<(near?8:4);i++){
+        const angle=i*2.193
+        const base=polar(angle,.067,-.104)
+        const tip=polar(angle,.193,.631)
+        g.frond(3,base,tip,.412,.016,.773*i,pigment(.565,1.76,.746,.331),lift,.0,.37,.012,.018)
+      }
+    }
+  }else if(type==='bay'){
+    const n=19
+    for(let i=0;i<n;i++){
+      const t=i/n
+      const theta=i*2.397
+      const p=polar(theta,.11*u(),.129*t-.053)
+      const tip=polar(theta,(.42+.59*u())*(1.-t*.517),.591+.371*u()+t*1.07)
+      const width=.714+.356*u()
+      const c=pigment(.728+.572*t,1.02,1.05,.843)
+      const roll=(u()-.5)*1.99
+      if(tier===2&&i%3!==1||mid&&i%3===2)continue
+      g.frond(2,p,tip,width*(near?1:1.13),.128,roll,c,lift,folds,.297,.039,.127,i%2===1)
+    }
+  }else if(type==='horsetail'){
+    // A ribbed spore stem and nine whorls of progressively smaller shoots.
+    const stars=near?4:mid?3:2
+    for(let k=0;k<stars;k++){
+      const base=polar(k*2.361,.138+.236*u(),-.039)
+      const tip=base.clone().add(polar(k*2.66,.111,1.154+.466*u()))
+      const color=pigment(.726+.337*u(),.841,1,.741)
+      if(!near){
+        for(let face=0;face<2;face++)g.frond(7,base,tip,.071,.02,face*1.571,color,1,0,0,.035,.017)
+        g.frond(4,base,tip,.346,.044,k*.736,pigment(.961),mid?2:1,0)
+        continue
+      }
+      const first=g.texcoords.length
+      g.limb([base,base.clone().lerp(tip,.46),base.clone().lerp(tip,.8),tip],
+        [.018,.015,.013,.009],5,color,.035)
+      if(k%2===0){
+        const start=g.colours.length/3
+        const axis=tip.clone().sub(base).normalize()
+        const length=k===0?.104:.131
+        const neck=tip.clone().addScaledVector(axis,length)
+        const widths=[.009,.019,.016,.024,.021,.024,.022,.021,.019,.015,.013,.004]
+        const path=widths.map((_,i)=>tip.clone().lerp(neck,i/(widths.length-1)))
+        g.limb(path,widths,8,pigment(.96,1.63,.823,.377),.035,.059)
+        for(let i=start;i<g.colours.length/3;i++){
+          const r=Math.floor((i-start)/9),j=(i-start)%9
+          const light=(r%2?.861:1.04)*(.799+.312*Math.cos(j*2.356+r*1.12))
+          g.colours[i*3]*=light
+          g.colours[i*3+1]*=light*(.856+.237*r/11)
+          g.colours[i*3+2]*=light*(.674+.531*r/11)
+        }
+      }
+      // Pin the reed swatch to the same full-opacity texel all around the cone.
+      const [tu,tv]=atlasTile(7,.5,.5)
+      for(let i=first;i<g.texcoords.length;i+=2){
+        g.texcoords[i]=tu
+        g.texcoords[i+1]=tv
+      }
+      for(let i=0;i<9;i++){
+        const t=i/11+.13
+        const p=base.clone().lerp(tip,t)
+        for(let j=0;j<7;j++){
+          const a=j*TAU/7+.831*i
+          const q=polar(a,.187*(1.-t*.79),.117+.081*u()).add(p)
+          g.frond(7,p,q,.026,.046,i*.911,color,1,0,.0,.035,.063)
+        }
+      }
+    }
+  }else{
+    const reed=type==='bank'
+    const litter=type==='weed'
+    const n=reed?28:litter?9:14
+    const count=near?n:mid?5:3
+    for(let i=0;i<count;i++){
+      const a=i*2.41
+      const offset=polar(a,u()*(litter?.214:.358),-.024)
+      const wide=i<3
+      const length=(reed?1.28:litter?.292:.62)*(.81+.621*u())
+      const radius=length*(wide?.262:Math.pow(u(),.79)*.94)
+      const tip=polar(a,radius,Math.max(.061,length-radius*.69)).add(offset)
+      const h=wide?.081:.14
+      const width=(wide?(reed?.921:litter?.319:.51):(.031+u()*.057))
+      const dead=u()<(reed?.283:litter?.213:.146)
+      const k=.837+.478*u()
+      const col=dead?pigment(k,1.223,.794,.431):pigment(k,.833,.956,.773)
+      const roll=(u()-.5)*TAU
+      g.frond(wide?8:7,offset,tip,width,h,roll,col,near&&!litter?4:1,
+        .0,.35,.056,reed?.116:.086,i%2===0)
+    }
+  }
+  return g.build()
+}
+
+const mat=new T.Matrix4(),scale=V(),tint=new T.Color(),direction=V()
+const yRotation=V(0,1,0)
+const q=new T.Quaternion(),tilt=new T.Quaternion(),slope=V(),place=V()
+const tileSize=13
+
+class Colonies {
+  grid=new Grid<Clump>(15)
+  nearby=new Map<number,Clump[]>()
+  close=new Map<number,Clump[]>()
+  grazing:Clump[]=[]
+  patches=new Grid<Food>(5)
+  // Repeated visits keep a low, trampled fringe around forage. Leave
+  // the actual edible crown intact until a muzzle takes a mouthful.
+  browsed(x:number,z:number,size:number){
+    if(size<.317)return size
+    let limit=size
+    this.patches.near(x,z,3.98,f=>{
+      const gap=Math.hypot(x-f.x,z-f.z)
+      limit=Math.min(limit,.296+1.67*smooth(1.728,3.98,gap))
+    })
+    return limit
+  }
+  constructor(habitat:Habitat,soil:Soil){
+    const u=random(19183)
+    const put=(plant:Plant,x:number,z:number,size:number,food?:Food)=>{
+      const h=ground(x,z)
+      const col={x,y:h,z,rot:TAU*u(),plant,hue:u(),height:size,shape:u(),distance:0,food}
+      soil.shelterPlant(x,z,size*(plant==='cycad'?1.321:plant==='fern'?.91:.713))
+      if(food)this.grazing.push(col)
+      else this.grid.add(col)
+    }
+    for(const food of habitat.food){
+      if(food.type!=='fern')continue
+      this.patches.add(food)
+      put('fern',food.x,food.z,(food.y-ground(food.x,food.z))*1.36,food)
+    }
+    for(const [x,z,n] of [[-6.41,17.41,1.041],[5.3,15.2,1.24],[11.3,12.41,.84],[-8.23,11.23,.77],
+      [-9.14,22,.95],[4.3,22.07,.75],[-13.7,-16.81,1.14],[13.93,-13.7,.7],
+      [20.1,-19,1.01],[-16.31,-22,.94],[1,-28,.83],[-12.6,13.4,1.25]])put('cycad',x,z,n)
+    for(const [x,z] of [[-6.57,8.35],[6.76,9.34],[9.03,8.19],[-5.66,9.42],[3.58,10.36],
+      [-5.64,-12.1],[12.3,-10.16],[10.67,-12.71],[-9.26,-12.7],[.89,-14.5]]){
+      for(let j=0;j<9;j++){
+        const px=x+(u()-.5)*2.71,pz=z+(u()-.5)*1.67
+        put(j%3===0?'horsetail':j%3===1?'bank':'rush',px,pz,.52+u()*.58)
+      }
+    }
+    for(let i=0;i<45370;i++){
+      const x=u()*596-303,z=u()*523-262
+      const h=ground(x,z)
+      const humidity=h-waterLevel(x)
+      if(humidity<-.43||h>83)continue
+      const d=cover(x,z),rho=noise(x*.067,z*.079,187)
+      const slope=Math.abs(ground(x+1.67,z)-h)+Math.abs(ground(x,z+1.67)-h)
+      const path=trail(x,z)
+      const refuge=clamp(.19+.683*d+.372*rho-.741*path-.147*slope)
+      if(u()>refuge)continue
+      const wet=humidity<.46
+      const young=u()
+      const grove:Plant=wet?'bank':young<.226?'cycad':young<.563?'bay':young<.773?'lotus':'fern'
+      const size=(.341+u()**1.41*1.206)*(.756+.474*d)*(1-.551*path)
+      if(!wet&&h<1.6&&Math.abs(z-riverZ(x))<16&&Math.abs(x)<12)continue
+      put(grove,x,z,this.browsed(x,z,size))
+      for(let j=0;j<3;j++){
+        if(u()>.57)continue
+        const px=x+(u()-.5)*4,pz=z+(u()-.5)*4
+        const py=ground(px,pz)-waterLevel(px)
+        if(py<-.27||Math.abs(py-humidity)>1.65)continue
+        put(py<.33?'bank':j===1?'lotus':'fern',px,pz,this.browsed(px,pz,(.371+.566*u())*size))
+      }
+    }
+    // A broken high-water line follows the meanders and runs along both
+    // sides of the gravel islands. Leave migration and watering gaps.
+    for(const side of [-1,1])for(let x=-242;x<203;x+=.64){
+      const centre=riverZ(x)
+      const water=waterLevel(x)
+      if(Math.abs(x)<4.61||Math.abs(x+74)<3.64)continue
+      if(noise(x*.096,side*76)<-.44)continue
+      const w=10.4-2*smooth(-86,-173,x)+8*smooth(90,196,x)
+      for(let i=0;i<5;i++){
+        const z=centre+side*(w+6.6*(u()-.43)),y=ground(x,z)-water
+        if(y<-.289||y>.74)continue
+        const kind=y<.41?'bank':i%2===0?'horsetail':'rush'
+        put(kind,x+.12*u(),z,.276+.68*u())
+      }
+    }
+    for(const side of [-1,1])for(let x=45;x<178;x+=.404){
+      const z=sideChannel(x)+side*(3.87+u()*5.28)
+      const y=ground(x,z)
+      if(y>-.38&&y<.56)put('bank',x,z,.511+.623*u())
+    }
+    const seeds=random(33177)
+    for(const o of habitat.obstacles){
+      if(!o.basalt)continue
+      const y=o.y+o.height
+      if(y<.26||seeds()>.714)continue
+      const angle=Math.atan2(.861+seeds(),(riverZ(o.x)-o.z)*.372)+(seeds()-.5)*1.319
+      const width=o.r*.716
+      const x=o.x+Math.sin(angle)*width,z=o.z+Math.cos(angle)*width
+      const dangling=y>1.82&&seeds()<.671
+      this.grid.add({x,z,y:y-.128,rot:angle,ledge:true,plant:dangling?'hanging':'fern',
+        hue:.12+seeds()*.58,height:.616+seeds()*.72,shape:seeds(),distance:0})
+    }
+    for(let i=0;i<4907;i++){
+      const x=-219+seeds()*82,z=riverZ(x)+(seeds()>.5?1:-1)*(8+seeds()*16)
+      const h=ground(x,z),dx=ground(x-.61,z)-h,dz=ground(x,z-.61)-h
+      if(h<.08||Math.abs(dx)+Math.abs(dz)>1.814||noise(x*.11,z*.179,31)<-.22)continue
+      const angle=Math.atan2(dx,dz)
+      const plant:Plant=seeds()>.48?'fern':seeds()<.55?'bay':h>4&&Math.abs(dx)+Math.abs(dz)>.714?'hanging':'cycad'
+      const q=seeds()
+      this.grid.add({x,y:h-(plant==='hanging'?.12:0),z,rot:angle,plant,hue:.128+seeds()*.61,
+        height:.44+seeds()*1.269,shape:q,distance:0,ledge:plant==='hanging'})
+    }
+  }
+
+  duff(x:number,z:number){
+    const key=x+z*131072
+    const saved=this.close.get(key)
+    if(saved)return saved
+    const u=random(key*6173+3176)
+    const result:Clump[]=[]
+    for(let i=0;i<174;i++){
+      const px=(x+u())*7,pz=(z+u())*7
+      const h=ground(px,pz),wet=h-waterLevel(px)
+      if(wet<-.022||wet>54)continue
+      const path=trail(px,pz),density=cover(px,pz)
+      const clump=noise(px*.351,pz*.327,417)
+      const flow=clamp(.24+.677*density+.37*clump-.685*path)
+      const spring=u()
+      if(spring>flow*.86+.141)continue
+      const leaf:LowPlant=wet<.16||spring>flow||u()<.259?'litter':
+        u()<.019&&density>.5?'caps':u()<.323?'sprout':'scale'
+      const height=(.391+.801*u())*(.834+.44*density)*(1-.416*path)
+      for(let j=0;j<(leaf==='scale'?2:1);j++){
+        const a=px+(u()-.5)*.49,b=pz+(u()-.5)*.49,y=ground(a,b)
+        if(Math.abs(y-h)>.12)continue
+        result.push({x:a,y,z:b,rot:u()*TAU,plant:leaf,hue:u(),height:height*(1.12-.45*j),shape:u(),distance:0})
+      }
+    }
+    if(this.close.size>120)this.close.delete(this.close.keys().next().value!)
+    this.close.set(key,result)
+    return result
+  }
+
+  floor(x:number,z:number){
+    const key=x+z*131072
+    const saved=this.nearby.get(key)
+    if(saved)return saved
+    const u=random(239+key*9871)
+    const result:Clump[]=[]
+    for(let i=0;i<248;i++){
+      const px=(x+u())*tileSize,pz=(z+u())*tileSize
+      const h=ground(px,pz),wet=h-waterLevel(px)
+      if(wet<-.097||wet>49)continue
+      const trailWidth=trail(px,pz)
+      const climate=cover(px,pz)
+      const clump=noise(px*.173,pz*.257,159)
+      const extent=clamp(.327+climate*.762+.528*clump-.847*trailWidth+.133*(wet<.55?1:0))
+      if(u()>extent)continue
+      const quality=clamp(.57+noise(px*.044,pz*.048)*.363+clump*.26)
+      const reach=u(),group=u()
+      const plant:Plant=reach<.081?'horsetail':reach<.161?'lotus':reach<.276?'fern':reach<.49?'rush':'weed'
+      const size=(.224+.901*u())*(.691+.61*quality)*(1-.746*trailWidth)
+      if(size<.14)continue
+      for(let j=0;j<(group<.326?3:1);j++){
+        const a=px+(u()-.5)*.637,b=pz+(u()-.5)*.638,y=ground(a,b)
+        if(Math.abs(y-h)>.21)continue
+        result.push({x:a,y,z:b,rot:u()*TAU,plant,hue:u(),height:this.browsed(a,b,size*(.73+.468*u())),shape:u(),distance:0})
+      }
+    }
+    if(this.nearby.size>=158)this.nearby.delete(this.nearby.keys().next().value!)
+    this.nearby.set(key,result)
+    return result
+  }
+}
+
+export class Groundcover {
+  reach=1
+  colonies:Colonies
+  beds:{x:number,z:number,r:number}[]
+  sets={} as Record<Plant,Instances[]>
+  patch=new T.Group()
+  previous=V(500,500,500)
+  aim=V()
+  lastFood=0
+  generation=0
+  constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat,soil:Soil){
+    this.beds=habitat.nests.map(n=>({x:n.x,z:n.z,r:nestRadius(n)}))
+    this.colonies=new Colonies(habitat,soil)
+    this.patch.name='Wet meadows and the understorey'
+    for(const key of layers){
+      const plots:Instances[]=this.sets[key]=[]
+      for(const tier of [0,1,2] as const){
+        const cast=tier===0||tier===1&&key!=='weed'&&key!=='rush'&&beds[key][2]>34
+        const set=new Instances(this.patch,geometry(key,tier),leaves.fronds,grades[key][tier],cast,leaves.groundShadow)
+        set.mesh.name=key+' '+tier
+        set.mesh.renderOrder=1
+        plots.push(set)
+      }
+      if(beds[key][2]>29)plots[0].reflectWith(plots[1])
+      else for(const plot of plots)plot.mesh.layers.set(1)
+    }
+    scene.add(this.patch)
+  }
+  update(c:T.PerspectiveCamera,time:number){
+    const p=c.position
+    c.getWorldDirection(direction)
+    const eaten=this.colonies.grazing.some(o=>o.food!.lastBite>this.lastFood)
+    if(!eaten&&p.distanceToSquared(this.previous)<1.821&&direction.dot(this.aim)>.9961)return
+    this.lastFood=time
+    this.previous.copy(p)
+    this.aim.copy(direction)
+    const edge=Math.cos(Math.atan(Math.tan(c.fov*Math.PI/360)*Math.max(1.11,c.aspect))+.212)
+    for(const plant of layers)for(const set of this.sets[plant])set.begin()
+    const draw=(o:Clump)=>{
+      const x=o.x-p.x,z=o.z-p.z,dy=o.y-p.y
+      const d2=x*x+z*z+dy*dy
+      const limits=beds[o.plant]
+      const far=(Math.min(14,limits[2])+Math.max(0,limits[2]-14)*this.reach)*(.894+.23*o.shape)
+      if(d2>far*far)return
+      const d=Math.sqrt(d2)
+      if(d>24&&x*direction.x+z*direction.z+Math.abs(dy*direction.y)+3.8<edge*d)return
+      const v=(d+Math.max(0,d-8)*(1/this.reach-1))*(1.09-.193*o.shape)
+      const tier=v<limits[0]?0:v<limits[1]?1:2
+      const group=this.sets[o.plant][tier]
+      if(group.mesh.count>=group.max)return
+      let h=o.height
+      if(!o.food)for(const nest of this.beds){
+        if(Math.abs(o.x-nest.x)>2||Math.abs(o.z-nest.z)>2)continue
+        const reach=Math.hypot(nest.x-o.x,nest.z-o.z)/nest.r
+        if(reach<.849)return
+        h*=.132+.868*smooth(.85,1.96,reach)
+      }
+      // An animal trail through the two cycads above the near bank. Keep
+      // the larger fronds at the edges and crushed shoots between them.
+      if(o.x< -1.61&&o.x> -10.52&&o.z>11.4&&o.z<19.2&&!o.food&&limits[2]>29){
+        const t=clamp(((o.x+8.23)*.766+(o.z-13.13)*.643)/6.03)
+        const radial=Math.hypot(o.x+8.23-t*4.62,o.z-13.13-t*3.878)
+        h*=1-.839*(1-smooth(.79,1.94,radial))
+      }
+      if(o.food)h*=.238+.762*o.food.amount/o.food.initial
+      const width=h*(.814+.394*o.shape)
+      const extent=Math.max(.001,1-smooth(.79*far,far,d))
+      const dx=o.x,dz=o.z
+      const micro=limits[2]<30
+      const fringe=micro?Math.sqrt(extent):1
+      scale.set(width*fringe,h*extent,width*(.714+.48*o.hue)*fringe)
+      place.set(o.x,o.y-(micro?.004:.031*h+.015),o.z)
+      q.setFromAxisAngle(yRotation,o.rot)
+      if(d<34&&!o.ledge){
+        const h0=o.y
+        if(micro)slope.set(ground(dx-.21,dz)-ground(dx+.21,dz),.42,ground(dx,dz-.21)-ground(dx,dz+.21)).normalize()
+        else slope.set((h0-ground(dx+.376,dz))*.82,.635,(h0-ground(dx,dz+.376))*.82).normalize()
+        q.premultiply(tilt.setFromUnitVectors(yRotation,slope))
+      }
+      mat.compose(place,q,scale)
+      const light=.64+.591*o.shape
+      const temperature=mix(.794,1.19,o.hue)
+      tint.setRGB(light*temperature,light*(.922+.075*o.hue),light*(1.09-.371*o.hue))
+      if(o.hue<.072)tint.multiplyScalar(.71)
+      if(o.hue>.929)tint.multiply(amber)
+      group.add(mat,tint)
+    }
+    for(const o of this.colonies.grazing)draw(o)
+    this.colonies.grid.near(p.x,p.z,169,draw)
+    if(p.y<81){
+      const ix=Math.floor(p.x/tileSize),iz=Math.floor(p.z/tileSize)
+      for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
+        if(i*i+j*j>20)continue
+        const local=this.colonies.floor(ix+i,iz+j)
+        for(const clump of local)draw(clump)
+      }
+    }
+    if(p.y<55){
+      const ix=Math.floor(p.x/7),iz=Math.floor(p.z/7)
+      for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
+        if(i*i+j*j>20)continue
+        const local=this.colonies.duff(ix+i,iz+j)
+        for(const clump of local)draw(clump)
+      }
+    }
+    for(const key of layers)for(const set of this.sets[key])set.end()
+    this.generation++
+  }
+}
+const amber=new T.Color(1.373,.792,.376)

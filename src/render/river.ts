@@ -1,0 +1,362 @@
+import * as T from 'three'
+import { smooth } from '../math.ts'
+import { fallsX, riverZ, surface, waterLevel } from '../terrain.ts'
+import type { Signal } from '../sim/animal.ts'
+import type { World } from '../sim/world.ts'
+import { heavens, skyParams, type Sky } from './sky.ts'
+import { depthSource, sunSource, type Sunlight } from './lighting.ts'
+import { caustics } from './caustics.ts'
+import { Wakes } from './wakes.ts'
+
+export const flowSource=`
+  // Mirrors surface() and channelSpeed() used for swimming and wading.
+  float riverHeight(float x){
+    return (x< -213.?29.:0.)+moisture.z*(1.-smoothstep(125.,244.,x));
+  }
+  float current(vec2 p){
+    float x=p.x;
+    float center=-1.5+6.*sin(x*.04)+smoothstep(8.,90.,abs(x))*(29.*sin(x*.026)-9.*sin(x*.048));
+    return (.26+moisture.z*1.1+smoothstep(30.,165.,-x)*.5+(1.-smoothstep(.2,12.41,abs(x+213.)))*1.45)*(1.-smoothstep(3.,19.,abs(p.y-center)))*(1.-smoothstep(145.,255.,x));
+  }
+  float plunge(vec2 p){
+    return (1.-smoothstep(1.13,11.31,abs(p.x+207.81)))*smoothstep(-6.,-1.7,p.y)*(1.-smoothstep(17.,21.,p.y))*step(-213.,p.x);
+  }
+  vec3 swell(vec2 p){
+    vec3 phase=vec3(dot(p,vec2(.88,.51)),dot(p,vec2(.34,-.77)),dot(p,vec2(2.07,-.12)))-airClock.x*vec3(1.9,1.44,3.1);
+    vec3 amplitude=vec3(.026,.022,.008)*(1.+2.4*smoothstep(198.,267.,p.x));
+    vec3 slope=cos(phase)*amplitude;
+    vec3 v=vec3(dot(sin(phase),amplitude),dot(slope,vec3(.88,.34,2.07)),dot(slope,vec3(.51,-.77,-.12)));
+    float boil=plunge(p);
+    if(boil>.001){
+      float a=2.07*p.x+1.73*p.y-6.31*airClock.x,b=p.y*4.68-.71*p.x-4.133*airClock.x;
+      v+=boil*vec3(.138*sin(a)+.066*cos(b),.286*cos(a)+.047*sin(b),.239*cos(a)-.309*sin(b));
+    }
+    return v;
+  }
+`
+const common=skyParams+flowSource+`
+  varying vec3 vSurface;
+  varying float vDown;
+  uniform sampler2D wakeTexture;
+  uniform vec3 field;
+  vec4 disturbance(vec2 p){
+    vec2 uv=(p-field.xy)*field.z;
+    float edge=max(abs(uv.x),abs(uv.y));
+    return texture2D(wakeTexture,uv+.5)*(1.-smoothstep(.415,.5,edge));
+  }
+`
+const vertexShader=common+`
+  uniform vec2 pad;
+  void main(){
+    vec2 p=position.xz;
+    float upstream=step(.51,position.y);
+    if(upstream<.5){
+      p+=pad;
+      p.x=max(-213.,p.x);
+    }
+    vec3 r=swell(p);
+    vec4 wake=disturbance(p);
+    float h=riverHeight(p.x)+r.x+.016*wake.a;
+    vSurface=vec3(p.x,h,p.y);
+    vec4 view=viewMatrix*vec4(vSurface,1.);
+    vDown=-view.z;
+    gl_Position=projectionMatrix*view;
+  }
+`
+
+const fragmentShader=common+heavens+depthSource+sunSource+caustics+`
+  uniform sampler2D bottom;
+  uniform sampler2D reflected;
+  uniform mat4 mirrorClip;
+  uniform float mirrorWeight;
+  uniform float mirrorHeight;
+  uniform float diving;
+
+  vec3 reflection(vec3 p,vec3 normal,vec3 ray,float distanceToEye){
+    vec3 r=reflect(ray,normal);
+    vec3 sky=skyDome(r);
+    float weight=mirrorWeight*(1.-smoothstep(1.5,3.,abs(p.y-mirrorHeight)));
+    if(weight<=.001)return sky;
+    vec4 coord=mirrorClip*vec4(p.x,mirrorHeight,p.z,1.);
+    vec2 uv=coord.xy/coord.w*.5+.5;
+    vec2 delta=mat2(mirrorClip[0].xy,mirrorClip[2].xy)*normal.xz;
+    uv-=delta*.138/(1.+distanceToEye*.029);
+    uv.y-=dot(normal.xz,ray.xz)*.21;
+    float edge=max(abs(uv.x-.5),abs(uv.y-.5));
+    float strength=weight*(1.-smoothstep(.427,.499,edge));
+    if(strength<=.001)return sky;
+    vec3 scene=texture2D(reflected,uv).rgb;
+    float scatter=.089+.156*smoothstep(16.,178.,distanceToEye);
+    return mix(sky,scene,strength*(1.-scatter));
+  }
+
+  vec2 raindrops(vec2 p){
+    vec2 cell=floor(p);
+    float random=texture2D(worldNoise,(cell+.5)/384.).r;
+    float age=fract(airClock.x*1.68+random*127.);
+    vec2 offset=fract(p)-.29-vec2(fract(random*5.18),fract(random*29.57))*.42;
+    float d=length(offset);
+    float crest=d-.264*age;
+    float wave=sin(crest*105.)*exp(-abs(crest)*38.)*(1.-age);
+    return offset*wave/(d+.03);
+  }
+
+  void main(){
+    vec3 p=vSurface;
+    vec2 uv=gl_FragCoord.xy*texel;
+    float d=texture2D(cameraDepth,uv).r;
+    float depth=perspectiveDepth(uv,d)-vDown;
+    if(depth<-.001)discard;
+    vec3 ray=p-cameraPosition;
+    float dist=length(ray);
+    ray/=max(.001,dist);
+    if(p.x< -213.&&cameraPosition.y<28.87+moisture.z&&cameraPosition.x> -213.01)discard;
+    float flow=current(p.xz);
+    float time=airClock.x;
+    float windy=min(1.,.32+.41*windFlux.z);
+    // Flow advection is local and periodic, so a river bend never stretches
+    // the field indefinitely as the simulation advances.
+    vec2 eddy=texture2D(worldNoise,p.xz*.014-vec2(time*.0013,0.)).ga-.5;
+    vec2 p1=p.xz*vec2(.086,.192)+eddy*.044-vec2(.023,.007)*time;
+    vec2 p2=p.zx*vec2(.213,.13)+eddy*.017-vec2(-.008,.046)*time;
+    vec3 noiseA=texture2D(worldNoise,p1).gab-.5;
+    vec3 noiseB=texture2D(worldNoise,p2).bag-.5;
+    vec3 noiseC=texture2D(worldNoise,p.xz*vec2(.264,.41)+eddy*.013-vec2(.081,.014)*time).gab-.5;
+    vec4 wake=disturbance(p.xz);
+    vec3 waves=swell(p.xz);
+    float beach=smoothstep(170.,250.,p.x);
+    vec2 slope=waves.yz*(1.-.78*smoothstep(26.,176.,dist));
+    if(beach>.02){
+      vec2 openSea=texture2D(worldNoise,p.xz*vec2(.0127,.019)+time*vec2(-.0029,.0008)).ga-.5;
+      vec2 windChop=texture2D(worldNoise,p.xz*vec2(.026,.008)+openSea*.054-time*vec2(.0091,.0)).ba-.5;
+      slope+=(openSea*.31+windChop*.21)*beach*(1.-smoothstep(179.,477.,dist));
+    }
+    float damp=1.-.81*smoothstep(26.,135.,dist);
+    slope+=(noiseA.xy+.61*noiseB.yx+.351*noiseC.yz)*(.149+.061*flow+.094*beach)*windy*damp;
+    slope+=wake.xy*.168;
+    if(moisture.y>.006 && dist<39.){
+      slope+=.32*moisture.y*(raindrops(p.xz*2.7)+raindrops(p.zx*3.86+41.))*damp;
+    }
+    vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
+    if(diving>.5)normal=-normal;
+    float cosV=clamp(dot(-ray,normal),.0,1.);
+    float waterDepth=clamp(depth*max(.06,abs(ray.y)),0.,14.);
+    vec3 shaft=p;
+    shaft.xz+=(.429*eddy+.17*noiseA.xy+.087*noiseB.xz)*smoothstep(.0,1.9,waterDepth);
+    float sun=softShadow(shaft,dist,waterDepth);
+    float waveSize=.21*flow+.13*beach+.24*wake.w;
+    float n=texture2D(worldNoise,p.xz*.022).a;
+    float silt=min(1.,wake.b*.601+.268*moisture.z);
+    vec2 distortion=mat2(viewMatrix[0].xy,viewMatrix[2].xy)*slope+vec2(0.,-.66*dot(slope,ray.xz));
+    // Cap the lateral displacement at a shallow viewing angle. Estimate
+    // the depth again on the bent ray so a near fin cannot be sampled once
+    // as shallow and a second time several centimetres away as deep bottom.
+    vec2 bend=distortion*(.138+.153*smoothstep(0.,1.4,waterDepth))*min(1.,depth*.86)/(1.+dist*.094);
+    vec2 sampleUV=clamp(uv+bend,texel,1.-texel);
+    float floorZ=texture2D(cameraDepth,sampleUV).r;
+    float through=perspectiveDepth(sampleUV,floorZ)-vDown;
+    if(through<depth*.713&&through>.016){
+      sampleUV=clamp(uv+bend*clamp(through/min(1.16,depth),0.,1.),texel,1.-texel);
+      through=perspectiveDepth(sampleUV,texture2D(cameraDepth,sampleUV).r)-vDown;
+    }
+    if(through<=.016||abs(through-depth)>max(.84,depth*1.83)){
+      sampleUV=uv;
+      through=depth;
+    }
+    vec3 sand=texture2D(bottom,sampleUV).rgb;
+    if(diving<.5&&through<8.&&dist<31.){
+      vec3 bed=fromDepth(sampleUV,texture2D(cameraDepth,sampleUV).r);
+      float fade=1.-smoothstep(19.,31.,dist);
+      float halo=refractedLight(bed,time,max(.0,p.y-bed.y));
+      sand*=1.+halo*vec3(.69,.921,1.04)*sun*fade*airClock.y;
+    }
+    vec3 light=mix(vec3(.052,.126,.118),vec3(.021,.116,.153),beach);
+    light=mix(light,vec3(.249,.149,.063),silt);
+    vec3 indirect=.137*zenith+.044*horizon;
+    float shafts=.621+.271*n+.294*noiseA.g+.19*eddy.y;
+    vec3 scatter=light*(.239*airClock.y+.86*indirect+.17*sunPower*(.083+shafts*sun)+.126*airClock.w);
+    vec3 extinction=mix(vec3(.974,.703,.667),vec3(.62,.247,.213),beach)*(1.+silt*2.36);
+    vec3 transmission=exp(-extinction*min(21.,max(.0,through))*.927);
+    vec3 colour=sand*transmission+scatter*(1.-transmission);
+    float fresnel=.026+.974*pow(1.-cosV,4.76);
+    vec3 mirror=reflection(p,normal,ray,dist);
+    if(diving>.5){
+      float critical=smoothstep(.639,.675,cosV);
+      colour=mix(scatter,sand,.889*critical);
+      colour+=vec3(.061,.098,.096)*pow(1.-abs(critical-.5)*2.,2.);
+      mirror=scatter;
+      fresnel=0.;
+    }
+    float shallow=1.-smoothstep(.0,.112,waterDepth);
+    colour=mix(colour,mirror,fresnel*(1.-shallow*.194));
+    vec3 halfway=normalize(sunDirection-ray);
+    float hn=max(0.,dot(halfway,normal));
+    float facing=max(.0,dot(sunDirection,normal));
+    float sparkle=pow(hn,3368.)*3.71+pow(hn,438.)*.219+pow(hn,82.)*.017;
+    colour+=sun*sunPower*sparkle*(.17+.83*fresnel)*smoothstep(0.,.132,facing);
+    float nearEdge=1.-smoothstep(.018,.083+waveSize*.068,waterDepth);
+    float contact=nearEdge*smoothstep(.433,.849,n+noiseA.y+noiseB.y*.31);
+    float cap=clamp(.371*wake.w*max(0.,.97+1.93*noiseC.z)+.263*contact,0.,.88);
+    float turbulence=texture2D(worldNoise,p.xz*.185-vec2(.072,.01)*time).b;
+    float foamTime=fract(time*.159);
+    vec2 phase=vec2(.185,.021)*flow;
+    vec2 baseFoam=p.xz*vec2(.066,.121)+eddy*.025;
+    vec3 foamA=texture2D(worldNoise,baseFoam-phase*foamTime).gab;
+    vec3 foamB=texture2D(worldNoise,baseFoam-phase*fract(foamTime+.5)).gab;
+    vec3 foam=mix(foamA,foamB,abs(foamTime*2.-1.));
+    float lace=smoothstep(.629,.895,foam.r+foam.g*.166)*smoothstep(.42,.93,foam.b+.26*(turbulence-.5));
+    float flecks=smoothstep(.727,.831,turbulence+noiseC.y*.52)*(.21+.183*flow)*smoothstep(.431,.683,n);
+    float froth=clamp(cap+flecks*.416+lace*(.25+.12*flow),0.,.87);
+    if(beach>.04&&waterDepth<1.6){
+      // Long oblique swell breaks first on the lee side of a sand bar.
+      float roll=sin(.923*p.x+.284*p.z+1.754*time+1.32*n);
+      float edge=(1.-smoothstep(.061,.976+.411*roll,waterDepth));
+      vec2 swash=p.xz*vec2(.094,.074)+vec2(.094,.034)*time;
+      vec3 surge=texture2D(worldNoise,swash+.038*eddy).gab;
+      float honeycomb=abs(surge.r-.513+foam.r*.157-.093);
+      float strand=exp(-15.*honeycomb)*.74+smoothstep(.531,.77,surge.r+.16*surge.b);
+      float lather=clamp(.65*strand+.286*foam.b+.347*roll,0.,.93);
+      froth=max(froth,beach*edge*lather);
+    }
+    colour=mix(colour,(.117*horizon+.21*sun*sunPower+.43*zenith)*(.914+.47*noiseB.x),froth);
+    if(p.x< -185.){
+      // A broken apron of bubbles forms under the falls, then fans out
+      // downhill and reconnects with the narrow streaks in the current.
+      float basin=plunge(p.xz);
+      float rim=smoothstep(-223.,-213.,p.x)*(1.-step(-213.,p.x));
+      vec2 washing=p.xz*vec2(.089,.146)-vec2(.136,.008)*time;
+      vec3 foamVein=texture2D(worldNoise,washing*.378+noiseA.yx*.038).gab;
+      vec3 milk=texture2D(worldNoise,washing*1.243+foamVein.zx*.051).gab;
+      float bloom=.414*foamVein.x+.317*foamVein.y+.201*milk.y+.067*milk.z;
+      float apron=smoothstep(.252,.673,bloom+.626*basin-.13);
+      float feather=1.-smoothstep(.17,.62,abs(bloom-.526)*3.3);
+      float volume=(.36+apron*.373)*(.21+.797*milk.x+.36*foamVein.z)+feather*.18+.12*milk.z;
+      volume*=smoothstep(.213,.647,bloom+basin*.126+.087*noiseB.x);
+      float aeration=max(basin,rim*.79);
+      vec3 pale=mix(zenith*.54,horizon*.712,.57)+sunPower*sun*.119;
+      colour=mix(colour,pale*(.58+.69*milk.z),clamp(volume*pow(aeration,.731),0.,.946));
+      colour=mix(colour,vec3(.041,.238,.218)*(.097+.903*airClock.y),.236*(1.-apron)*sqrt(aeration));
+    }
+    colour=mix(sand,colour,smoothstep(.0,.053,depth));
+    gl_FragColor=vec4(max(colour,vec3(.0)),1.);
+  }
+`
+
+function sheet(){
+  const vertices:number[]=[],triangles:number[]=[]
+  const grid=(n:number,sample:(u:number,v:number)=>void)=>{
+    const start=vertices.length/3
+    for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+      sample(i/n,j/n)
+      if(i<n&&j<n){
+        const p=start+j*(n+1)+i
+        triangles.push(p,p+n+1,p+1,p+1,p+n+1,p+n+2)
+      }
+    }
+  }
+  const span=(u:number)=>{
+    const s=2*u-1
+    return s*(28+93*s**2+1433*s**8)
+  }
+  grid(246,(u,v)=>vertices.push(span(u),0,span(v)))
+  grid(81,(u,v)=>vertices.push(fallsX-105.01+105*u,1,-93+171*v))
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  g.setIndex(triangles)
+  return g
+}
+
+const forward=new T.Vector3(),level=new T.Vector3(0,1,0),tip=new T.Vector3()
+const clip=new T.Plane(),plane=new T.Vector4(),corner=new T.Vector4()
+
+export class River {
+  mesh:T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+  wakes:Wakes
+  mirror=new T.PerspectiveCamera()
+  stagger=false
+  private reuse=false
+  private previous=new T.Vector3()
+  private orientation=new T.Quaternion()
+  reflection=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType})
+  uniforms={
+    reflected:{value:this.reflection.texture},
+    mirrorWeight:{value:1},
+    mirrorHeight:{value:0},
+    mirrorClip:{value:new T.Matrix4()},
+    pad:{value:new T.Vector2()},
+    diving:{value:0},
+    bottom:{value:null as T.Texture|null},
+    cameraDepth:{value:null as T.Texture|null}
+  }
+  constructor(sky:Sky,lighting:Sunlight){
+    this.mirror.layers.enable(2)
+    const wakes=this.wakes=new Wakes(sky)
+    const uniforms={...sky.params,...this.uniforms,...lighting.params,
+      wakeTexture:{value:wakes.buffer.texture},field:{value:wakes.field}}
+    const m=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,side:T.DoubleSide})
+    this.mesh=new T.Mesh(sheet(),m)
+    this.mesh.frustumCulled=false
+    this.mesh.renderOrder=3
+  }
+  update(w:World,c:T.PerspectiveCamera,events:Signal[]){
+    this.wakes.update(w,c,events)
+    const p=c.position
+    const u=this.uniforms
+    u.pad.value.set(Math.round(p.x*4)/4,Math.round(p.z*4)/4)
+    const level=waterLevel(p.x,w.weather.flood)
+    u.mirrorHeight.value=level
+    const h=p.y-level
+    const offset=Math.min(Math.abs(p.z-riverZ(p.x)),Math.abs(p.x-226))
+    const local=surface(p.x,p.z,w.time,w.weather.flood)
+    u.diving.value=p.y<local?1:0
+    u.mirrorWeight.value=(1-smooth(31,67,h))*(1-smooth(46,102,offset))*smooth(.015,.237,h)
+  }
+  reflect(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,scale:number){
+    const u=this.uniforms
+    this.wakes.render(renderer,c)
+    if(u.mirrorWeight.value<=.004){this.reuse=false;return}
+    // Project the previous planar reflection with its own view matrix. Keep
+    // waves, foam and silt live. Never skip two frames or a rapid turn.
+    if(this.stagger&&this.reuse&&c.position.distanceToSquared(this.previous)<.067&&
+      1-Math.abs(c.quaternion.dot(this.orientation))<.00031){
+      this.reuse=false
+      return
+    }
+    this.previous.copy(c.position)
+    this.orientation.copy(c.quaternion)
+    this.reuse=true
+    const h=u.mirrorHeight.value,m=this.mirror
+    const canvas=renderer.domElement
+    this.reflection.setSize(Math.ceil(canvas.width*scale),Math.ceil(canvas.height*scale))
+    c.getWorldDirection(forward)
+    m.position.copy(c.position)
+    m.position.y=2*h-c.position.y
+    m.up.setFromMatrixColumn(c.matrixWorld,1).reflect(level)
+    tip.copy(forward).reflect(level).add(m.position)
+    m.lookAt(tip)
+    m.fov=Math.min(105,c.fov*1.115)
+    m.aspect=c.aspect
+    m.near=c.near
+    m.far=254
+    m.updateMatrixWorld()
+    m.updateProjectionMatrix()
+    u.mirrorClip.value.multiplyMatrices(m.projectionMatrix,m.matrixWorldInverse)
+    // An oblique near plane clips submerged terrain and legs in the reflection.
+    clip.set(level,-h+.036).applyMatrix4(m.matrixWorldInverse)
+    plane.set(clip.normal.x,clip.normal.y,clip.normal.z,clip.constant)
+    corner.set(Math.sign(plane.x),Math.sign(plane.y),1,1).applyMatrix4(m.projectionMatrixInverse)
+    const denom=plane.dot(corner)
+    if(denom<=.001){u.mirrorWeight.value=0;return}
+    plane.multiplyScalar(2/denom)
+    const e=m.projectionMatrix.elements
+    e[2]=plane.x
+    e[6]=plane.y
+    e[10]=plane.z+1
+    e[14]=plane.w
+    m.projectionMatrixInverse.copy(m.projectionMatrix).invert()
+    renderer.shadowMap.autoUpdate=false
+    renderer.setRenderTarget(this.reflection)
+    renderer.render(scene,m)
+    renderer.shadowMap.autoUpdate=true
+  }
+}

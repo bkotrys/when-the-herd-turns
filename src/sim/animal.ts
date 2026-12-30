@@ -1,0 +1,237 @@
+import { ground } from '../terrain.ts'
+import { hash, type XZ } from '../math.ts'
+import { traits,type Kind,type Species } from './species.ts'
+
+export type Behavior = 'travel'|'watch'|'feed'|'rest'|'defend'|'stalk'|'pursue'|'evade'|'drink'|'return'|'circle'|'search'|'shield'|'nest'|'shelter'|'migrate'|'dead'
+export type Action = 'none'|'bite'|'slash'|'pounce'|'brace'|'charge'|'toss'|'sweep'|'call'|'eat'|'drink'|'tend'|'takeoff'|'land'|'fish'|'die'
+export interface Aim extends XZ { y:number }
+export interface Signal extends Aim {
+  type:'step'|'call'|'eat'|'drink'|'hit'|'death'|'lunge'|'alarm'|'splash'|'rustle'|'wing'|'thunder'|'twig'|'sniff'|'fish'|'rise'|'breath'|'drip'|'stroke'
+  source:number
+  strength:number
+  time:number
+  side?:number
+  foot?:number
+  yaw?:number
+  length?:number
+  printedAt?:number
+  material?:'mud'|'water'|'stone'|'leaf'
+}
+export type Control = {
+  thrust:number
+  steer:number
+  climb:number
+  run:boolean
+  creep:boolean
+  use:boolean
+  focus:boolean
+  primary:boolean
+  pressed:boolean
+  release:boolean
+  call:boolean
+  orbit?:boolean
+  azimuth?:number
+}
+export const neutral = ():Control => ({
+  thrust:0, steer:0, climb:0, run:false, creep:false, use:false, focus:false,
+  primary:false, pressed:false, release:false, call:false
+})
+
+export class Animal implements Aim {
+  id:number
+  kind:Kind
+  species:Species
+  size:number
+  calf:boolean
+  hue:number
+  x:number
+  y:number
+  z:number
+  yaw:number
+  speed=0
+  yawRate=0
+  tailLag=0
+  tailBend=0
+  trunk=-1
+  vertical=0
+  falling=false
+  fallX=0
+  fallZ=0
+  pitch=0
+  bank=0
+  air=false
+  flap=0
+  tuckLeft=0
+  tuckRight=0
+  brushAt=-5
+  lift=0
+  clearance=50
+  swim=0
+  shelter=0
+  rain=1
+  waterLine=-50
+  wet=0
+  exertion=0
+  prevX=0
+  prevY=0
+  prevZ=0
+  stride=0
+  walk=0
+  lastPlants=[-100,-100,-100,-100]
+  gait=0
+  age=0
+  motion=0
+  strideLength=0
+  travel=0
+  stuck=0
+  nextTurn=0
+  backing=-5
+  skirt=0
+  collision=0
+  knockX=0
+  knockZ=0
+  look=0
+  glance=0
+  headDown=0
+  vitality=1
+  stamina=1
+  exhausted=false
+  pant=0
+  respiration=0
+  weakness=0
+  hunger=.34
+  thirst=.23
+  wound=0
+  pain=0
+  woundSide=1
+  woundAt=0
+  wounds:Aim[]=[]
+  deadSince=-1
+  carcass=-1
+  eaten=0
+  scavenged=0
+  retired=false
+  replaced=false
+  action:Action='none'
+  elapsed=0
+  duration=0
+  cooldown=0
+  called=0
+  hit=false
+  strength=0
+  dip=0
+  goal:Aim|null=null
+  struckAt=-1e4
+  foodId=-1
+  sought=-1
+  seekUntil=0
+  missedFood=-1
+  retryAt=0
+  scoop=0
+  catchAge=0
+  catchId=-1
+  prey=-1
+  chaseFish=-1
+  nextPool=0
+  giveUp=0
+  contacted=false
+  heldGuard=false
+  harmless=false
+  focus=0
+  scentTarget:Aim|null=null
+  reading?:Signal
+  posture=0
+  noise=0
+  exposed=0
+  // Memory survives the handoff between a player and an independent animal.
+  behavior:Behavior='travel'
+  home:XZ
+  intent:XZ
+  drive=0
+  intentHeight=0
+  memory:XZ
+  seenAt=-1e4
+  interest=-1
+  alert=0
+  caution=0
+  avoidHerd=-1
+  avoidUntil=-1
+  herd:number
+  bornAt=-1
+  hatchSize=0
+  brood=-1
+  tendedAt=-100
+  parent=-1
+  follow=-1
+  formation=-1
+  assembly:XZ={x:0,z:0}
+  advanced=0
+  separatedAt=-1
+  followAt=-1
+  answered=false
+  followUntil=-1
+  alarmAt=-100
+  warning:XZ|null=null
+  crossing:XZ|null=null
+  keepingUp=false
+  escortSide=1
+  thinkAt=0
+  decisionAt=0
+  until=0
+  lastControlled=-1e4
+  vector:XZ={x:0,z:0}
+
+  constructor(id:number,kind:Kind,x:number,z:number,yaw:number,size=1,herd=0) {
+    this.id=id
+    this.kind=kind
+    this.species=traits[kind]
+    this.size=size
+    this.calf=size<.7
+    this.hue=hash(id,71)
+    this.respiration=(id*2.7)%(Math.PI*2)
+    this.herd=herd
+    this.x=this.prevX=x
+    this.z=this.prevZ=z
+    this.y=this.prevY=ground(x,z)
+    this.yaw=yaw
+    this.glance=yaw
+    this.home={x,z}
+    this.memory={x,z}
+    this.intent={x,z}
+    this.thinkAt=hash(id,913)*.12
+    this.strideLength=this.species.cycle[0]*size
+  }
+  get alive(){return this.deadSince<0}
+  get radius(){return this.species.radius*this.size}
+  get mass(){return this.species.mass*this.size**3}
+  get spring(){
+    if(this.action!=='pounce')return 0
+    const u=(this.progress-.286)/.424
+    return u>0&&u<1?2.038*u*(1-u)*this.size*(1-.79*this.swim):0
+  }
+  get eye(){return this.y+this.species.eye*this.size+this.spring}
+  get speedFactor(){return Math.sqrt(this.size)}
+  get progress(){return this.duration?Math.min(1,this.elapsed/this.duration):0}
+  get canAct(){return this.alive && !this.falling && this.action==='none' && this.cooldown<=0}
+  get fighting(){return this.action==='charge'||this.action==='bite'||this.action==='slash'||this.action==='pounce'||this.action==='sweep'||this.action==='toss'}
+  get eating(){return this.action==='eat'||this.action==='drink'||this.action==='tend'}
+  get airborne(){return this.air||this.action==='takeoff'||this.action==='land'}
+  at(forward:number,height=0,side=0):Aim {
+    const s=Math.sin(this.yaw),c=Math.cos(this.yaw)
+    return {x:this.x+(s*forward+c*side)*this.size,y:this.y+height*this.size,
+      z:this.z+(c*forward-s*side)*this.size}
+  }
+  do(action:Action,duration:number) {
+    this.action=action
+    this.harmless=false
+    this.duration=duration
+    this.elapsed=0
+    this.foodId=-1
+    this.scoop=0
+    this.hit=false
+    this.goal=null
+    this.contacted=false
+    this.dip=0
+    this.strength=0
+  }
+}

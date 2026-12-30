@@ -1,0 +1,319 @@
+import type { World } from './world.ts'
+import { rally, trumpet } from './family.ts'
+import { diveDuration, fish, swallow } from './fishing.ts'
+import { Animal, type Aim, type Control } from './animal.ts'
+import { angle, bearing, clamp, distance, mix, smooth } from '../math.ts'
+import { body, strikePoint, tailPoint, type Volume } from './anatomy.ts'
+import { plunge, snap } from './shore.ts'
+import { armoured, tips } from './tails.ts'
+import { feed, startEating } from './feeding.ts'
+
+const dist3=(a:Aim,b:Aim)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+
+export function startAttack(w:World,a:Animal,hold=false){
+  if(!a.canAct||a.stamina<.045)return
+  if(a.kind==='para'){
+    trumpet(a)
+    return
+  }
+  if(w.peaceful)return
+  switch(a.kind) {
+    case 'rex':{
+      a.do('bite',1.22)
+      // Commit to a low bite before the windup if there is smaller prey in
+      // front. No mid-strike homing. A target that sidesteps can escape.
+      let near=8.9*a.size
+      for(const b of w.animals){
+        const d=distance(a,b)
+        if(b===a||!b.alive||b.air||d>near||Math.abs(angle(bearing(a,b)-a.yaw))>.49)continue
+        if(w.habitat.blocked(a,a.eye,b,b.eye))continue
+        near=d
+        const height=b.y+b.species.chest*b.size-a.y
+        a.dip=clamp(2.42-height/a.size+Math.sin(a.pitch)*4.8,0,1.59)
+      }
+      break
+    }
+    case 'trike': a.do(hold?'brace':'toss',hold?5:1.21);break
+    case 'raptor':
+      if(a.swim>.51)return
+      a.do('pounce',1.136)
+      break
+    case 'brachio': a.do('sweep',2.4);break
+    case 'anky': a.do(hold?'brace':'sweep',hold?5:1.89);break
+    case 'stego': a.do('sweep',1.635);break
+    case 'spino':
+      if(a.catchId>=0||plunge(w,a))return
+      a.do('slash',1.936)
+      break
+    case 'ptera':
+      if(a.catchId>=0)return
+      if(!a.air){startEating(w,a,'food');return}
+      a.do('fish',diveDuration)
+      break
+  }
+  if(a.action!=='brace'){
+    a.stamina=clamp(a.stamina-(a.air?.035:.09))
+    w.emit(a,'lunge',.54)
+  }
+}
+
+export function releaseCharge(w:World,a:Animal) {
+  if(a.action!=='brace'||w.peaceful)return
+  if(a.kind==='anky'){
+    const power=smooth(.04,1.08,a.elapsed)
+    a.do('sweep',1.89)
+    a.strength=power
+    a.stamina=clamp(a.stamina-.08-.052*power)
+  }else if(a.elapsed<.19) a.do('toss',1.24)
+  else {
+    const power=clamp(.24+a.elapsed*.73,.35,1)
+    a.do('charge',.76+power*1.21)
+    a.strength=power
+    a.stamina=clamp(a.stamina-.12*power)
+  }
+  w.emit(a,'lunge',.9)
+}
+
+export function call(a:Animal) {
+  if(!a.canAct||a.called>0)return
+  a.do('call',a.kind==='raptor'?1.24:2.67)
+  a.called=a.duration+2.6
+  a.noise=1
+  a.exposed=3
+}
+
+export function controls(w:World,a:Animal,c:Control){
+  if(c.pressed)startAttack(w,a,a.kind==='trike'||a.kind==='anky')
+  a.heldGuard=c.primary&&a.action==='brace'
+  if(c.release&&a.action==='brace')releaseCharge(w,a)
+  if(c.use&&!w.broods.tend(w,a))startEating(w,a)
+  if(c.call){
+    if(a.action==='brace'&&!c.primary)a.do('none',0)
+    call(a)
+  }
+  if(c.climb>.15&&a.kind==='ptera'&&!a.air&&a.canAct){
+    a.do('takeoff',1.3)
+    a.stamina=clamp(a.stamina-.05)
+  }
+}
+
+export function fatal(w:World,a:Animal){
+  if(!a.alive||w.peaceful)return
+  a.vitality=0
+  a.deadSince=w.time
+  a.behavior='dead'
+  a.catchId=-1
+  a.chaseFish=-1
+  a.do('die',2.72)
+  a.air=false
+  a.speed=0
+  a.vector.x=a.vector.z=0
+  a.yawRate=0
+  a.vertical=Math.min(0,a.vertical)
+  a.drive=0
+  const amount=clamp(Math.round(a.mass/475),1,24)
+  const meat=w.habitat.place('carrion',a.x,a.z,a.y+a.radius*.89,amount)
+  a.carcass=meat.id
+  meat.source=a.id
+  w.emit(a,'death',1)
+}
+
+interface Contact { other:Animal; point:Aim; score:number; clean:number }
+
+const attackSurface:Volume[]=[]
+function findContact(w:World,a:Animal,p:Aim,pointRadius:number,ignoreSpecies=false) {
+  let best:Contact|undefined
+  for(const other of w.animals) {
+    if(other===a||!other.alive||other.air||distance(other,p)>9)continue
+    if(a.kind===other.kind&&(a.id!==w.player||ignoreSpecies))continue
+    if(a.kind==='raptor'&&other.mass>a.mass*6)continue
+    for(const center of body(other,attackSurface)){
+      const radius=center.r,span=radius+pointRadius*a.size
+      const d=dist3(p,center)
+      if(d>span)continue
+      const score=d/span
+      if(best&&score>=best.score)continue
+      if(w.habitat.blocked(a,a.eye,center,center.y,.09))continue
+      const t=clamp(1-radius/Math.max(.01,d))
+      const point={x:mix(p.x,center.x,t),y:mix(p.y,center.y,t),z:mix(p.z,center.z,t)}
+      if(a.action==='bite'&&d<radius){
+        // A deep closure can end inside the ribcage. The load and wound
+        // belong on the side from which the descending jaws entered.
+        const inward=radius-d
+        const nx=p.x-center.x-.68*inward*Math.sin(a.yaw)
+        const ny=p.y-center.y+.87*inward
+        const nz=p.z-center.z-.68*inward*Math.cos(a.yaw)
+        const scale=radius/Math.max(.03,Math.hypot(nx,ny,nz))
+        point.x=center.x+nx*scale
+        point.y=center.y+ny*scale
+        point.z=center.z+nz*scale
+      }
+      best={other,score,point,clean:1-smooth(.62,1.01,score)}
+    }
+  }
+  return best
+}
+
+function closest(list:(Contact|undefined)[]) {
+  let best:Contact|undefined
+  for(const c of list)if(c&&(!best||c.score<best.score))best=c
+  return best
+}
+
+function contactFor(w:World,a:Animal){
+  if(a.action==='sweep'){
+    if(armoured(a)){
+      const radius=a.kind==='anky'?.281:.107
+      // The spike tips can travel over half a metre in a single tick.
+      // Test subdivisions in time, not an inflated disc behind the animal.
+      for(const dt of [2/180,1/180,0]){
+        const points=tips(a,a.progress-dt/a.duration)
+        const hit=closest(points.map(p=>findContact(w,a,p,radius)))
+        if(hit)return hit
+      }
+      return
+    }
+    const points=[0,1,2].map(i=>tailPoint(a,i))
+    const hits=points.map((p,i)=>findContact(w,a,p,.49-i*.13))
+    // A hit on the middle of a tail segment counts as well as a joint.
+    for(let i=0;i<2;i++){
+      const p=points[i],q=points[i+1]
+      for(const f of [.33,.67])hits.push(findContact(w,a,{
+        x:mix(p.x,q.x,f),y:mix(p.y,q.y,f),z:mix(p.z,q.z,f)
+      },.45-i*.14))
+    }
+    return closest(hits)
+  }
+  if(a.kind==='trike')return closest([-1,1].map(s=>findContact(w,a,strikePoint(a,s),a.action==='charge'?.155:.24,a.action==='brace')))
+  if(a.kind==='raptor'){
+    const talons=[-1,1].map(s=>findContact(w,a,strikePoint(a,s),.12))
+    const bite=a.progress>.67?findContact(w,a,a.at(.846,.87-.19*smooth(.68,.77,a.progress)),.145):undefined
+    return closest([...talons,bite])
+  }
+  return findContact(w,a,strikePoint(a),a.kind==='rex'?.48:.22)
+}
+
+function knock(a:Animal,from:Aim,amount:number){
+  const yaw=bearing(from,a)
+  a.knockX+=Math.sin(yaw)*amount
+  a.knockZ+=Math.cos(yaw)*amount
+  a.speed*=.23
+}
+
+function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) {
+  if(w.peaceful||!victim.alive)return
+  victim.vitality=clamp(victim.vitality-damage/(victim.species.health*victim.size**1.85))
+  victim.wound=clamp(victim.wound+damage/victim.species.health)
+  victim.pain=1
+  victim.interest=attacker.id
+  victim.seenAt=w.time
+  victim.memory.x=attacker.x
+  victim.memory.z=attacker.z
+  victim.woundAt=w.time
+  const dx=contact.x-victim.x,dz=contact.z-victim.z
+  const localX=(dx*Math.cos(victim.yaw)-dz*Math.sin(victim.yaw))/victim.size
+  victim.woundSide=localX>0?1:-1
+  victim.wounds.push({x:localX,y:(contact.y-victim.y)/victim.size,z:(dz*Math.cos(victim.yaw)+dx*Math.sin(victim.yaw))/victim.size})
+  if(victim.wounds.length>3)victim.wounds.shift()
+  victim.alert=1
+  if(victim.kind==='rex'&&(attacker.kind==='trike'||armoured(attacker))){
+    victim.caution=w.time+(attacker.action==='charge'?5.8:3.26)
+    victim.exposed=0
+    victim.avoidHerd=attacker.herd
+    victim.avoidUntil=w.time+(victim.vitality<.746?67:6.72)
+    if(attacker.action==='charge'||attacker.action==='brace'||attacker.action==='sweep'){
+      // A timely defensive hit interrupts an uncompleted bite. Keep the
+      // retreating animation instead of cutting straight to idle.
+      if(victim.action==='bite')victim.hit=true
+      victim.cooldown=Math.max(victim.cooldown,1.4)
+    }
+  }
+  victim.thinkAt=w.time
+  if(victim.eating)victim.do('none',0)
+  w.emit(victim,'hit',.38+clamp(damage/66),contact)
+  if(victim.vitality<=0)fatal(w,victim)
+}
+
+function strike(w:World,a:Animal){
+  if(w.peaceful||a.hit||a.harmless)return
+  const t=a.progress
+  const brace=a.action==='brace'
+  if(brace&&a.kind==='anky')return
+  const active=a.action==='charge'?Math.abs(a.speed)>1.65:brace?a.elapsed>.28:
+    a.action==='bite'?t>=.395&&t<=.498:
+    a.action==='slash'?(t>=.262&&t<.354||t>=.496&&t<.591):
+    a.action==='toss'?t>.268&&t<.47:
+    a.action==='sweep'?(armoured(a)?t>=.3&&t<.72:t>.302&&t<.52):
+    a.action==='pounce'?t>.45&&t<.84:false
+  if(!active)return
+  if(a.action==='pounce')w.burrows.pin(w,a)
+  if(a.hit)return
+  const contact=contactFor(w,a)
+  if(!contact)return
+  const {other,point,clean}=contact
+  if(brace&&(other.kind!=='rex'||other.speed<2.8||Math.abs(angle(bearing(other,a)-other.yaw))>.67))return
+  a.hit=true
+  a.goal=point
+  a.struckAt=w.time
+  const facing= Math.abs(angle(bearing(other,a)-other.yaw))<.85
+  const guard=other.kind==='trike'&&facing&&(other.action==='brace'||other.action==='charge')
+  const hunkered=other.kind==='anky'&&other.action==='brace'?smooth(.06,.68,other.elapsed):0
+  const damage=a.kind==='spino'?44:a.kind==='anky'?53+34*a.strength:a.kind==='stego'?82:a.kind==='rex'?57:a.kind==='raptor'?31:a.kind==='brachio'?63:
+    a.action==='charge'?31+Math.min(1,Math.abs(a.speed)/6)*39:brace?22:39
+  let force=clamp(Math.sqrt(a.mass/other.mass),.25,3)*mix(2.4,5.3,clean)
+  if(brace)other.cooldown=1.38
+  if(guard){
+    force*=.11
+    knock(a,other,3.1)
+    a.cooldown=1.6
+    if(!other.hit){
+      other.hit=true
+      wound(w,a,other,19,point)
+    }
+    a.caution=w.time+2.3
+  }
+  const shield=other.kind==='anky'?mix(.712,.089,hunkered):guard?.14:1
+  knock(other,a,force*(1-.96*hunkered)*(a.kind==='anky'?1.72:1))
+  wound(w,other,a,damage*shield*mix(.47,1,clean)*a.size,point)
+  if(a.action==='charge'){
+    a.speed*=.46
+    a.elapsed=a.duration-.21
+  }
+}
+
+export function advanceAction(w:World,a:Animal,dt:number) {
+  if(a.catchId>=0)swallow(w,a,dt)
+  if(a.action==='none')return
+  a.elapsed+=dt
+  const t=a.progress
+  if(a.fighting||a.action==='brace')strike(w,a)
+  if(a.action==='fish'){
+    if(a.kind==='spino')snap(w,a,dt)
+    else fish(w,a,dt)
+  }
+  if(a.action==='die')return
+  if(a.action==='takeoff'&&!a.air&&t>.37){
+    a.air=true
+    a.clearance=0
+    a.flap=.31
+    a.vertical=3.15
+    a.speed=Math.max(a.speed,3.95)
+    w.emit(a,'wing',1)
+  }
+  if(a.action==='land'&&t>.71)a.air=false
+  if(a.action==='call'&&!a.hit&&t>(a.kind==='para'?.241:.16)){
+    a.hit=true
+    w.emit(a,'call',a.strength===1?1.38:a.strength<0?.65:1)
+    if(a.strength>=0)rally(w,a)
+  }
+  if(a.eating)feed(w,a)
+  if(a.action==='brace'&&t===1){
+    if(w.player===a.id&&!w.observer&&a.heldGuard)releaseCharge(w,a)
+    else a.do('none',0)
+    return
+  }
+  if(t===1){
+    a.cooldown=Math.max(a.cooldown,a.fighting?.56:.13)
+    a.do('none',0)
+  }
+}

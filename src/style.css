@@ -1,0 +1,54 @@
+* { box-sizing: border-box }
+body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 16px system-ui, sans-serif }
+#world { width: 100vw; height: 100dvh; display: block; outline: none; touch-action: none; cursor: grab }
+#world:active { cursor: grabbing }
+.guide,.pause,.notice,.highlight {
+  position: fixed; pointer-events: none; user-select: none;
+  text-shadow: 0 1px 5px #071a1199; -webkit-font-smoothing: antialiased;
+}
+.guide {
+  left: 3vw; bottom: 5vh; max-height: 90dvh; width: min(390px,94vw);
+  background: linear-gradient(117deg,#102118e8,#142521b0);
+  border-left: 2px solid #e8cd90; backdrop-filter: blur(20px);
+  padding: clamp(14px, 3.5vh, 30px); font-size: clamp(11px,1.8vh,14px);
+}
+.guide small { text-transform: uppercase; letter-spacing: .18em; color: #eac994; font-weight: 600 }
+.guide h1, .pause span { font: 400 clamp(22px,4.4vh,36px)/1.2 Georgia,serif; margin: .2em 0 .45em }
+.binding,.stats { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; line-height: 2.08 }
+.binding kbd { font: 600 .97em ui-monospace,monospace; color: #f1d8ac; white-space: nowrap }
+.guide p { color: #dadfd5; font-size: .88em; margin: .6em 0 1em; line-height: 1.5 }
+.stats { margin: 0 0 1.3em; font-size: .82em }
+.stats div { flex: 1 }
+.stats i { display: block; height: 2px; background: linear-gradient(90deg, #f1d8ac var(--v), #fff3 var(--v)) }
+.pause,.notice,.highlight { left: 50%; transform: translate(-50%,-50%); text-align: center }
+.pause { top: 50%; padding: 48px; box-shadow: 0 0 0 120vmax #08191060; background: #08191060; width: 100% }
+.pause small { display: block; margin-top: 1em }
+.notice,.highlight { font-size: 13px; letter-spacing: .035em; padding: 6px 13px; background: #0e1a15a6; border-radius: 3px }
+.notice { bottom: 6vh }
+.highlight { top: 82% }
+.highlight::before,.highlight.picked::after {
+  content: ''; position: absolute; border-radius: 50%;
+  top: calc(50% - 32vh); left: 50%; transform: translate(-50%,-50%);
+}
+.highlight::before { width: 4px; height: 4px; background: #fffcf4; box-shadow: 0 0 4px #000 }
+.highlight.picked::after {
+  width: 13px; height: 13px; border: 1.5px solid #fff3d4e8;
+  box-shadow: 0 0 4px #120e02b0, inset 0 0 3px #241c078a;
+  transform: translate(calc(-50% + var(--across)), calc(-50% + var(--above)));
+}
+
+@media (max-height: 540px), (max-width: 424px) {
+  .guide { padding: clamp(8px,2.2vh,13px); font-size: 11px }
+  .binding,.stats { line-height: 1.76; gap: 7px }
+  .stats { margin-bottom: .7em }
+  .guide p { margin: .35em 0 .6em }
+}
+@media (max-height: 435px) and (min-width: 608px) {
+  .guide { width: min(94vw,630px) }
+  .bindings { display: grid; grid-template-columns: 1fr 1fr; gap: 4.25% }
+  .stats { max-width: 390px }
+}
+@media (max-height: 415px) and (max-width: 607px) {
+  .binding { line-height: 1.44 }
+  .guide h1 { margin: 0 }
+}

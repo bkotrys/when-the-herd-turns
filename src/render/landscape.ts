@@ -1,0 +1,78 @@
+import * as T from 'three'
+import { Crops } from './crops.ts'
+import { Leaves } from './leaves.ts'
+import { Driftwood } from './driftwood.ts'
+import { Groundcover } from './groundcover.ts'
+import { Forest } from './stands.ts'
+import { Nursery } from './nursery.ts'
+import { SmallGame } from './scurry.ts'
+import { Silver } from './silver.ts'
+import { Spray } from './spray.ts'
+import { Discharge } from './lightning.ts'
+import { Airborne } from './rain.ts'
+import { vent } from './vent.ts'
+import { Whitewater } from './whitewater.ts'
+import { Frame } from './frame.ts'
+import { Sky } from './sky.ts'
+import { Soil } from './soil.ts'
+import type { World } from '../sim/world.ts'
+import type { Signal } from '../sim/animal.ts'
+
+export class Landscape {
+  sky:Sky
+  soil:Soil
+  frame:Frame
+  rapids:Whitewater
+  particles:Airborne
+  storm:Discharge
+  spray:Spray
+  silver:Silver
+  small:SmallGame
+  nursery:Nursery
+  leaves:Leaves
+  debris:Driftwood
+  forest!:Forest
+  understorey!:Groundcover
+  crops!:Crops
+  ready:Promise<unknown>
+  constructor(scene:T.Scene,world:World) {
+    this.sky=new Sky(scene)
+    scene.add(vent(this.sky))
+    this.soil=new Soil(scene,this.sky,world.habitat)
+    this.frame=new Frame(this.sky)
+    this.rapids=new Whitewater(scene,this.sky)
+    this.storm=new Discharge(scene)
+    this.particles=new Airborne(this.frame.composite,this.sky,this.soil.shelter,this.frame.water.uniforms.diving)
+    this.silver=new Silver(scene,world.shoals.fish.length)
+    this.small=new SmallGame(scene)
+    this.nursery=new Nursery(scene,world,this.sky.params.worldNoise.value)
+    this.spray=new Spray(scene,this.sky)
+    this.debris=new Driftwood(scene,this.sky,world.habitat)
+    this.leaves=new Leaves(this.sky,this.soil.prints)
+    const forest=this.leaves.ready.then(()=>{
+      this.crops=new Crops(scene,this.leaves)
+      this.forest=new Forest(scene,this.leaves,world.habitat)
+      this.sky.range.populate(this.forest,this.leaves)
+      this.understorey=new Groundcover(scene,this.leaves,world.habitat,this.soil)
+    })
+    this.ready=Promise.all([this.soil.ready,this.sky.ready,this.debris.ready,forest])
+  }
+  update(w:World,camera:T.PerspectiveCamera,events:Signal[]=[],following=!w.observer){
+    this.soil.update(camera.position)
+    this.soil.prints.update(w,camera)
+    this.sky.update(w,camera)
+    this.leaves.update(w,camera,following)
+    this.forest.update(w,camera)
+    this.understorey.update(camera,w.time)
+    this.crops.update(w,camera)
+    this.debris.update(camera)
+    this.frame.water.update(w,camera,events)
+    this.silver.update(w,camera)
+    this.small.update(w,camera)
+    this.nursery.update(w,camera)
+    this.spray.update(w,camera,events)
+    this.rapids.update(camera)
+    this.storm.update(w.weather)
+    this.particles.update(w,camera)
+  }
+}

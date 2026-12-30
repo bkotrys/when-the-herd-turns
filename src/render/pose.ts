@@ -1,0 +1,506 @@
+import * as T from 'three'
+import { clamp, smooth } from '../math.ts'
+import type { Action, Animal } from '../sim/animal.ts'
+import { instantiate, type Model } from '../skeleton.ts'
+import { prepareWings, flightFraction, trim, skim } from './flight.ts'
+import { Browsing } from './browse.ts'
+import { feather } from './plumage.ts'
+import { Silhouette } from './silhouette.ts'
+import { Runoff } from './runoff.ts'
+import { prepareMuscles, loadMuscles } from './muscle.ts'
+import { Skin } from './hide.ts'
+import { favor } from '../sim/condition.ts'
+import { strikePoint } from '../sim/anatomy.ts'
+import { dipWeight } from '../sim/fishing.ts'
+import { fishPose, paddle, snapWeight } from './swim.ts'
+import { settle } from './settle.ts'
+import { FootRig } from './stance.ts'
+import { makeFace, blink } from './face.ts'
+import { refineBody, sculpt } from './sculpt.ts'
+
+type Channel = {
+  index:number
+  position:boolean
+  leg:boolean
+  samples:T.KeyframeTrack
+}
+type Sequence={channels:Channel[];duration:number}
+const tempQ=new T.Quaternion(), tempQ2=new T.Quaternion()
+const tempV=new T.Vector3(), tempV2=new T.Vector3()
+// Binocular camera sits just above the highest nasal ridge between the eyes.
+// Positions measured on the bind geometry and converted to local head space.
+const brow={
+  rex:[0,5.655,3.54],trike:[0,2.994,2.855],raptor:[0,1.008,.55],
+  brachio:[0,12.02,5.949],ptera:[0,1.445,.671],
+  anky:[0,1.292,2.395],para:[0,4.26,3.362],stego:[0,1.831,3.272],spino:[0,5.535,4.803]
+}
+const idleNames:Partial<Record<Action,string>>={
+  bite:'Bite', slash:'Claw Swipes', pounce:'Leap and Slash', call:'Roar', eat:'Eat', tend:'Eat', drink:'Eat', die:'Death',
+  sweep:'Tail Swing',toss:'Horn Toss',fish:'Bite',takeoff:'Take Off',land:'Land',charge:'Charge'
+}
+
+function makeBank(bones:T.Bone[],clips:Model['clips']){
+  const bank=new Map<string,Sequence>()
+  for(const [name,clip] of clips){
+    const channels:Channel[]=[]
+    for(const samples of clip.tracks) {
+      const [joint,property]=samples.name.split('.')
+      const index=bones.findIndex(b=>b.name===joint)
+      if(index===-1)continue
+      const leg=/Thigh|Shin|Hock|Foot|Arm|Wrist|Hand/.test(joint)||joint==='Hips'
+      channels.push({index,samples,leg,position:property==='position'})
+    }
+    bank.set(name,{channels,duration:clip.duration})
+  }
+  return bank
+}
+
+// The heavy head needs help from the entire body to reach below the feet.
+// Settle the pelvis, incline the trunk, then fine-tune the neck and replant.
+function lowerToFeed(a:Animal,bones:Map<string,T.Bone>,weight:number){
+  const water=a.action==='drink'
+  const t=a.progress
+  const shoulder=a.species.chest
+  const offset=(a.goal!.y-a.y)/a.size-a.species.feedReach*Math.sin(a.pitch)
+  const difficulty=clamp(1-offset/(shoulder*.267),0,1.56)
+  const drop=smooth(.03,.31,t)*(1-smooth(.68,.985,t))*difficulty
+  const giant=a.kind==='rex',shield=a.kind==='trike'
+  bones.get('Hips')!.position.y-=drop*shoulder*(shield?.071:.057)
+  bones.get('Spine1')!.rotateX(drop*(giant?.163:shield?.168:.147))
+  if(a.action==='eat'&&a.species.diet==='fern'){
+    const jaw=bones.get('Jaw')!
+    const shut=a.kind==='para'?-.144:shield?-.274:a.kind==='stego'?-.198:-.261
+    const chew=smooth(.42,.474,t)*(.5-.5*Math.cos((t-.415)*45.09))
+    const bite=.098+.024*Math.cos(t*23)
+    const close=smooth(.318,.422,t)
+    const hold=shut+.021+.129*chew
+    jaw.rotation.x+=smooth(.144,.29,t)*weight*(bite+(hold-bite)*close-jaw.rotation.x)
+  }
+  if(water||a.action==='tend'){
+    const jaw=bones.get('Jaw')!
+    const rhythm=.5+.5*Math.cos(t*33.1-1.42)
+    const closed=giant?-.318:shield?-.271:a.kind==='raptor'?-.267:-.193
+    jaw.rotation.x+=weight*(closed+(.039+.031*rhythm)-jaw.rotation.x)
+  }
+}
+
+// Hold the downstroke for one swallow. Retiming leaves the same contact
+// window for AI and player actions, with more time to lift a loaded skull.
+function foragingPhase(t:number,cropping:boolean){
+  if(cropping)t+=.098*smooth(.527,.804,t)*(1-smooth(.804,1,t))
+  const u=Math.min(t,1-t)
+  const v=u<.37?.735*u:.27195+(u-.37)*1.75423
+  return t<.5?v:1-v
+}
+
+const reachQ=new T.Quaternion(), wingTarget=new T.Euler(0,0,0,'YXZ')
+/** Abduct the short forelimbs to balance a running jump. The raised hand
+ * follows the forearm. The original mirrored swing brought both hands under
+ * the chin and folded the vanes through the loaded hind limbs. */
+function spread(bones:Map<string,T.Bone>,a:Animal){
+  const t=a.progress
+  const spread=a.action==='pounce'?smooth(.16,.407,t)*(1-smooth(.666,.89,t)):0
+  const lift=.51-.96*smooth(.408,.628,t)+.52*smooth(.63,.764,t)
+  const base=(.093+a.walk*.172+a.alert*.036)*(1-a.posture*.57)
+  for(const s of [-1,1]){
+    const limb=s<0?'Right':'Left'
+    const arm=bones.get(limb+'Arm')!,fore=bones.get(limb+'ForeArm')!,hand=bones.get(limb+'Hand')!
+    arm.rotateZ(s*base)
+    fore.rotateY(s*base*.43)
+    if(!spread)continue
+    arm.parent!.updateWorldMatrix(true,false)
+    const rotate=(bone:T.Bone,x:number,y:number,z:number)=>{
+      const target=reachQ.setFromEuler(wingTarget.set(x,y,a.yawRate*.047+z))
+      target.premultiply(tempQ.setFromAxisAngle(tempV.set(0,1,0),a.yaw))
+      bone.parent!.getWorldQuaternion(tempQ).invert()
+      bone.quaternion.slerp(target.premultiply(tempQ),spread)
+      bone.updateMatrixWorld(true)
+    }
+    rotate(arm,-.18,-s*.44,s*(1.269+lift))
+    rotate(fore,-.21,s*.311,s*(1.19+lift))
+    rotate(hand,-.21,s*.117,s*(1.01+lift))
+  }
+}
+
+/** The motion library has synchronous, densely sampled rotation keys. The first
+ * and last keys of constant tracks are the only samples needed for those tracks. */
+function sample(bones:T.Bone[],seq:Sequence,time:number,weight=1,legs=1) {
+  if(weight<.0001)return
+  const t=clamp(time)*seq.duration
+  for(const ch of seq.channels){
+    const blend=ch.leg?weight*legs:weight
+    if(blend<.0001)continue
+    const node=bones[ch.index]
+    const {times,values}=ch.samples
+    const last=times.length-1
+    let i=Math.min(last,Math.floor(t/seq.duration*last))
+    while(i>0&&times[i]>t)i--
+    while(i<last&&times[i+1]<t)i++
+    const next=Math.min(i+1,last)
+    const f=i===next?0:clamp((t-times[i])/(times[next]-times[i]))
+    if(ch.position) {
+      tempV.fromArray(values,3*i)
+      tempV.lerp(tempV2.fromArray(values,3*next),f)
+      node.position.lerp(tempV,blend)
+    }else{
+      tempQ.fromArray(values,4*i)
+      tempQ.slerp(tempQ2.fromArray(values,4*next),f)
+      node.quaternion.slerp(tempQ,blend)
+    }
+  }
+}
+
+const saved=Array.from({length:8},()=>new T.Quaternion())
+const origin=new T.Vector3(),desired=new T.Vector3(),torque=new T.Quaternion(),parentRotation=new T.Quaternion()
+
+function reach(bone:T.Bone,target:T.Vector3,chain:T.Bone[],weight:number,limit:number,passes=3) {
+  if(weight<1e-5)return
+  for(let i=0;i<chain.length;i++)saved[i].copy(chain[i].quaternion)
+  for(let n=0;n<passes;n++)for(const pivot of chain){
+    origin.setFromMatrixPosition(pivot.matrixWorld)
+    const from=tempV.setFromMatrixPosition(bone.matrixWorld).sub(origin).normalize()
+    const to=tempV2.copy(target).sub(origin).normalize()
+    const q=tempQ.setFromUnitVectors(from,to)
+    const arc=2*Math.acos(Math.min(1,Math.abs(q.w)))
+    if(arc<.0003)continue
+    const parent=pivot.parent!.getWorldQuaternion(parentRotation)
+    const turn=torque.identity().slerp(q,Math.min(.64,limit/arc))
+    pivot.quaternion.premultiply(turn.multiply(parent).premultiply(parent.invert()))
+    pivot.updateMatrixWorld(true)
+  }
+  if(weight<1){
+    for(let i=0;i<chain.length;i++)chain[i].quaternion.slerp(saved[i],1-weight)
+    chain[chain.length-1].updateMatrixWorld(true)
+  }
+}
+
+export class Rig {
+  root:T.Group
+  bones:Map<string,T.Bone>
+  meshes:Map<string,T.SkinnedMesh>
+  list:T.Bone[]
+  bank:Map<string,Sequence>
+  chain:T.Bone[]
+  muscles?:number[]
+  bill?:T.Bone
+  fishingChain:T.Bone[]=[]
+  animal:Animal
+  browsing?:Browsing
+  wings:T.SkinnedMesh[]=[]
+  feathers:T.SkinnedMesh[]=[]
+  skin:Skin
+  silhouette:Silhouette
+  readonly runoff=new Runoff()
+  feet:FootRig
+  face:T.SkinnedMesh
+  poseTime=0
+  lastUpdate=-100
+  private reading=0
+  socket=new T.Vector3()
+  temple=new T.Vector3()
+  constructor(model:Model,a:Animal){
+    const {root,bones,meshes}=instantiate(model)
+    this.animal=a
+    this.root=root
+    this.bones=bones
+    this.meshes=meshes
+    for(const mesh of meshes.values())refineBody(mesh,a.kind,a.calf)
+    this.muscles=prepareMuscles(meshes.get('Body')!,a)
+    this.face=makeFace(root,meshes,a.kind)
+    this.skin=new Skin(a,meshes)
+    if(a.kind==='brachio')this.browsing=new Browsing(bones)
+    if(a.kind==='ptera')this.wings=prepareWings(meshes)
+    if(a.kind==='raptor')this.feathers=feather(root,meshes,a,this.skin.surface)
+    this.silhouette=new Silhouette(model,meshes,a)
+    // A conservative envelope includes the full tail sweep, a lowering
+    // neck and outstretched wings. Each camera can cull it independently.
+    const extent={rex:9.4,trike:6.44,brachio:15.42,ptera:4.15,raptor:2.33,anky:5.71,para:7.24,stego:6.47,spino:11.31}[a.kind]
+    root.traverse(node=>{
+      if(!(node instanceof T.SkinnedMesh))return
+      node.boundingSphere=new T.Sphere(new T.Vector3(0,a.species.height*.392,0),extent)
+      node.frustumCulled=true
+    })
+    this.list=[...bones.values()]
+    this.bank=makeBank(this.list,model.clips)
+    this.chain=this.list.filter(n=>/^Neck\d|^Head$|^Chest$/.test(n.name)).reverse()
+    if(a.kind==='ptera'||a.kind==='spino'){
+      this.bill=new T.Bone()
+      bones.get('Head')!.add(this.bill)
+      this.fishingChain=this.chain.filter(b=>b.name!=='Chest')
+    }
+    this.feet=new FootRig(bones,a)
+    root.scale.setScalar(a.size)
+    const skeleton=meshes.get('Head_1')!.skeleton
+    const rest=skeleton.boneInverses[skeleton.bones.indexOf(bones.get('Head')!)]
+    sculpt(this.socket.fromArray(brow[a.kind]),a.kind).applyMatrix4(rest)
+    if(a.kind==='spino')sculpt(this.temple.set(-.376,5.465,4.922),a.kind).applyMatrix4(rest)
+    if(a.kind==='raptor')sculpt(this.temple.set(-.073,.966,.582),a.kind).applyMatrix4(rest)
+    this.poseTime=a.hue*9
+  }
+
+  /** Only the skeletons and the materials cloned by Skin or made for
+   * the feathers belong to one animal. Siblings share maps, morph
+   * geometry and silhouettes, including the lowest detail levels. */
+  dispose(){
+    this.root.removeFromParent()
+    const skeletons=new Set<T.Skeleton>()
+    const materials=new Set<T.Material>()
+    this.root.traverse(node=>{
+      if(!(node instanceof T.SkinnedMesh))return
+      skeletons.add(node.skeleton)
+      if(node.material instanceof T.MeshStandardMaterial)materials.add(node.material)
+    })
+    for(const s of skeletons)s.dispose()
+    for(const m of materials)m.dispose()
+  }
+
+  update(time:number,detail=true,alpha=1,daylight=1){
+    const a=this.animal
+    const dt=clamp(time-this.lastUpdate,0,.1)
+    if(a.bornAt>=0)this.root.scale.setScalar(a.size)
+    this.skin.update(a,time,daylight)
+    if(this.feathers.length)this.feathers[1].visible=detail
+    this.face.visible=detail
+    this.face.morphTargetInfluences![0]=blink(a,time)
+    this.lastUpdate=time
+    this.poseTime+=dt
+    const f=a.size
+    const air=a.airborne
+    const stride=a.stride
+    const phase=stride-Math.floor(stride)
+    const t=a.progress
+    const delay=(1-alpha)/60
+    const x=a.x-a.vector.x*delay,z=a.z-a.vector.z*delay
+    const y=a.y-a.vertical*delay
+    const pitch=a.pitch*(a.action==='takeoff'?.67+.33*smooth(.635,.97,t):1)
+    this.root.rotation.set(-pitch,a.yaw-a.yawRate*delay,a.bank,'YXZ')
+    const bones=this.list
+    const idle=this.bank.get('Idle')!
+    sample(bones,idle,(time*(1+a.hue*.11)/idle.duration+a.hue)%1)
+    if(a.air||a.action==='land') {
+      const glide=this.bank.get('Glide')!
+      sample(bones,glide,this.poseTime/glide.duration%1)
+      sample(bones,this.bank.get('Fly')!,phase,a.flap)
+    }else{
+      sample(bones,this.bank.get('Walk')!,phase,a.walk*(1-.789*a.swim))
+      const run=this.bank.get('Run')??this.bank.get('Trot')
+      if(run)sample(bones,run,phase,a.gait*a.walk*(1-a.swim))
+    }
+    if(a.action==='brace'){
+      if(a.kind==='anky')sample(bones,this.bank.get('Hunker Down')!,Math.min(.6,a.elapsed/2.5),1)
+      else sample(bones,this.bank.get('Charge')!,.208,smooth(0,.35,a.elapsed),.08)
+    }
+    const label=a.action==='call'?(a.kind==='para'?'Trumpet Call':this.bank.has('Call')?'Call':'Roar'):
+      a.action==='sweep'&&a.kind==='anky'?'Club Swing':
+      a.action==='sweep'&&a.kind==='stego'?'Tail Spike Swing':idleNames[a.action]
+    const action=label&&this.bank.get(label)
+    const stopped=a.action==='bite'&&a.hit&&!a.goal
+    const reaction=Math.max(0,time-a.woundAt)
+    const recoil=stopped?1-smooth(.014,.361,reaction):1
+    // An interrupted lunge has some follow-through, but the jaws do
+    // not keep animating the second half of a bite into the retreat.
+    const actionTime=stopped?Math.max(0,t-(reaction-.058*(1-Math.exp(-reaction/.058)))/a.duration):t
+    const active=a.eating?smooth(0,.191,t)*(1-smooth(.809,1,t)):smooth(0,.14,t)*(1-smooth(.83,1,t))*recoil
+    if(this.muscles)loadMuscles(a,this.muscles,1-.34*active)
+    if(a.kind==='anky'&&a.action==='sweep'&&a.strength>0&&t<.22){
+      sample(bones,this.bank.get('Hunker Down')!,.47,a.strength*(1-smooth(0,.183,t)))
+    }
+    if(action&&!(this.browsing&&a.eating&&a.goal)) {
+      if(a.action==='die')sample(bones,action,t,1)
+      else if(a.action==='land')sample(bones,action,t,smooth(.24,.512,t))
+      else if(a.action==='takeoff')sample(bones,action,t,smooth(0,.185,t)*(1-smooth(.486,.883,t)))
+      else if(a.action==='fish'&&a.kind==='spino'){
+        const lower=smooth(.107,.342,t)*(1-smooth(.462,.681,t))
+        const depth=clamp((a.waterLine-a.y)/a.size,0,2.38)
+        sample(bones,this.bank.get('Eat')!,.247*lower,lower*(1-.125*depth),1-a.walk)
+      }
+      else if(a.action==='fish'&&air){/* The neck dips, with no reset of the wing cycle. */}
+      else if(a.action==='charge')sample(bones,action,phase,1-smooth(.91,1,t),a.gait)
+      else if(a.action==='pounce')sample(bones,action,t,smooth(0,.1,t)*(1-smooth(.88,1,t)))
+      else sample(bones,action,a.eating?foragingPhase(t,a.action==='eat'&&a.species.diet==='fern'):actionTime,active,air?0:1-a.walk)
+    }
+    const flying=flightFraction(a)
+    const drop=(flying*1.3-(a.action==='land'?.164*Math.exp(-((t-.512)**2)*135):0))*f
+    const creep=a.posture*(a.kind==='raptor'?.13:.052)*a.species.chest*f
+    this.root.position.set(x,y+a.spring-drop-creep,z)
+    if(a.alive){
+      const look=a.look*(1-active)*(a.action==='brace'?.065:1)
+      const pulse=Math.sin(a.respiration)*(1-active)
+      const distress=(1-active)*a.weakness
+      const limp=favor(a)*(1-active)
+      const neck=this.bones.get('Neck1')!
+      neck.rotateY(look*.57)
+      neck.rotateX(.132*distress-.076*limp)
+      neck.rotateX((a.kind==='rex'?.163:0)*(1-active)+a.posture*.11+(a.focus*.061)+pitch*.41+.012*pulse)
+      const skull=this.bones.get('Head')!
+      skull.rotateY(look*.32)
+      const reading=a.reading&&a.action==='none'?a.focus:0
+      this.reading+=(reading-this.reading)*(1-Math.exp(-7.3*dt))
+      if(this.reading>.001){
+        const lower=this.reading*(1-active)
+        neck.rotateX((a.kind==='trike'?.145:.186)*lower)
+        skull.rotateX((a.kind==='trike'?.327:.387)*lower)
+      }
+      if(a.headDown>.002){
+        const d=a.headDown*(1-active)
+        const tuck=a.kind==='raptor'
+        neck.rotateX((tuck?.484:a.kind==='brachio'?.246:.216)*d)
+        skull.rotateX((tuck?.49:a.kind==='trike'?.153:.294)*d)
+        if(tuck){
+          neck.rotateY(.611*d)
+          skull.rotateY(.76*d)
+          this.bones.get('Hips')!.position.y-=.162*d
+        }
+      }
+      if(a.kind==='raptor'){
+        // Cock the head to localise a small sound, then hold still.
+        const brooding=(1-active)*(1-smooth(5.41,6.41,time-a.tendedAt))*(1-smooth(.2,.6,a.motion))
+        if(brooding>0){
+          neck.rotateX(.354*brooding)
+          skull.rotateX(.719*brooding)
+          skull.rotateZ(brooding*.11*Math.sin(time*1.638))
+        }
+        const listen=a.focus*(1-active)*(1-a.walk)
+        const cock=smooth(.294,.861,Math.cos(time*2.519+a.hue))
+        skull.rotateZ(listen*(.051+.143*cock)*Math.cos(1.09*time))
+        skull.rotateX(listen*(.091-.151*cock))
+        if(a.action==='pounce'){
+          const stoop=smooth(.107,.503,t)*(1-smooth(.61,.827,t))
+          skull.rotateX(.551*stoop)
+          neck.rotateX(.157*stoop)
+        }
+      }
+      skull.rotateX((a.kind==='rex'?-.112:0)*(1-active)+pitch*.22)
+      const jaw=this.bones.get('Jaw')!
+      jaw.rotateX(((a.kind==='rex'?-.146:a.kind==='trike'?-.136:a.kind==='ptera'?-.074:-.103)+a.pant*.167+(.013+a.pant*.083)*pulse)*(1-active))
+      if(a.kind==='para')jaw.rotation.x=Math.max(-.157,jaw.rotation.x+.101*(1-active))
+      if(a.kind==='stego')jaw.rotation.x=Math.max(-.205,jaw.rotation.x+.064*(1-active))
+      if(a.kind==='anky')jaw.rotation.x=Math.max(-.292,jaw.rotation.x-.024*(1-active))
+      if(a.kind==='spino')jaw.rotation.x=Math.max(-.296,jaw.rotation.x+.03*(1-active))
+      const chest=this.bones.get('Chest')!
+      const rise=(.012+.012*a.pant)*pulse
+      chest.scale.set(1+rise,1+rise,1)
+      if(limp>.001){
+        const hip=this.bones.get('Hips')!
+        hip.position.x-=a.woundSide*limp*a.species.radius*.067
+        hip.position.y+=limp*a.species.chest*.024
+        chest.rotateZ(limp*a.woundSide*.084)
+        skull.rotateX(limp*.051)
+      }
+      const recoilPoint=smooth(0,.145,time-a.woundAt)*a.pain
+      chest.rotateZ(.116*recoilPoint*a.woundSide)
+      neck.rotateX(-.37*recoilPoint)
+      neck.rotateY(-.33*recoilPoint*a.woundSide)
+      jaw.rotateX(.25*recoilPoint)
+      if(a.bornAt>=0){
+        const youth=1-smooth(.146,.54,a.size)
+        skull.scale.setScalar(1+youth*(a.kind==='trike'?.108:.242))
+        this.bones.get('Tail1')?.scale.setScalar(1-.247*youth)
+      }
+      const folded=a.bornAt>=0?1-smooth(.16,1.66,time-a.bornAt):0
+      if(folded>0){
+        this.bones.get('Hips')!.position.y-=a.species.chest*folded*.318
+        neck.rotateX(.564*folded)
+        skull.rotateZ(folded*(.213+.121*Math.sin(time*24)))
+      }
+      const drift=a.tailLag
+      const swing=a.action==='sweep'?1-active:1
+      const bend=a.tailBend*swing
+      const natural=1-.896*Math.abs(bend)
+      for(let i=1;i<=5;i++){
+        const tail=this.bones.get('Tail'+i)
+        if(tail) {
+          const deflect=i===1?.527:i===2?.388:i===3?.239:i===4?-.044:-.133
+          tail.rotateY(folded*.597+deflect*bend+natural*swing*(-drift*.066+.016*Math.sin(time*(1.42+a.hue)-i*.75)))
+          const loose=a.kind==='rex'?.089:a.kind==='raptor'?.032:.044
+          const curve=i===1?-.82:i===2?-.58:i===3?.62:1
+          tail.rotateX(swing*.022*Math.sin(time*1.31+i*.61)+curve*loose*(1-active))
+          tail.rotateY(natural*(1-active)*.046*Math.sin(i*.97+time*.87+a.hue*7))
+        }
+      }
+      if(a.kind==='raptor')spread(this.bones,a)
+      if(!this.browsing&&a.eating&&a.goal)lowerToFeed(a,this.bones,active)
+      paddle(a,this.bones)
+      if(a.kind==='spino')fishPose(a,this.bones)
+      else if(a.action==='fish'&&!air)this.bones.get('Neck1')!.rotateX(.56*active)
+      if(a.action==='bite'&&a.kind==='rex'){
+        this.bones.get('Spine1')!.rotateX((.19+.23*a.dip)*active)
+        // Keep the open mandible above the shoulder of a tall adversary
+        // until the bite comes down. Low attacks stay near the ground.
+        const lift=smooth(.016,.194,actionTime)*(1-smooth(.317,.433,actionTime))*
+          (1-smooth(.59,1.016,a.dip))*recoil
+        this.bones.get('Spine1')!.rotateX(-.157*lift)
+        neck.rotateX(-.116*lift)
+      }
+      if(a.kind==='trike'&&(a.action==='charge'||a.action==='brace')){
+        const tension=a.action==='brace'?smooth(.02,.31,a.elapsed):1-smooth(.91,1,t)
+        skull.rotateX(-.36*tension)
+        if(a.action==='charge')skull.rotateY(.037*tension*smooth(.031,.29,a.elapsed))
+      }
+    }
+    if(a.kind==='ptera')trim(a,time,this.root,this.bones,this.wings,flying)
+    if(a.kind==='rex'||a.kind==='raptor'||a.kind==='brachio'){
+      this.face.morphTargetInfluences![1]=smooth(-.32,.30,this.bones.get('Jaw')!.rotation.x)
+    }
+    this.root.updateMatrixWorld(true)
+    if(!a.alive)settle(this.root,this.bones,a,this.feet.elevation)
+    if(this.browsing&&a.alive&&a.eating){
+      this.browsing.solve(a)
+      this.face.morphTargetInfluences![1]=smooth(-.222,.104,this.bones.get('Jaw')!.rotation.x)
+    }
+    if(detail&&a.alive) {
+      if(this.bill&&a.kind==='spino'&&a.goal&&snapWeight(a)>0){
+        tempV.setFromMatrixPosition(this.bones.get('Jaw_End')!.matrixWorld)
+        tempV2.setFromMatrixPosition(this.bones.get('Head_End')!.matrixWorld)
+        this.bill.position.copy(this.bill.parent!.worldToLocal(tempV.lerp(tempV2,.47)))
+        this.bill.updateMatrixWorld(true)
+        const {x,y,z}=a.goal
+        reach(this.bill,desired.set(x,y,z),this.chain,snapWeight(a),.111,16)
+      }
+      if(this.bill&&a.kind==='ptera'){
+        const dip=dipWeight(a)
+        if(dip>.001){
+          // The simulated contact point lies between the two bill tips.
+          // Solve against the moving midpoint while leaving the wings alone.
+          tempV.setFromMatrixPosition(this.bones.get('Jaw_End')!.matrixWorld)
+          tempV2.setFromMatrixPosition(this.bones.get('Head_End')!.matrixWorld)
+          this.bill.position.copy(this.bill.parent!.worldToLocal(tempV.lerp(tempV2,.5)))
+          this.bill.updateMatrixWorld(true)
+          const b=strikePoint(a)
+          // Damage and the splash are resolved before locomotion. Hold
+          // the caught flank for a fraction of a stroke as the body overtakes it.
+          desired.set(b.x,b.y,b.z)
+          const lock=a.catchId>=0&&a.goal&&a.catchAge<.048
+          if(lock)desired.lerp(a.goal!,1-smooth(0,.048,a.catchAge))
+          reach(this.bill,desired,this.fishingChain,dip,.154,lock?23:9)
+        }
+        skim(a,this.bones)
+      }
+      if(a.action==='bite'&&a.kind==='rex'&&active>.01){
+        // Guide the lower jaw towards the committed bite arc as it opens.
+        // On contact, take up the load over several frames as the jaws close.
+        const p=strikePoint(a)
+        const tall=1-smooth(.57,.991,a.dip)
+        const slack=(.282+.104*tall)*f
+        desired.set(p.x-slack*Math.sin(a.yaw),p.y+(.536*tall-.136)*f,p.z-slack*Math.cos(a.yaw))
+        if(a.goal)desired.lerp(a.goal,smooth(0,.162-.059*tall,time-a.struckAt))
+        const weight=smooth(.278,.426,actionTime)*(1-smooth(.653,.902,t))*(stopped?1-smooth(0,.122,reaction):1)
+        reach(this.bones.get('Jaw_End')!,desired,this.chain,weight,.138,4)
+      }else if(a.goal&&!this.browsing&&a.eating&&active>.05){
+        const {x,y,z}=a.goal
+        const tear=a.hit&&a.action==='eat'&&a.species.diet==='fern'
+        const tug=tear?smooth(.473,.747,t)*f:0
+        const reachWeight=smooth(.238,.389,t)*(1-(tear?smooth(.692,.958,t):smooth(.61,.763,t)))
+        const short=a.kind==='anky'||a.kind==='stego'||a.kind==='spino'
+        desired.set(x-.087*tug*Math.sin(a.yaw),y+.324*tug,z-.087*tug*Math.cos(a.yaw))
+        reach(this.bones.get('Jaw_End')!,desired,this.chain,reachWeight,.088,short?16:7)
+      }
+      const grounded=!air||a.action==='takeoff'&&t<.29||a.action==='land'&&t>.728
+      if(grounded&&!a.falling&&a.swim<.7&&a.action!=='pounce')this.feet.solve(this.root,phase,a.walk,dt)
+      else this.feet.reset()
+    }
+  }
+  eye(target:T.Vector3) {
+    return target.copy(this.socket).applyMatrix4(this.bones.get('Head')!.matrixWorld)
+  }
+}

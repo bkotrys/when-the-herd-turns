@@ -1,0 +1,233 @@
+import * as T from 'three'
+import { fieldNotes } from './field-notes.ts'
+import { World,step } from './sim/world.ts'
+import { species } from './sim/species.ts'
+import { loadModel } from './models.ts'
+import type { Input } from './controls/input.ts'
+import { CameraRig } from './controls/camera.ts'
+import { Overlay } from './controls/overlay.ts'
+import { Rig } from './render/pose.ts'
+import { Budget, grades, pixelRatio } from './render/budget.ts'
+import { prepareGround } from './render/soil.ts'
+import { prepareAtlas } from './render/leaves.ts'
+import { Landscape } from './render/landscape.ts'
+import { distance, mix } from './math.ts'
+import { ValleyAudio } from './audio/valley.ts'
+
+export class Game {
+  renderer:T.WebGLRenderer
+  scene=new T.Scene()
+  private maps=Promise.all([prepareGround(),prepareAtlas()])
+  private models=Promise.all(species.map(async k=>[k,await loadModel(k)] as const))
+  world=new World()
+  lens=new CameraRig()
+  overlay=new Overlay()
+  // Permanent history IDs need not keep a whole skeleton alive.
+  rigs:(Rig|undefined)[]=[]
+  private bodies:Rig[]=[]
+  input:Input
+  terrain:Landscape
+  paused=false
+  muted=false
+  sound=new ValleyAudio()
+  accumulator=0
+  last=0
+  firstDraw=0
+  budget=new Budget()
+  scale=1
+  private spawn=()=>{}
+  private record?:ReturnType<typeof fieldNotes>
+  constructor(canvas:HTMLCanvasElement,input:Input){
+    this.input=input
+    this.renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance',antialias:false})
+    this.lens.camera.layers.enable(1)
+    this.renderer.shadowMap.enabled=true
+    this.renderer.shadowMap.type=T.PCFShadowMap
+    this.renderer.toneMapping=T.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure=1.13
+    performance.mark('valley.world')
+    this.terrain=new Landscape(this.scene,this.world)
+    input.connect({
+      key:code=>this.key(code),
+      look:(x,y)=>this.lens.look(x,y,this.world),
+      zoom:x=>this.lens.zoom(x),
+      select:()=>{
+        if(this.lens.subject<0)return
+        const a=this.lens.target(this.world)
+        if(a)this.world.possess(a.id)
+        else this.overlay.show('Spójrz na zwierzę w pobliżu')
+      },
+      wake:()=>this.sound.wake(),
+      isPaused:()=>this.paused,
+      pause:()=>{
+        if(this.paused)return false
+        this.paused=true
+        this.sound.pause(true)
+        this.input.clear()
+        return true
+      },
+      resume:()=>{this.last=performance.now();this.paused=false;this.sound.pause(false)}
+    })
+    this.resize()
+    performance.mark('valley.connected')
+    window.addEventListener('resize',()=>this.resize())
+  }
+  key(code:string) {
+    const w=this.world
+    if(code.startsWith('Digit')){
+      const k=species[Number(code.slice(-1))-1]
+      if(k&&!w.select(k))this.overlay.show('Brak żywego osobnika')
+    }
+    switch(code){
+      case 'KeyV': this.lens.viewpoint(w);break
+      case 'KeyO': w.observe();break
+      case 'KeyP': w.peace();this.overlay.show(w.peaceful?'Spokój · bez ataków':'Naturalne zachowania');break
+      case 'KeyM': w.survival=!w.survival;this.overlay.show(w.survival?'Przetrwanie':'Eksploracja');break
+      case 'KeyK': this.muted=!this.muted;this.sound.mute(this.muted);this.overlay.show(this.muted?'Wyciszono':'Dźwięk włączony');break
+    }
+  }
+  quality(level:number){
+    const {ratio,shadow,mirror,range,samples}=grades[level]
+    const {sky,frame,forest,understorey}=this.terrain
+    const light=sky.sun.shadow
+    if(light.mapSize.x!==shadow){
+      light.map?.dispose()
+      light.map=null
+      light.mapSize.set(shadow,shadow)
+      light.normalBias=.026*Math.sqrt(3072/shadow)
+    }
+    forest.reach=understorey.reach=range
+    forest.previous.setScalar(1e6)
+    understorey.previous.setScalar(1e6)
+    frame.mirrorScale=mirror
+    frame.water.stagger=level>0
+    if(frame.dry.samples!==samples){
+      frame.dry.dispose()
+      frame.dry.samples=samples
+    }
+    if(this.scale!==ratio){
+      this.scale=ratio
+      this.resize()
+    }
+  }
+  resize(){
+    this.renderer.setPixelRatio(pixelRatio(window.innerWidth,window.innerHeight,window.devicePixelRatio,this.scale))
+    this.renderer.setSize(window.innerWidth,window.innerHeight,false)
+    this.lens.resize(window.innerWidth,window.innerHeight)
+    if(this.paused&&this.firstDraw)this.compose()
+  }
+  async start(){
+    const assets=new Map(await this.models)
+    performance.mark('valley.models')
+    await this.maps
+    await this.terrain.ready
+    performance.mark('valley.scenery')
+    this.spawn=()=>{
+      while(this.rigs.length<this.world.animals.length){
+        const a=this.world.animals[this.rigs.length]
+        if(a.retired){this.rigs.push(undefined);continue}
+        const rig=new Rig(assets.get(a.kind)!,a)
+        if(a.bornAt>=0)rig.feet.elevation=this.world.broods.floor
+        this.rigs.push(rig)
+        this.bodies.push(rig)
+        if(a.species.diet==='fish')this.terrain.silver.carriers.push(rig)
+        if(a.species.diet==='fern'||a.species.diet==='crown')this.terrain.crops.grazers.push(rig)
+        this.scene.add(rig.root)
+      }
+    }
+    const manual=import.meta.env.DEV&&new URLSearchParams(location.search).has('fixed')
+    this.spawn()
+    if(new URLSearchParams(location.search).has('sample'))this.record=fieldNotes(this)
+    performance.mark('valley.bodies')
+    this.render(0)
+    this.last=this.firstDraw=performance.now()
+    performance.mark('valley.first-draw')
+    if(import.meta.env.DEV) Object.assign(window,{game:this,ready:true})
+    let live=false
+    if(!manual)this.renderer.setAnimationLoop(time=>{
+      const elapsed=(time-this.last)*.001
+      if(!this.paused&&this.budget.sample(elapsed))this.quality(this.budget.level)
+      const dt=Math.max(0,Math.min(.1,elapsed))
+      this.last=time
+      this.frame(dt)
+      if(this.world.ticks>0&&!live){live=true;performance.mark('valley.live')}
+    })
+  }
+  frame(dt:number){
+    if(!this.paused){
+      this.accumulator+=dt
+      while(this.accumulator>=step-1e-8){
+        const c=this.input.sample()
+        this.lens.input(this.world,c,step)
+        this.world.tick(c,step)
+        this.lens.after(this.world,c)
+        this.accumulator-=step
+      }
+      this.render(dt)
+    }
+    const held=this.input.held, aim=held.has('KeyQ')
+    this.overlay.update(this.world,this.paused,held.has('KeyH'),aim,aim?this.lens.target(this.world):undefined,this.lens.reticle,dt)
+  }
+  render(dt:number) {
+    this.spawn()
+    const w=this.world, p=w.playerAnimal
+    w.viewpoint=this.lens.camera.position
+    const alpha=this.accumulator/step
+    const focus=w.observer?this.lens.camera.position:p
+    const changing=this.lens.transition>0||this.lens.subject!==p.id
+    const range=grades[this.budget.level].range
+    for(let i=0;i<this.bodies.length;i++) {
+      const rig=this.bodies[i],a=rig.animal
+      if(a.retired){
+        this.bodies.splice(i--,1)
+        this.rigs[a.id]=undefined
+        const {silver,crops}=this.terrain
+        silver.carriers=silver.carriers.filter(r=>r!==rig)
+        crops.grazers=crops.grazers.filter(r=>r!==rig)
+        rig.dispose()
+        continue
+      }
+      const d0=distance(a,focus)
+      const d=changing?Math.min(d0,distance(a,this.lens.camera.position)):d0
+      rig.root.visible=d<205||a===p
+      if(!rig.root.visible)continue
+      const detailRange=a===p&&!w.observer?0:d+Math.max(0,d-15)*(1/range-1)
+      rig.silhouette.update(detailRange,a.size)
+      if(d<48 || a===p || w.time-rig.lastUpdate> (d<95?.033:.096))rig.update(w.time,d<32||a===p,alpha,w.weather.light)
+    }
+    this.lens.rigs=this.bodies
+    this.lens.update(w,this.rigs[p.id]!,dt)
+    const events=w.consume()
+    this.record?.(events)
+    for(const rig of this.bodies){
+      if(rig.root.visible&&distance(rig.animal,this.lens.camera.position)<44)
+        rig.runoff.update(w,rig,events)
+    }
+    this.terrain.leaves.partCrowns(this.bodies,this.lens.camera)
+    this.terrain.update(w,this.lens.camera,events,w.observer?this.lens.follow:!this.lens.first)
+    this.compose()
+    this.sound.update(w,this.lens.camera,events)
+  }
+  compose(){
+    const actor=this.world.playerAnimal
+    const span=distance(actor,this.lens.camera.position)
+    const close=this.lens.first&&!this.world.observer
+    let dioptres=close?.354:this.world.observer?.095:1/Math.max(3,span*1.78)
+    if(this.lens.headWeight>0)dioptres=mix(dioptres,1/Math.max(.4,this.lens.faceDistance),this.lens.headWeight)
+    const p=this.lens.camera.position
+    if(!this.world.observer&&actor.focus>.001&&actor.scentTarget){
+      const f=actor.scentTarget
+      const range=Math.hypot(p.x-f.x,p.y-f.y,p.z-f.z)
+      dioptres=mix(dioptres,1/Math.max(1.14,range),actor.focus)
+    }
+    if(this.lens.peck>0&&actor.goal){
+      const f=actor.goal
+      dioptres=mix(dioptres,1/Math.max(.285,Math.hypot(p.x-f.x,p.y-f.y,p.z-f.z)),this.lens.peck)
+    }
+    const aperture=close?.000677:this.world.observer?.00118:.00151
+    this.terrain.particles.mesh.material.uniforms.px.value=1/this.renderer.domElement.height
+    this.terrain.frame.glass.set(dioptres,aperture*(1+actor.focus*.661))
+    this.terrain.soil.prints.render(this.renderer,this.lens.camera)
+    this.terrain.frame.render(this.renderer,this.scene,this.lens.camera,this.terrain.sky)
+  }
+}

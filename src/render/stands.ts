@@ -1,0 +1,223 @@
+import * as T from 'three'
+import { clamp, hash, random, TAU } from '../math.ts'
+import type { World } from '../sim/world.ts'
+import type { Food, Habitat, Obstacle } from '../sim/habitat.ts'
+import { Branches, V, polar, curved, at, pigment, type Tier } from './botany.ts'
+import { type Leaves } from './leaves.ts'
+import { standard, tree, type Form } from './trees.ts'
+
+const white=new T.Color(1,1,1),matrix=new T.Matrix4(),scale=V()
+const axis=V(),xAxis=V(),yAxis=V(),start=V(),end=V()
+const focus=V(),centre=V()
+const deep=new T.Color(.944,1.08,.97)
+export class Instances {
+  mesh:T.InstancedMesh
+  max:number
+  private mirrored?:T.InstancedMesh
+  constructor(parent:T.Object3D,g:T.BufferGeometry,m:T.Material,n:number,cast:boolean,depth?:T.Material){
+    this.max=Math.max(1,n)
+    const mesh=this.mesh=new T.InstancedMesh(g,m,this.max)
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.setColorAt(0,white)
+    mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
+    mesh.frustumCulled=false
+    mesh.castShadow=cast
+    mesh.receiveShadow=true
+    mesh.customDepthMaterial=depth
+    mesh.count=0
+    parent.add(mesh)
+  }
+  // Geometry below the water plane is clipped after vertex shading.
+  // Reuse the instance streams and a lighter silhouette for that pass.
+  reflectWith(shape:Instances){
+    const main=this.mesh
+    main.layers.set(1)
+    const mirror=this.mirrored=new T.InstancedMesh(shape.mesh.geometry,main.material,0)
+    mirror.layers.set(2)
+    mirror.instanceMatrix=main.instanceMatrix
+    mirror.instanceColor=main.instanceColor
+    mirror.frustumCulled=false
+    mirror.receiveShadow=true
+    mirror.renderOrder=main.renderOrder
+    mirror.name=main.name
+    main.parent!.add(mirror)
+  }
+  begin(){this.mesh.count=0}
+  add(transform:T.Matrix4,tint:T.Color=white){
+    const mesh=this.mesh
+    if(mesh.count>=this.max)return
+    mesh.setMatrixAt(mesh.count,transform)
+    mesh.setColorAt(mesh.count,tint)
+    mesh.count++
+  }
+  end(){
+    const m=this.mesh
+    m.visible=m.count>0
+    if(this.mirrored){
+      this.mirrored.count=m.count
+      this.mirrored.visible=m.visible
+    }
+    if(!m.visible)return
+    const a=m.instanceMatrix,b=m.instanceColor!
+    a.clearUpdateRanges()
+    b.clearUpdateRanges()
+    a.addUpdateRange(0,m.count*16)
+    b.addUpdateRange(0,m.count*3)
+    a.needsUpdate=b.needsUpdate=true
+  }
+}
+
+function bough(parent:T.Object3D,leaf:Leaves){
+  const u=random(11)
+  const limb=new Branches()
+  const origin=V(),target=V(0,0,3.126)
+  const {chain,radii}=curved(origin,target,10,.119,.022,.211,.041)
+  limb.limb(chain,radii,8,pigment(.96))
+  const clusters:Instances[]=[]
+  for(let i=0;i<4;i++){
+    const leaves=new Branches()
+    const base=chain[i+5]
+    for(let j=0;j<3;j++){
+      const sign=j%2===0?-1:1
+      const angle=TAU*(j+i*3)*.614
+      const p=base.clone().add(polar(angle,.661*u(),-.048+.567*u()))
+      p.z+=.51
+      limb.limb([base,at(base,p,.67),p],[.037,.027,.009],5,pigment(.7))
+      for(let k=0;k<4;k++){
+        const tip=p.clone().add(polar(angle+2.013*k,.567+u()*.325,.115+u()*.531))
+        tip.z+=.381
+        leaves.frond(2,p,tip,.555+u()*.382,.17-.152*u(),sign*u()*.916,pigment(1.13),3,.14,.247,.00041,.094)
+      }
+    }
+    clusters.push(new Instances(parent,leaves.build(),leaf.needles,162,true,leaf.shadow))
+  }
+  const sticks=new Instances(parent,limb.build(),leaf.wood,162,true,leaf.woodShadow)
+  return {sticks,clusters}
+}
+
+type Stand={
+  loc:Obstacle
+  base:T.Matrix4
+  tint:T.Color
+  trunk:T.Color
+  tier:Tier
+}
+type FormSet={
+  group:Stand[]
+  trunks:Instances[]
+  crowns:Instances[]
+}
+function instance(form:Form,o:Obstacle):Stand{
+  const [height,r]=standard[form]
+  const q=hash(o.seed,7)
+  const narrow=form==='fern'?1:1.02-.213*hash(o.seed,598)
+  const width=o.r/r*narrow
+  const transform=new T.Matrix4().makeRotationY(o.yaw)
+  transform.scale(scale.set(width,o.height/height,width*(.932+.116*q)))
+  transform.setPosition(o.x,o.y-.063,o.z)
+  const cold=form==='spire'||form==='fork'
+  const s=.716+.651*hash(o.seed,361)
+  const col=new T.Color(s*(.611+q*.478),s*(.816+.326*q),s*(.761+.156*q))
+  if(cold)col.multiply(new T.Color(.968,.861,1.053))
+  if(o.seed%13===1)col.multiply(new T.Color(1.23,.971,.633))
+  const trunk=new T.Color(.813+q*.34,.778+q*.279,.74+q*.306).multiplyScalar(.69+.489*hash(o.seed,11))
+  return {loc:o,base:transform,tint:col,trunk,tier:2}
+}
+function select(o:Obstacle):Form|undefined{
+  if(o.fork)return 'fork'
+  if(o.type==='conifer')return o.seed%5>=3?'umbrella':'spire'
+  if(o.type==='cypress')return o.seed%2===0?'swamp':'drape'
+  if(o.type==='fernTree')return 'fern'
+  if(o.type==='snag')return 'snag'
+}
+
+export class Forest {
+  reach=1
+  group=new T.Group()
+  sets:FormSet[]=[]
+  bough:ReturnType<typeof bough>
+  food:Food[]
+  previous=V(1e5,1e5,1e5)
+  forward=V()
+  constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat){
+    const stands=new Map<string,{form:Form;variant:number;group:Stand[]}>()
+    this.group.name='Conifers, flood forest and tree ferns'
+    for(const o of habitat.obstacles){
+      const form=select(o)
+      if(!form)continue
+      const variants=form==='fork'?1:form==='spire'?3:2
+      const variant=Math.floor(hash(o.seed,223)*variants)
+      const id=form+variant
+      if(!stands.has(id))stands.set(id,{form,variant,group:[]})
+      stands.get(id)!.group.push(instance(form,o))
+    }
+    for(const {form,variant,group} of stands.values()){
+      const trunks:Instances[]=[],crowns:Instances[]=[]
+      const seed=variant*97+form.charCodeAt(1)*23
+      for(const tier of [0,1,2] as const){
+        const {wood,green}=tree(form,seed,tier)
+        const n=Math.min(group.length,[58,128,852][tier])
+        trunks.push(new Instances(this.group,wood,leaves.wood,n,tier<2,leaves.woodShadow))
+        crowns.push(new Instances(this.group,green,leaves.needles,n,tier<2,leaves.shadow))
+      }
+      for(const row of [trunks,crowns]){
+        row[0].reflectWith(row[1])
+        row[1].reflectWith(row[2])
+      }
+      this.sets.push({group,trunks,crowns})
+    }
+    this.food=habitat.food.filter(f=>f.type==='crown')
+    this.bough=bough(this.group,leaves)
+    scene.add(this.group)
+  }
+
+  update(w:World,c:T.PerspectiveCamera){
+    const p=c.position
+    c.getWorldDirection(focus)
+    if(this.previous.distanceToSquared(p)>.583||this.forward.dot(focus)<.9973){
+      this.previous.copy(p)
+      this.forward.copy(focus)
+      const edge=Math.cos(Math.atan(Math.tan(c.fov*Math.PI/360)*Math.max(1.13,c.aspect))+.193)
+      const horizontal=Math.hypot(focus.x,focus.z)
+      for(const set of this.sets){
+        const {group,trunks,crowns}=set
+        for(let i=0;i<3;i++){trunks[i].begin();crowns[i].begin()}
+        for(const entry of group){
+          const {loc:o,base,tint,trunk}=entry
+          centre.set(o.x,o.y+.61*o.height,o.z).sub(p)
+          const d=centre.length()
+          if(d>260+162*this.reach||d>75&&(centre.x*focus.x+centre.z*focus.z+Math.abs(centre.y*focus.y)+.78*o.height+9)<edge*horizontal*d)continue
+          if(o.height<7&&d>197)continue
+          const hi=11+(10+o.height*.91)*this.reach+(entry.tier===0?3.3:0)
+          const med=24+(34+o.height*2.813)*this.reach+(entry.tier===1?7.4:0)
+          const tier=entry.tier=d<hi||o.fork&&d<66?0:d<med?1:2
+          trunks[tier].add(base,trunk)
+          crowns[tier].add(base,tint)
+        }
+        for(let i=0;i<3;i++){trunks[i].end();crowns[i].end()}
+      }
+    }
+    const {sticks,clusters}=this.bough
+    sticks.begin()
+    for(const set of clusters)set.begin()
+    for(const f of this.food){
+      const o=w.habitat.obstacles[f.source]
+      end.set(f.x,f.y,f.z)
+      if(end.distanceToSquared(p)>68*68)continue
+      start.set(o.x,f.homeY+.516,o.z)
+      axis.subVectors(end,start)
+      const length=axis.length()
+      if(length<.1)continue
+      axis.normalize()
+      xAxis.set(axis.z,0,-axis.x).normalize()
+      yAxis.crossVectors(axis,xAxis)
+      axis.multiplyScalar(length/3.126)
+      matrix.makeBasis(xAxis,yAxis,axis).setPosition(start)
+      sticks.add(matrix)
+      const number=clamp(Math.round(4*f.amount/f.initial),0,4)
+      for(let i=0;i<number;i++)clusters[i].add(matrix,deep)
+    }
+    sticks.end()
+    for(const set of clusters)set.end()
+  }
+}

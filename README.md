@@ -1,28 +1,77 @@
 # When the Herd Turns
 
-A tyrannosaur steps into a river crossing. Across the shallows, a Triceratops turns to protect a calf. Switch sides and the hunter you just controlled keeps coming. Take to the air and you can still pick out your tracks in the mud.
+Wchodzisz do rzeki jako tyranozaur. Po drugiej stronie brodu triceratops opuszcza rogi. Przytrzymaj **Q**, spójrz na obrońcę i puść klawisz. Teraz to na Ciebie biegnie drapieżnik, którego przed chwilą prowadziłeś.
 
-**Project stage** — Design and production brief. The browser game has yet to be built.
+Jednoosobowa gra 3D na komputer. W tej samej dolinie możesz przejąć dowolnego żywego dinozaura lub pteranodona, podążyć za stadem albo obserwować zwierzęta z powietrza. Każde zachowuje położenie, rozpęd, kondycję i pamięć o zagrożeniach.
 
-[Read the eight-hour build prompt](PROMPT.md) · [Copy the raw prompt](https://raw.githubusercontent.com/bkotrys/when-the-herd-turns/main/PROMPT.md) · [Model credits and references](CREDITS.md)
+## Jak zagrać
 
-## Start a build session
-
-Open this checkout in Codex, enable [Persistent mode](https://learn.chatgpt.com/docs/long-running-work) for GPT-6.3 Astra and send the following instruction.
-
-> Read PROMPT.md in full and execute it in this checkout. Your eight-hour budget starts now. Begin by checking the five locally cached animals. Respond to me in Polish.
-
-The intended result is a playable desktop browser game, a reproducible build and uncut gameplay footage. The central playtest is whether a player can live through the same encounter from both sides.
-
-## Prepare the five animals
-
-From the repository root, use Node.js 20+ and curl. No npm dependencies are required for this step.
+Użyj Node.js 24 lub 26, npm i Chrome z akceleracją graficzną oraz WebGL 2. Po pobraniu repozytorium wykonaj w jego głównym katalogu
 
 ```sh
-node tools/prepare-animals.mjs
-node tools/prepare-animals.mjs --offline
+npm ci
+npm run dev
 ```
 
-The first command downloads missing GLB files from the artist into `.cache/animals/` (about 39 MB). The second verifies them without a network connection. Add `--all` for the four optional animals. The helper checks file digests, attribution, skeletons and key animation names. It preserves any unexpected local file for manual review.
+Otwórz adres podany przez Vite, zwykle [127.0.0.1:5173](http://127.0.0.1:5173/). Przy kolejnych uruchomieniach wystarczy `npm run dev`. Modele, materiały i dźwięk są już w repozytorium. Podczas gry przeglądarka pobiera je z lokalnego serwera.
 
-The animal models have their own [CC BY 4.0 attribution](CREDITS.md). Git ignores the cache. Use an asset preparation step when building a playable distribution.
+Od pierwszego kadru możesz się poruszać. Pierwsze naciśnięcie klawisza lub kliknięcie włącza dźwięk. Kliknij, aby przejąć mysz. Jeśli przeglądarka na to nie pozwala, przeciągaj obraz i używaj **B** do akcji. Przytrzymaj **H**, aby zobaczyć sterowanie i stan zwierzęcia. Odświeżenie strony rozpoczyna nową rozgrywkę.
+
+### Pierwsza minuta nad rzeką
+
+1. **Zmień stronę.** Zaraz po starcie biegnij przez około półtorej sekundy prosto na stado, trzymając **W + Shift**. Zatrzymaj się, gdy dorosły triceratops obróci się ku Tobie. Przytrzymaj **Q**. Kółko pokazuje wybranego osobnika. Puść **Q** nad obrońcą.
+2. **Osłoń młode.** Przytrzymaj **B**, a gdy drapieżnik zbliży się do wody, puść, by ruszyć z opuszczonymi rogami. Zbyt wczesna szarża może minąć cel. Po starciu użyj **R**, żeby przywołać młode. Możesz też przytrzymać **F**, a potem nacisnąć **V**, żeby między rogami wypatrzyć odcisk stopy tyranozaura.
+3. **Spójrz z góry.** Naciśnij **5**, wznoś się spacją i skręć nad rzekę. Wróć przez **1** lub wybierz dawnego łowcę za pomocą **Q**. Ślady na brzegu pozostaną, dopóki nie zatrze ich woda albo deszcz.
+
+Gdy tyranozaur lub triceratops wyczuje świeży trop, przytrzymaj **F + H**, żeby sprawdzić, czyj to ślad. Przytrzymując prawy przycisk myszy, możesz samodzielnie obrócić kamerę.
+
+Spróbuj też podejść po cichu z **X**. Jeśli zaczekasz, stado samo ruszy ku drzewom. Dalej w górę rzeki znajdziesz kamienisty bród i wodospad. W dół nurtu mokradła przechodzą w lagunę.
+
+## Sterowanie
+
+| Klawisz | Działanie |
+| --- | --- |
+| **W S** · **A D** | Do przodu i do tyłu · skręcanie |
+| Mysz · prawy przycisk · kółko | Rozglądanie · niezależny obrót kamery · odległość |
+| **Shift** · **X** · **F** | Wysiłek · skradanie · skupienie na odgłosach, zapachach i śladach |
+| Lewy przycisk lub **B** | Akcja gatunku. Pierwsze kliknięcie przechwytujące mysz jest bezpieczne |
+| **E** · **R** | Sięgnij po pokarm, napij się lub doglądaj gniazda w zasięgu · zawołaj |
+| **1–9** · **Q** | Najbliższy przedstawiciel gatunku, ponownie kolejny · przejęcie wybranego osobnika po puszczeniu |
+| **V** | Widok z oczu lub zza zwierzęcia |
+| **O** | Oddaj sterowanie zwierzęciu. W obserwacji **V** przełącza śledzenie i swobodny lot. **O** przywraca sterowanie, **Q** pozwala przejąć inne zwierzę. W swobodnym locie klawisze gatunków szukają osobnika najbliżej kamery |
+| **Spacja** · **C** | Start i wznoszenie · opadanie i lądowanie. Działają też w locie obserwatora |
+| **M** · **P** | Przetrwanie · niezależny tryb spokojny |
+| **H** · **K** · **Esc** | Przytrzymaj, aby wyświetlić pomoc · dźwięk · pauza i zwolnienie myszy |
+
+Gra zaczyna się w trybie eksploracji. Zwierzęta polują, a głód i pragnienie nie odbierają graczowi zdrowia. W przetrwaniu szukaj wody i jedzenia, odpoczywaj i uważaj na urazy. Po śmierci kamera podąży za żywym zwierzęciem. Przejmij je przez **O**. Tryb spokojny wstrzymuje ataki, obrażenia i skutki głodu, zachowując dotychczasowe wydarzenia. Gra respektuje systemowe ustawienie ograniczenia ruchu kamery przy zmianie zwierzęcia.
+
+## Dziewięć perspektyw
+
+| Klawisz | Zwierzę | Co wypróbować |
+| --- | --- | --- |
+| **1** | Tyranozaur | Wyprzedź uciekającą zdobycz. Zacznij ugryzienie przed kontaktem. Podejdź do tuszy i użyj **E** |
+| **2** | Triceratops | Krótkie uderzenie rogami albo obrona i szarża po przytrzymaniu **B**. Jedz niskie paprocie |
+| **3** | Welociraptor | Zatrzymaj się pod liśćmi. Nasłuchuj z **F**, skocz na drobnego ssaka, potem użyj **E** |
+| **4** | Brachiozaur | Sięgnij po gałąź przed pyskiem za pomocą **E**. Obróć się i zamachnij ogonem |
+| **5** | Pteranodon | Szukaj prądów wznoszących nad jasnymi zboczami. Zniż lot klawiszem **C** i chwyć rybę za pomocą **B** |
+| **6** | Ankylozaur | Obserwuj tył z **F**, przytrzymaj **B**, aby osłonić się pancerzem, i puść przy przeciwniku |
+| **7** | Parazaurolof | Przywołaj młode przez **R** lub zwołaj rodzinę długim głosem przez **B**. Poczekaj na odpowiedzi zza wody |
+| **8** | Stegozaur | Spójrz wzdłuż ogona z **F** i wyprzedź ruch napastnika uderzeniem kolców |
+| **9** | Spinozaur | Na brzegu śledź ryby z **F** i zanurz pysk przez **B**. Na suchym lądzie ten sam przycisk uruchamia cios łapą |
+
+To wyobrażona dolina mezozoiczna. Łączy zwierzęta z różnych epok i kontynentów. Zachowania społeczne, głosy i kolory są interpretacją artystyczną. Potyczki korzystają z uproszczonych brył kontaktu. Przy ciasnych zwrotach i blisko roślin mogą zdarzyć się przenikające się fragmenty modeli.
+
+## Budowa i weryfikacja
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+`npm run build` sprawdza typy i tworzy katalog `dist`. Serwer podglądu podaje adres gotowej wersji. Plików gry nie należy otwierać przez `file://`.
+
+- [Scenariusze testowe i pomiary](tools/QA.md)
+- [Przygotowanie modeli i materiałów od podstaw](tools/art/README.md)
+- [Autorzy, licencje, adaptacje i odniesienia do paleontologii](CREDITS.md)
+- [Informacje o bibliotekach](THIRD_PARTY.md) · [Oryginalny opis produkcji](PROMPT.md)

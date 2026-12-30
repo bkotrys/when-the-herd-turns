@@ -1,0 +1,144 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {Vector3} from 'three'
+import {readRig} from '../tools/measure-rigs.mjs'
+import {Rig} from '../src/render/pose.ts'
+import {neutral} from '../src/sim/animal.ts'
+import {World,step} from '../src/sim/world.ts'
+import {CameraRig} from '../src/controls/camera.ts'
+import {distance} from '../src/math.ts'
+import {ground} from '../src/terrain.ts'
+
+test('orbiting a juvenile at the half-submerged log never loses the chest below frame',async()=>{
+  const w=new World()
+  const a=w.animals.find(b=>b.kind==='raptor'&&b.x>110&&b.calf)!
+  w.possess(a.id)
+  const model=await readRig('velociraptor')
+  const rig=new Rig({scene:model.scene,clips:new Map(model.animations.map(c=>[c.name,c])),speeds:new Map()},a)
+  const lens=new CameraRig(),p=new Vector3()
+  lens.resize(1440,810)
+  let count=0,maxY=0,maxX=0
+  for(let x=107.46;x<=109.46;x+=.0831)for(let z=29.2;z<31.6;z+=.0893){
+    if(w.habitat.solid.near(x,z,2.4,o=>distance({x,z},o)<o.r+a.radius*.8))continue
+    a.x=x
+    a.z=z
+    a.y=ground(x,z)
+    lens.lastAltitude=rig.root.position.y=a.y
+    for(const yaw of [-1.46,0,.7,1.58,2.13,Math.PI]){
+      a.yaw=yaw
+      // The near orbit follows the deformed muzzle. Update the rig at
+      // each new world pose, just as Game.render does before the camera.
+      rig.feet.reset()
+      rig.update(w.time)
+      for(let i=0;i<36;i++){
+        lens.yaw=Math.PI*(i-18)/18
+        lens.lastShoulder=1
+        lens.update(w,rig,step)
+        p.set(a.x,a.y+a.species.chest*a.size,a.z).project(lens.camera)
+        count++
+        maxX=Math.max(maxX,Math.abs(p.x))
+        maxY=Math.max(maxY,Math.abs(p.y))
+      }
+    }
+  }
+  assert.ok(count>80000&&maxX<1&&maxY<1,JSON.stringify({count,maxX,maxY}))
+})
+
+test('the cone cannot select an animal behind a closer animal or a trunk',()=>{
+  const w=new World(),lens=new CameraRig()
+  lens.resize(1440,810)
+  const cam=lens.camera
+  const guardian=w.animals[1],second=w.animals[2]
+  w.animals.length=3
+  Object.assign(guardian,{x:.18,z:4,y:0,yaw:0})
+  Object.assign(second,{x:0,z:-4,y:.85,yaw:0})
+  cam.position.set(0,2.12,12)
+  cam.lookAt(0,2.08,-4)
+  cam.updateMatrixWorld(true)
+  assert.equal(lens.target(w),guardian)
+  guardian.x=-10
+  assert.equal(lens.target(w),second)
+  w.habitat.solid.add({x:0,y:-1,z:5,height:13,r:.6,type:'conifer',yaw:0,seed:1,fork:false})
+  assert.equal(lens.target(w),undefined)
+})
+
+test('pressing O and V in one frame follows the moving animal and keeps the tracking shot continuous',async()=>{
+  const w=new World()
+  const a=w.playerAnimal,lens=new CameraRig()
+  const model=await readRig('tyrannosaurus-rex')
+  const rig=new Rig({scene:model.scene,clips:new Map(model.animations.map(c=>[c.name,c])),speeds:new Map()},a)
+  lens.resize(1920,1080)
+  lens.rigs=[rig]
+  // Approach the screening trees on the near bank after a minute of rest.
+  for(let i=0;i<60*60;i++)w.tick()
+  rig.update(w.time)
+  lens.update(w,rig,step)
+  w.observe()
+  lens.viewpoint(w)
+  const previous=lens.camera.position.clone(),point=new Vector3()
+  let gap=0,offscreen=0
+  for(let i=0;i<60*10;i++){
+    w.tick()
+    rig.update(w.time)
+    lens.update(w,rig,step)
+    assert.ok(lens.follow&&w.observer)
+    if(i>60){
+      gap=Math.max(gap,previous.distanceTo(lens.camera.position))
+      const neck=a.at(a.species.skull,a.species.eye)
+      point.set(neck.x,neck.y,neck.z).project(lens.camera)
+      if(Math.max(Math.abs(point.x),Math.abs(point.y))>1)offscreen++
+    }
+    previous.copy(lens.camera.position)
+  }
+  assert.ok(gap<.82&&offscreen===0,JSON.stringify({gap,offscreen}))
+  lens.viewpoint(w)
+  assert.ok(w.observer&&!lens.follow)
+  w.observe()
+  assert.equal(w.playerAnimal,a)
+})
+
+test('in free observation numbers find animals by the camera, not by the abandoned body',()=>{
+  const w=new World()
+  const former=w.playerAnimal
+  w.observe()
+  const other=w.animals.find(a=>a.kind==='rex'&&distance(a,former)>80)!
+  w.viewpoint={x:other.x,z:other.z}
+  w.select('rex')
+  assert.equal(w.playerAnimal.id,other.id)
+  assert.equal(w.observer,false)
+})
+
+test('the arch of a browsing neck and the bite stay in frame at three follow distances',async()=>{
+  const w=new World()
+  w.select('brachio')
+  const a=w.playerAnimal
+  const gltf=await readRig('brachiosaurus')
+  const rig=new Rig({scene:gltf.scene,clips:new Map(gltf.animations.map(c=>[c.name,c])),speeds:new Map()},a)
+  const views:CameraRig[]=[]
+  for(const zoom of [1,.84,.591])for(const offset of [0,.5,1.32,1.71,2.1]){
+    const lens=new CameraRig()
+    lens.rigs=[rig]
+    lens.distance=lens.requestedDistance=zoom
+    lens.yaw=offset
+    lens.resize(1920,1080)
+    views.push(lens)
+  }
+  const point=new Vector3()
+  let maxY=0,maxX=0,bites=0
+  for(let i=0;i<364;i++){
+    w.tick(i===66?{...neutral(),use:true}:undefined)
+    bites+=w.consume().filter(e=>e.source===a.id&&e.type==='eat').length
+    rig.update(w.time)
+    for(const lens of views){
+      lens.update(w,rig,step)
+      if(i<30)continue
+      for(const name of ['Head','Head_End','Jaw_End','Neck5']){
+        point.setFromMatrixPosition(rig.bones.get(name)!.matrixWorld).project(lens.camera)
+        maxX=Math.max(maxX,Math.abs(point.x))
+        maxY=Math.max(maxY,Math.abs(point.y))
+      }
+    }
+  }
+  assert.equal(bites,1)
+  assert.ok(maxX<.9&&maxY<.85,JSON.stringify({maxX,maxY}))
+})

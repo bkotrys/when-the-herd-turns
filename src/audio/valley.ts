@@ -1,0 +1,385 @@
+import type { PerspectiveCamera } from 'three'
+import { Vector3 } from 'three'
+import { clamp, damp, mix, random, smooth } from '../math.ts'
+import type { Animal, Aim, Signal } from '../sim/animal.ts'
+import type { World } from '../sim/world.ts'
+import type { Kind } from '../sim/species.ts'
+import { cover } from '../sim/habitat.ts'
+import { protection } from '../sim/seasons.ts'
+import { fallsX, ground, riverZ, surface } from '../terrain.ts'
+import { synth, type Timbre } from './synthesis.ts'
+
+type Bed={gain:GainNode,pan:StereoPannerNode,filter:BiquadFilterNode,source:AudioBufferSourceNode}
+type Layer='shore'|'trees'|'wind'|'rain'|'falls'
+type Voice={
+  node:Bed
+  at:Aim
+  carrier?:Animal
+  level:number
+  range:number
+  until:number
+  when:number
+  block:number
+  check:number
+}
+type Source=Timbre|'calls'
+const cries:Record<Kind,[number,number,number,number]>={
+  rex:[.262,1.96,.79,.64],trike:[3.86,1.62,.92,.72],raptor:[7.46,.92,1.28,.39],
+  brachio:[10.58,3.10,.88,.57],ptera:[15.11,1.44,.95,.45],
+  anky:[3.86,1.62,.65,.56],para:[10.58,3.10,1.13,.57],stego:[10.58,2.54,.742,.53],spino:[.262,1.96,.97,.66]
+}
+const look=new Vector3()
+const approach=(p:AudioParam,target:number,now:number,seconds=.081)=>p.setTargetAtTime(target,now,seconds)
+
+/** Fixed world-space sound sources, with slower terrain checks than panning.
+ * The ear travels with the camera during a handoff. No audio affects simulation. */
+export class ValleyAudio {
+  private ctx?:AudioContext
+  private master!:GainNode
+  private bus!:GainNode
+  private far!:GainNode
+  private port?:MediaStreamAudioDestinationNode
+  private sounds=new Map<string,AudioBuffer>()
+  private beds:Partial<Record<Layer,Bed>>={}
+  private voices:Voice[]=[]
+  private ear=new Vector3()
+  private forward=new Vector3()
+  private rng=random(8901)
+  private lastUpdate=-100
+  private submerged=0
+  private focus=0
+  private muted=false
+  private nextRustle=0
+  private nextInsect=0
+  private nextDrop=0
+  private nextPulse=0
+  private nextSniff=0
+  private nextSense=0
+  private nextWash=0
+  private nextGust=0
+  private started=false
+
+  get state(){return this.ctx?.state}
+
+  // Only requested by a local recording tool. Normal play needs no capture sink.
+  get output(){
+    if(!this.ctx)return
+    if(!this.port){
+      this.port=this.ctx.createMediaStreamDestination()
+      this.master.connect(this.port)
+    }
+    return this.port
+  }
+
+  wake(){
+    if(this.ctx){
+      if(this.ctx.state==='suspended')void this.ctx.resume()
+      return
+    }
+    if(this.started||typeof AudioContext==='undefined')return
+    this.started=true
+    const c=this.ctx=new AudioContext({latencyHint:'interactive'})
+    this.bus=c.createGain()
+    this.bus.gain.value=1.38
+    this.master=c.createGain()
+    this.master.gain.value=0
+    const compressor=c.createDynamicsCompressor()
+    compressor.threshold.value=-10
+    compressor.knee.value=9
+    compressor.ratio.value=5
+    compressor.attack.value=.005
+    compressor.release.value=.28
+    this.bus.connect(compressor).connect(this.master).connect(c.destination)
+    // Two distant soft reflections from the cliffs. Only far voices use these.
+    this.far=c.createGain()
+    this.far.gain.value=.18
+    for(const [t,hz,pan,level] of [[.157,1750,-.52,.68],[.314,1110,.77,.44]]){
+      const delay=c.createDelay(.5),tone=c.createBiquadFilter(),stereo=c.createStereoPanner(),gain=c.createGain()
+      delay.delayTime.value=t
+      tone.frequency.value=hz
+      stereo.pan.value=pan
+      gain.gain.value=level
+      this.far.connect(delay).connect(tone).connect(stereo).connect(gain).connect(this.bus)
+    }
+    this.mute(this.muted)
+    for(const key of ['forest','shallows','calls'] as const)this.load(c,key)
+    void c.resume()
+  }
+
+  private async load(c:AudioContext,name:string){
+    try{
+      const data=await fetch(import.meta.env.BASE_URL+'audio/'+name+'.ogg')
+      if(!data.ok)throw Error(data.statusText)
+      const buffer=await c.decodeAudioData(await data.arrayBuffer())
+      this.sounds.set(name,buffer)
+      if(name==='forest')this.loop('trees',buffer,.974)
+      if(name==='shallows'){
+        this.loop('shore',buffer,.916)
+        this.loop('falls',buffer,.68)
+      }
+    }catch(error){console.warn('Missing audio',name,error)}
+  }
+  mute(value:boolean){
+    this.muted=value
+    if(this.ctx)approach(this.master.gain,value?0:.92,this.ctx.currentTime,.028)
+  }
+  pause(value:boolean){
+    if(!this.ctx)return
+    if(value)void this.ctx.suspend()
+    else void this.ctx.resume()
+  }
+
+  private sample(name:Timbre,variant=0){
+    const key=name+variant
+    let sound=this.sounds.get(key)
+    if(!sound){
+      sound=synth(this.ctx!,name,variant)
+      this.sounds.set(key,sound)
+    }
+    return sound
+  }
+  private channel(buffer:AudioBuffer,rate:number){
+    const c=this.ctx!
+    const source=c.createBufferSource(),gain=c.createGain(),pan=c.createStereoPanner(),filter=c.createBiquadFilter()
+    source.buffer=buffer
+    source.playbackRate.value=rate
+    gain.gain.value=0
+    filter.type='lowpass'
+    filter.Q.value=-.8
+    filter.frequency.value=15800
+    source.connect(filter).connect(pan).connect(gain).connect(this.bus)
+    return {gain,pan,filter,source}
+  }
+  private loop(layer:Layer,buffer:AudioBuffer,rate:number){
+    const bed=this.beds[layer]=this.channel(buffer,rate)
+    bed.source.loop=true
+    bed.source.start(0,this.rng()*buffer.duration)
+  }
+  private ambience(layer:Layer,volume:number,direction:number,frequency:number){
+    const b=this.beds[layer]
+    if(!b)return
+    const t=this.ctx!.currentTime
+    approach(b.gain.gain,volume*(1-.46*this.focus),t,.31)
+    approach(b.pan.pan,clamp(direction,-1,1),t,.18)
+    approach(b.filter.frequency,mix(frequency,380,this.submerged),t,.18)
+  }
+  private orient(v:Voice,w:World,now:number,first=false){
+    const fixed=v.at
+    let x=fixed.x,y=fixed.y,z=fixed.z
+    if(v.carrier){
+      const a=v.carrier
+      const f=a.size*a.species.skull
+      x=a.x+Math.sin(a.yaw)*f
+      y=a.eye
+      z=a.z+Math.cos(a.yaw)*f
+    }
+    const ear=this.ear,direction=this.forward
+    const dx=x-ear.x,dz=z-ear.z,d=Math.hypot(dx,y-ear.y,dz)
+    const pan=(-direction.z*dx+direction.x*dz)/Math.max(2.7,d)
+    const behind=smooth(.08,-.89,(dx*direction.x+dz*direction.z)/Math.max(.1,d))
+    if(now>=v.check){
+      v.block=d>6&&w.habitat.blocked(ear,ear.y,{x,z},y+.37)?1:0
+      v.check=now+.26+this.rng()*.16
+    }
+    const clarity=1-v.block*.7
+    const reach=1/(1+(d/v.range)**1.92)
+    const level=v.level*reach*(.45+.55*clarity)
+    const cutoff=mix(clamp(16700*clarity*clarity/(1+d*.043+1.6*behind),520,17800),480,this.submerged)
+    const dt=first?.002:.042
+    approach(v.node.gain.gain,level,now,dt)
+    approach(v.node.pan.pan,clamp(.93*pan,-1,1),now,dt)
+    approach(v.node.filter.frequency,cutoff,now,dt)
+  }
+  private play(w:World,name:Source,at:Aim,gain:number,rate:number,range:number,
+    delay=0,carrier?:Animal,skip=0,length=0){
+    if(!this.ctx||this.muted||this.voices.length>51||gain<=.0001)return
+    const d=this.ear.distanceTo(look.set(at.x,at.y,at.z))
+    if(d>range*3.65+3)return
+    const c=this.ctx
+    const buffer=name==='calls'?this.sounds.get(name):this.sample(name,Math.floor(this.rng()*3))
+    if(!buffer)return
+    const pitch=clamp(rate*(.96+.08*this.rng()),.44,2.31)
+    const node=this.channel(buffer,pitch)
+    const now=c.currentTime
+    const when=now+delay+Math.max(0,d-5)*.00285
+    const until=when+(length||buffer.duration)/pitch
+    const v:Voice={node,at:{x:at.x,y:at.y,z:at.z},carrier,level:gain,range,when,until,block:0,check:0}
+    if(range>20)node.gain.connect(this.far)
+    this.orient(v,w,now,true)
+    if(length)node.source.start(when,skip,length)
+    else node.source.start(when)
+    this.voices.push(v)
+  }
+
+  private event(w:World,e:Signal){
+    if(e.source===-2&&e.type==='rustle'){
+      this.play(w,'rustle',e,e.strength*(.237+.411*this.focus),1.69,6.1)
+      this.play(w,'leaf',e,e.strength*(.184+.231*this.focus),1.81,5.6,.062)
+      return
+    }
+    if(e.type==='rise'){
+      if(e.strength>.053)this.play(w,'water',e,.226*e.strength,1.76,9)
+      return
+    }
+    const a=w.animals[e.source]
+    if(!a)return
+    const my=!w.observer&&a.id===w.player
+    const small=clamp((a.mass/3100)**.22,.25,1.38)
+    const speed=clamp((3370/a.mass)**.113,.7,1.75)
+    const power=e.strength*(my?1.09:1)
+    const range=(my?15:7.8)*(.44+.6*small)
+    switch(e.type){
+      case 'breath':{
+        const rate=clamp((a.species.voice/59)**.53,.61,1.73)/Math.sqrt(Math.max(.36,a.size))
+        this.play(w,'breath',e,e.strength*(my?1:.42*small),rate*(.88+.34*a.pant),my?14:4,0,a)
+        break
+      }
+      case 'step':{
+        const level=(.132+power*.28)*small*(my?.91:.94+this.focus*.72)
+        this.play(w,e.material??'mud',e,level,speed,range)
+        if(a.mass>1900)this.play(w,'pulse',e,level*.27,speed*.87,range*1.41,.016)
+        if(e.material==='water')this.play(w,'bubbles',e,.084*power,speed*1.35,range,.17)
+        break
+      }
+      case 'call':case 'alarm':case 'death':case 'lunge':{
+        if(a.kind==='para'&&e.type==='call'){
+          const wide=e.strength>1
+          const pitch=(.931+a.hue*.173)/Math.sqrt(a.size)
+          this.play(w,wide?'crest':'contact',e,wide?.552:e.strength<1?.31:.384,pitch,wide?61:39,0,a)
+          if(wide)this.play(w,'calls',e,.118,pitch*1.09,32,.069,a,10.58,2.81)
+          this.play(w,'breath',e,.159,1.29,12,0,a)
+          break
+        }
+        const [start,len,rate,amp]=cries[a.kind]
+        const scale=rate/Math.sqrt(a.size)*(.92+a.hue*.16)
+        const loud=e.type==='call'||e.type==='death'
+        const level=amp*(e.type==='death'?.58:loud?1:e.type==='alarm'?.823*e.strength:.32)
+        const span=loud?len:Math.min(len,.44)
+        const own=a.kind==='anky'?'chuff':a.kind==='stego'?'rattle':a.kind==='spino'?'snarl':null
+        if(own&&loud)this.play(w,own,e,level*.763,(.901+.179*a.hue)/Math.sqrt(a.size),33,0,a)
+        this.play(w,'calls',e,level*(own&&loud?.579:1),scale*(e.type==='death'?.69:1),loud?37:16,0,a,start,span)
+        if(a.kind==='rex'&&loud)this.play(w,'call',e,.29,scale,32,.08,a)
+        if(e.type==='lunge')this.play(w,'breath',e,.15*small,speed*1.46,range,.03,a)
+        break
+      }
+      case 'hit':
+        this.play(w,'hit',e,.61*power,speed,21)
+        this.play(w,'bite',e,.35*power,speed*.89,17,.037)
+        break
+      case 'eat':
+        if(a.species.diet==='fish'){
+          this.play(w,'gulp',e,.278,speed,13,0,a)
+          this.play(w,'bubbles',e,.067,speed*.814,9)
+          this.play(w,'breath',e,.108,speed*1.03,11,.17,a)
+          break
+        }
+        this.play(w,a.species.diet==='meat'?'bite':'nibble',e,.39,speed*.92,14)
+        this.play(w,'nibble',e,.28,speed,11,.59)
+        if(a.kind==='brachio')this.play(w,'twig',e,.37,.73,16,.21)
+        break
+      case 'drink':case 'fish':
+        this.play(w,'bubbles',e,.225,speed,13)
+        this.play(w,'drip',e,.11,speed*.78,11,.61)
+        break
+      case 'wing':this.play(w,'wings',e,power*.3,.84,11);break
+      case 'stroke':
+        if(power>.27)this.play(w,'water',e,.101*power,.892+.114*power,9)
+        break
+      case 'splash':this.play(w,'water',e,.32*power,1.22,13);break
+      case 'twig':case 'rustle':this.play(w,e.type,e,.18*power,speed,9);break
+      case 'thunder':this.play(w,'thunder',e,.78,.85,430);break
+      case 'sniff':this.play(w,'sniff',e,.16,speed,12,0,a);break
+    }
+  }
+
+  private background(w:World,t:number,dt:number){
+    const a=w.playerAnimal,ear=this.ear,dir=this.forward
+    const {x,z}=ear
+    const y=ground(x,z)
+    const h=Math.max(0,ear.y-y)
+    const v=w.weather
+    const water=surface(x,z,w.time,v.flood)
+    const shore=riverZ(x)
+    const river=Math.max(.97-smooth(5,38,Math.abs(shore-z)),smooth(168,222,x),smooth(.8,-.4,y))
+    const damped=smooth(52,1,h)
+    const pan=Math.sign(shore-z)*dir.x*smooth(0,10,Math.abs(shore-z))
+    const wind=-dir.z*v.windX+dir.x*v.windZ
+    const dFalls=Math.hypot(fallsX-x,riverZ(fallsX)-z)
+    this.submerged=damp(this.submerged,smooth(.01,-.19,ear.y-water),15,dt)
+    this.focus=w.observer?0:a.focus
+    const overhead=!w.observer&&a.air
+    const low=1-smooth(.6,6.2,h)
+    const density=cover(x,z)
+    const shield=v.rain>.01?protection(w,ear):0
+    if(!this.beds.wind)this.loop('wind',this.sample('wind'),.76)
+    if(v.rain>0&&!this.beds.rain)this.loop('rain',this.sample('rain'),1.03)
+    this.ambience('shore',river*damped*.138,pan*.45,4700+damped*6400)
+    this.ambience('trees',(.35+.37*density+.14*low)*damped*(1-.76*v.rain),-.15*wind,5900+low*7300)
+    const slip=overhead?clamp(Math.hypot(a.speed,a.vertical)*.072):0
+    const rising=overhead?smooth(.66,3.28,a.lift):0
+    this.ambience('wind',.029*v.wind+.109*slip+.062*rising,wind*.42-.23*rising*a.bank,840+v.wind*670+2120*slip+1210*rising)
+    this.ambience('rain',v.rain*(.29-.06*density)*(1-.461*shield),wind*.17,9200-3640*shield)
+    this.ambience('falls',.29/(1+(dFalls/30)**2),dir.z*(x-fallsX)/Math.max(1,dFalls),2700)
+    const point=(width:number)=>{
+      const x=ear.x+width*(this.rng()-.5),z=ear.z+width*(this.rng()-.5)
+      return {x,z,y:ground(x,z)+.48}
+    }
+    if(t>this.nextInsect){
+      const p=point(39)
+      const danger=w.animals.some(b=>b.alive&&b.species.diet==='meat'&&Math.hypot(b.x-p.x,b.z-p.z)<7+b.motion)
+      if(!danger&&v.rain<.35&&p.y>.43)this.play(w,'insect',p,.048,.63+.61*this.rng(),10)
+      this.nextInsect=t+.18+this.rng()*(1.71+v.light)
+    }
+    if(t>this.nextDrop){
+      const p=point(21)
+      if(v.wet>.3&&p.y>.11)this.play(w,'drip',p,.082,.65+.73*this.rng(),9)
+      this.nextDrop=t+.354+1.54*this.rng()
+    }
+    if(t>this.nextGust){
+      this.play(w,'gust',point(34),v.wind*.053,.71+.53*this.rng(),14)
+      this.nextGust=t+2.6+this.rng()*5
+    }
+    if(w.observer||!a.alive)return
+    const rate=clamp((a.species.voice/59)**.53,.61,1.73)/Math.sqrt(a.size)
+    if(t>this.nextRustle){
+      if(a.motion>.27&&a.y>.27&&!a.air)this.play(w,'rustle',a,.04+.15*cover(a.x,a.z),rate,10)
+      this.nextRustle=t+.21+1.03*this.rng()
+    }
+    if(t>this.nextSniff&&this.focus>.44){
+      this.play(w,'sniff',a,a.kind==='para'||a.species.diet==='fish'?.069:.17,rate,13,0,a)
+      this.nextSniff=t+2.85
+    }
+    if(t>this.nextSense&&this.focus>.7&&a.scentTarget){
+      this.play(w,a.species.diet==='fish'?'bubbles':'rustle',a.scentTarget,a.kind==='para'?.109:a.species.diet==='fish'?.126:.27,1.113,25)
+      this.nextSense=t+1.29+this.rng()
+    }
+    if(t>this.nextPulse&&a.vitality<.28){
+      this.play(w,'pulse',ear,.155,rate*1.2,15)
+      this.nextPulse=t+.76
+    }
+    if(t>this.nextWash&&a.swim>.5&&a.motion>.27){
+      this.play(w,'water',a,.245,.83*rate,11)
+      this.nextWash=t+.54
+    }
+  }
+
+  update(w:World,cam:PerspectiveCamera,events:Signal[]){
+    if(!this.ctx||this.ctx.state==='closed')return
+    const t=this.ctx.currentTime
+    this.ear.copy(cam.position)
+    cam.getWorldDirection(this.forward)
+    for(const e of events)this.event(w,e)
+    const dt=t-this.lastUpdate
+    if(dt<.031)return
+    this.lastUpdate=t
+    for(let i=this.voices.length-1;i>=0;i--){
+      const v=this.voices[i]
+      if(t>v.until+.1){
+        v.node.gain.disconnect()
+        v.node.source.disconnect()
+        this.voices.splice(i,1)
+      }else this.orient(v,w,t)
+    }
+    this.background(w,t,dt)
+  }
+}
