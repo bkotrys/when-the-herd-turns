@@ -298,11 +298,18 @@ const colour=`
     float tooth=max(added,calcium*smoothstep(3.43,3.564,p.z)*(1.-smoothstep(1.1,1.9,zone)));
     float upper=step(4.47+max(0.,4.18-p.z)*.458,p.y);
     float socket=mix(4.596-.536*(p.z-3.59),4.772-.231*(p.z-4.04),upper);
-    float depth=mix(smoothstep(-.043,.121+.064*upper,abs(p.y-socket)),vMembrane.y,added);
-    float stria=sin(233.*p.z+211.*abs(p.x)+6.37*crest.g);
+    float depth=mix(smoothstep(-.018,.107+.064*upper,abs(p.y-socket)),vMembrane.y,added);
+    // Fine fluting follows the curve of each crown. The sheltered neck
+    // stays darker and rougher than the exposed, polished end.
+    float flute=571.*(p.z+.029*depth*depth)+471.*abs(p.x)+5.17*crest.g;
+    float sharp=1.-smoothstep(.72,3.14,fwidth(flute));
+    float stria=sin(flute)*sharp;
     float edge=pow(.5+.5*stria,3.);
-    vec3 ivory=mix(vec3(.232,.125,.061),vec3(.558,.496,.376),.162+.838*depth);
-    ivory*=.739+.181*cow.g+.202*crest.g+.047*edge;
+    float root=(1.-smoothstep(.04,.77,depth+.19*(grain-.5)))*(.61+.39*cow.a);
+    float wear=smoothstep(.72,.99,depth)*(.76+.24*crest.a);
+    vec3 ivory=mix(vec3(.188,.093,.039),vec3(.542,.474,.354),.127+.873*sqrt(depth));
+    ivory*=(.734+.181*cow.g+.202*crest.g+.086*edge)*(1.-.26*root);
+    ivory+=vec3(.042,.047,.051)*wear;
     float rear=1.-smoothstep(3.42,4.104,p.z);
     diffuseColor.rgb=mix(diffuseColor.rgb,ivory*(1.-.41*rear),tooth);
     float soft=redMouth*(1.-tooth);
@@ -310,8 +317,8 @@ const colour=`
     tongue*=1.-.6*rear;
     diffuseColor.rgb=mix(diffuseColor.rgb,tongue,.74*soft);
     organic=mix(organic,.28,tooth);
-    height=mix(height,.082*edge,tooth);
-    friction-=.184*tooth+.266*soft;
+    height=mix(height,.121*edge+.059*speck,tooth);
+    friction-=(.182+.062*wear-.085*root)*tooth+.266*soft;
   }
 `
 const tooth=`
@@ -338,7 +345,9 @@ const scatter=`
     vec3 toward=directionalLights[0].direction;
     vec3 keyColour=directionalLights[0].color*sunTransmittance;
     vec3 toEye=normalize(vViewPosition);
-    vec3 bulk=normalize(vNormal);
+    // Both sides of a skin fold can be visible when the jaw opens.
+    // Use the same oriented normal as the rest of the lighting path.
+    vec3 bulk=nonPerturbedNormal;
     float rim=pow(max(0.,dot(-toEye,toward)),4.);
     float upSkin=dot(bulk,viewMatrix[1].xyz);
     float facing=clamp(dot(bulk,toEye),0.,1.);

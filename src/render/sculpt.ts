@@ -47,24 +47,38 @@ function seatTeeth(mesh:T.SkinnedMesh){
     // the same socket, recess the crown and taper the offset at its root.
     const x=position.getX(i)
     const rear=x>-.369&&x<-.303&&y>4.724&&y<4.867&&z>3.586&&z<3.654
-    if(rear)position.setX(i,x+.045*(1-smooth(4.812,4.877,y)))
-    else if(z<3.97||y<4.477+Math.max(0,4.18-z)*.458)continue
-    // The enlarged crown behind the incisors needs to slide just inside
-    // the lower lip when the jaw closes, without shortening its socket.
-    if(z>4.041&&z<4.146&&y<4.794&&Math.abs(x)<.286){
-      const taper=1-smooth(4.581,4.794,y)
-      position.setX(i,x-Math.sign(x)*.031*taper)
-      position.setY(i,y+.037*taper)
-    }
-    if(z>4.291&&y<4.64){
-      const taper=smooth(4.291,4.4,z)*(1-smooth(4.535,4.64,y))
-      position.setY(i,y+.076*taper)
-      position.setX(i,x-Math.sign(x)*.008*taper)
-    }
+    if(!rear&&(z<3.964||y<4.477+Math.max(0,4.18-z)*.458))continue
     skinIndex.setXYZW(i,head,0,0,0)
     skinWeight.setXYZW(i,1,0,0,0)
   }
   skinWeight.needsUpdate=skinIndex.needsUpdate=true
+}
+
+// Socket x, z, root and tip heights, medial and vertical clearance, and
+// the distal bend measured on each pair of crowns in the bind pose.
+const arc=[
+  [.245,4.004,4.785,4.632,.008,.000,.025],
+  [.228,4.096,4.766,4.551,.031,.037,.036],
+  [.217,4.203,4.742,4.604,.006,.000,.024],
+  [.206,4.303,4.716,4.586,.007,.000,.026],
+  [.193,4.396,4.687,4.489,.015,.069,.036],
+  [.173,4.482,4.666,4.493,.013,.067,.039]
+]
+function crown(p:T.Vector3){
+  const {x,y,z}=p
+  if(x>-.369&&x<-.303&&y>4.724&&y<4.867&&z>3.586&&z<3.654)
+    p.x+=.045*(1-smooth(4.812,4.877,y))
+  if(z<3.964||z>4.525||y>4.785||y<4.477+Math.max(0,4.18-z)*.458)return
+  const side=Math.sign(x)
+  const [cx,cz,root,tip,recess,lift,bend]=arc[z<4.047?0:z<4.147?1:z<4.249?2:z<4.342?3:z<4.433?4:5]
+  if(y>=root||Math.abs(Math.abs(x)-cx)>.042)return
+  // Spread the lift over the entire crown. Short falloffs can invert
+  // the enamel near the tip as soon as the lift exceeds the local slope.
+  const t=(root-y)/(root-tip),amount=t*t*(2-t)
+  const waist=amount*.436
+  p.x-=side*(recess*amount+(Math.abs(x)-cx)*waist)
+  p.y+=lift*amount
+  p.z-=(z-cz+bend*t*t)*waist
 }
 
 /** Feather the abrupt Neck2 → Head boundary on the ventral throat.
@@ -266,7 +280,7 @@ const direction=new T.Vector3()
 
 /** Transport the smooth source normals with the same deformation gradient.
  * Recomputing indexed normals directly would split every painted UV island. */
-export function shapeGeometry(geometry:T.BufferGeometry,kind:Kind){
+export function shapeGeometry(geometry:T.BufferGeometry,kind:Kind,dental=false){
   const pos=geometry.attributes.position
   const norms=geometry.attributes.normal
   const h=kind==='raptor'?.00042:.0014
@@ -277,8 +291,11 @@ export function shapeGeometry(geometry:T.BufferGeometry,kind:Kind){
     if(Math.abs(normal.y)>.9)direction.set(0,0,1)
     tangent.crossVectors(direction,normal).normalize()
     bitangent.crossVectors(normal,tangent)
-    sculpt(probe.copy(temp).addScaledVector(tangent,h),kind)
-    sculpt(shift.copy(temp).addScaledVector(bitangent,h),kind)
+    probe.copy(temp).addScaledVector(tangent,h)
+    shift.copy(temp).addScaledVector(bitangent,h)
+    if(dental){crown(probe);crown(shift);crown(temp)}
+    sculpt(probe,kind)
+    sculpt(shift,kind)
     sculpt(temp,kind)
     normal.crossVectors(probe.sub(temp),shift.sub(temp)).normalize()
     pos.setXYZ(i,temp.x,temp.y,temp.z)
@@ -340,14 +357,15 @@ export function refineBody(mesh:T.SkinnedMesh,kind:Kind,calf=false){
   if(!prepared.has(mesh.geometry)){
     prepared.add(mesh.geometry)
     if(mesh.name==='Body')seatPads(mesh)
-    if(kind==='rex'&&mesh.name==='Head_1')seatTeeth(mesh)
+    const dental=kind==='rex'&&mesh.name==='Head_1'
+    if(dental)seatTeeth(mesh)
     if((kind==='ptera'||kind==='brachio')&&(mesh.name==='Head_1'||mesh.name==='Body'))throatWeights(mesh,kind==='brachio')
     if((kind==='stego'||kind==='spino')&&mesh.name.startsWith('Eye')){
       const p=mesh.geometry.attributes.position
       const inset=kind==='spino'?.009:.014
       for(let i=0;i<p.count;i++)p.setX(i,p.getX(i)-Math.sign(p.getX(i))*inset)
     }
-    shapeGeometry(mesh.geometry,kind)
+    shapeGeometry(mesh.geometry,kind,dental)
   }
   if(kind==='trike'&&calf&&mesh.name==='Head_1')shortHorns(mesh)
   if(kind==='para'&&calf&&(mesh.name==='Head_1'||mesh.name==='Body'))shortCrest(mesh)

@@ -70,6 +70,19 @@ test('upper teeth stay with the skull at maximum gape',async()=>{
   for(let i=0;i<teeth.length;i++)assert.ok(start[i].distanceTo(end[i])<.001)
 })
 
+test('both front crowns retain their taper without an inverted or flattened tip',async()=>{
+  const rig=await animate('tyrannosaurus-rex',new Animal(0,'rex',0,0,0))
+  const g=rig.meshes.get('Head_1')!.geometry
+  for(const row of [[4999,5015,5314,5622,5338,5060],[2376,2387,2719,2737,2423,2746,2454,2756]]){
+    for(let i=1;i<row.length;i++){
+      const gap=g.attributes.position.getY(row[i])-g.attributes.position.getY(row[i-1])
+      assert.ok(gap>.003,'vertical spacing in enamel '+gap)
+    }
+    const tip=g.attributes.position.getY(row[0])
+    assert.ok(tip>4.5&&tip<4.53)
+  }
+})
+
 test('the sauropod follows a bending bough, bites it once and releases it',async()=>{
   const w=new World()
   w.possess(5)
