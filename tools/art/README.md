@@ -20,11 +20,14 @@ Pierwszy przebieg skryptu pobierze około 86 MB oryginałów z Poly Haven do `.c
 
 ## Modele
 
-Gra i testy korzystają z przetworzonych plików w `public/animals`. Żeby powtórzyć ich przygotowanie, zainstaluj zależności jak wyżej i w głównym katalogu wykonaj oba polecenia.
+Gra i testy korzystają z przetworzonych plików w `public/animals`. Żeby powtórzyć ich przygotowanie, zainstaluj zależności jak wyżej i w głównym katalogu wykonaj kolejno poniższe polecenia.
 
 ```sh
 node tools/prepare-animals.mjs --all
 node tools/art/animals.mjs
+node --experimental-strip-types tools/art/tissue.mjs
 ```
 
 Pierwszy skrypt weryfikuje sumy kontrolne dziewięciu oryginałów i pobiera brakujące pliki do `.cache/animals`. Drugi sprawdza jeszcze raz lokalne kopie, zmniejsza mapy materiałów, dopisuje dwa lżejsze zestawy indeksów trójkątów na potrzeby dalszych planów, zachowuje autorstwo i zapisuje modele w `public/animals`. Pełna siatka, szkielet i klatki kluczowe pozostają dostępne. Kod w `src/render` modeluje anatomię, obciążenie kończyn i ruch w czasie gry.
+
+Ostatni skrypt mierzy grubość tkanki i widoczność otoczenia z powierzchni modeli po zmianie ich geometrii. Używa 13 promieni skierowanych w głąb i 36 na zewnątrz. Na otwartym brzegu błony skrzydła odległość wyznaczają pary wierzchołków o tych samych współrzędnych UV. Dwa bajty na wierzchołek w `public/valley/tissue.bin` wystarczają na wszystkie poziomy szczegółów. Powtórz ten etap po zmianie siatek lub ich ukształtowania. Opcja `--check` porównuje wynik bez zapisu.

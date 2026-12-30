@@ -5,9 +5,12 @@ import type { Animal } from '../sim/animal.ts'
 import { species } from '../sim/species.ts'
 import { film, folds } from './dermis.ts'
 import { scaleRelief } from './grain.ts'
+import { cavity, tissueVertex, transmitted } from './transmission.ts'
+import {patagium} from './patagium.ts'
 
 const space=`
 varying vec3 vBind;
+varying vec2 vTissue;
 varying vec2 vMembrane;
 varying vec3 vAxis;
 varying float vHeight;
@@ -52,6 +55,7 @@ const colour=`
   float speck=crest.b-.5;
   float height=seam+.092*speck;
   float friction=0.;
+  float densityFactor=1.;
   float lesion=0.;
   float organic=1.;
   float stripe=sin(5.*p.z*unit+1.62*p.y*unit+grain*5.7+mark*17.2+cow.g*2.7);
@@ -163,24 +167,25 @@ const colour=`
     cap=mix(cap,vec3(.453,.221,.067),streak*.67+smoothstep(.05,.219,-p.z)*.35);
     natural=mix(natural,cap,crestBase*.89);
     organic=max(organic,crestBase);
-    if(zone>2.5){
+    #ifdef WING_LAYER
+    {
       // Reinforced trailing border, radial fibres and branched blood vessels.
       float rear=1.-step(.5,vMembrane.x);
-      float along=vMembrane.y;
-      float chord=rear>.5?vMembrane.x*2.:(1.-vMembrane.x)*2.;
-      float phase=along+.053*chord+.011*sin(chord*4.7+along*16.);
-      float fibre=sin(phase*866.+.33*sin(chord*41.)+cow.g*2.4);
-      float ribs=sin(phase*101.+.19*sin(chord*9.+along*45.));
-      float veins=band((ribs+crest.g*.261)*52.)*(.44+grain*.56);
-      float veinlet=band((sin(phase*183.+chord*6.8+1.31*grain)+.411)*29.)*smoothstep(.27,.73,chord);
+      float along=(vMembrane.y-.01)/.98;
+      float chord=((rear>.5?vMembrane.x:1.-vMembrane.x)-.01)/.48;
+      vec2 threads=texture2D(wingMap,vec2(mix(.36*along+.57,along,rear),chord)).rg;
+      float fibre=threads.g-.103;
+      float veins=threads.r;
       float rim=smoothstep(.83,.988,chord)+.34*smoothstep(.52,.96,chord);
       float bands=band((along-.367-mark*.11)*28.)+.61*band((along-.249-mark*.113)*39.);
       natural=mix(natural,vec3(.242,.114,.064)*(.76+.4*grain),.51);
-      natural*=.93+fibre*.056+.12*grain-.343*rim-.41*veins-.213*veinlet-.38*bands*rear;
+      natural*=.93+fibre*.089+.12*grain-.313*rim-.33*veins-.34*bands*rear;
       natural*=.48+.55*smoothstep(.05,.31,along);
-      height=fibre*.068+.206*height+.14*veins+.12*rim;
-      friction-=.063;
+      height=fibre*.161+.206*height+.23*veins+.12*rim;
+      friction+=.067*fibre-.063;
+      densityFactor=1.+1.14*veins+.24*fibre+.84*rim+.37*bands*rear+.31*(grain-.5);
     }
+    #endif
   }else if(kind==5){
     float carapace=smoothstep(.991,1.32,p.y+.13*grain+.22*abs(p.x));
     float stone=smoothstep(.216,.527,pigment.r-.21*pigment.b);
@@ -381,10 +386,7 @@ const scatter=`
       vec3 reflected=vec3(.066,.099,.168)*bankLight.x+keyColour*vec3(.017,.039,.096)*banding;
       outgoingLight+=skyWindow*reflected*(.011+diffuseColor.rgb*.87);
     }
-    if(zone>2.5){
-      float thin=smoothstep(-.04,.8,-dot(normal,toward));
-      outgoingLight+=keyColour*vec3(.062,.025,.01)*thin*(.36+rim)*(.423+grain)*(.19+.81*openSun);
-    }
+    ${transmitted}
   #endif
 `
 
@@ -410,9 +412,12 @@ export class Skin {
         continue
       }
       const zone=name==='Body'?0:name==='Head_1'?1:name==='Face tissue'?2:3
+      // Cast from the sun-facing surface of the enclosing body. An
+      // exit-depth shadow would let the far side of the skull light a lid.
+      if(zone<2)m.shadowSide=T.FrontSide
       m.normalScale.multiplyScalar(zone===1?.325:.41)
       m.aoMapIntensity=.86
-      m.customProgramCacheKey=()=>zone===2?'soft tissue':'skin relief'
+      m.customProgramCacheKey=()=>zone===2?'soft tissue':zone===3?'wing relief':'skin relief'
       m.onBeforeCompile=shader=>{
         shader.uniforms.hideMap={value:scaleRelief()}
         shader.uniforms.creature={value:this.info}
@@ -422,21 +427,26 @@ export class Skin {
         shader.uniforms.remains={value:this.remains}
         shader.uniforms.wound={value:this.marks}
         shader.uniforms.zone={value:zone}
-        shader.vertexShader=space+shader.vertexShader.replace('#include <morphtarget_vertex>',`
+        if(zone===3)shader.uniforms.wingMap={value:patagium()}
+        const attribute=zone===2?'':'attribute vec2 tissue;\n'
+        shader.vertexShader=attribute+space+shader.vertexShader.replace('#include <morphtarget_vertex>',`
           #include <morphtarget_vertex>
           vFlex=dot(transformed-position,normal);
         `).replace('#include <project_vertex>',`
           #include <project_vertex>
           vBind=position;
           vMembrane=uv;
+          ${tissueVertex(zone===2)}
           vAxis=normal;
           vHeight=(modelMatrix*vec4(transformed,1.)).y;
         `)
-        shader.fragmentShader=prelude+shader.fragmentShader
+        const layer=zone===3?'#define WING_LAYER\nuniform sampler2D wingMap;\n':''
+        shader.fragmentShader=layer+prelude+shader.fragmentShader
           .replace('#include <metalnessmap_fragment>','float metalnessFactor=0.;')
           .replace('#include <color_fragment>','#include <color_fragment>\n'+colour)
           .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+tooth)
           .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+detail)
+          .replace('#include <aomap_fragment>','#include <aomap_fragment>\n'+cavity)
           .replace('#include <opaque_fragment>',scatter+'\n#include <opaque_fragment>')
         if(zone===2)microstructure(shader,'shell','(vBind.zy+.53*vBind.x)*8.79','1.',.251,.226)
       }

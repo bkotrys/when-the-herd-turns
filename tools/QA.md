@@ -98,7 +98,7 @@ node tools/follow.mjs sideview 123456789
 Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
 
 ```sh
-for test in surfaces dermis rays bounce bark relief water photometry penumbra insolation skylight velocity fragments brush shutter stability treeline meadow visibility quality
+for test in surfaces dermis transmission rays bounce bark relief water photometry penumbra insolation skylight velocity fragments brush shutter stability treeline meadow visibility quality
 do
   node "tools/$test.mjs" optics || break
 done
@@ -110,6 +110,7 @@ node tools/quality.mjs optics0 --no-msaa
 | --- | --- |
 | `surfaces`, `rays` | Kierunki normalnych, szorstkość i odbicie materiału. Przy stałej kamerze wyłącz i włącz osobno odbicia oraz krótkie cienie. Dwa pomiary przy identycznych ustawieniach powinny dać taki sam obraz |
 | `dermis` | Odczyt szorstkości skóry każdego z dziewięciu gatunków. Zmiana wyłącznie zielonego kanału mapy powinna dać odpowiedni kierunek zmiany połysku. Skóra zmoczona w deszczu ma pośrednią szorstkość między skórą suchą a zanurzoną |
+| `transmission` | Przepuszczanie światła przez poruszane kośćmi skrzydło. Zmiany grubości przy identycznej pozie i porównanie trzech kanałów liniowego obrazu HDR. `node tools/membrane.mjs lot` zapisuje też widoki z czterech stron w trzech fazach lotu i przy trzech położeniach słońca |
 | `bounce` | Wymianę rozproszonego światła przy gnieździe. Test pozostawia oświetlenie i geometrię sceny bez zmian. W drugim przebiegu bada kolejno odbicie czerwieni, zieleni i błękitu, kontrolując pozostałe kanały w liniowym obrazie HDR |
 | `bark` | Paralaksę na powierzchni o znanych wysokościach, cień na jednolitej płaszczyźnie i zachowanie przy wyłączeniu wypukłości |
 | `relief` | Wszystkie dziewięć warstw podłoża po przesłaniu na GPU, kierunek przesunięcia przy patrzeniu pod kątem oraz oświetloną i zacienioną stronę wgłębienia po stopie |

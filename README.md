@@ -66,6 +66,8 @@ To wyobrażona dolina mezozoiczna. Łączy zwierzęta z różnych epok i kontyne
 
 Zwróć uwagę na światło pod koronami, na ślady stóp na mokrym brzegu i na odbicie nóg przechodzących przez nurt. Ta sama panorama HDR oświetla skórę, ziemię, roślinność i wodę. Chmury przesłaniają słońce, a przestrzenna mapa prześwitów uwzględnia korony, głazy i zbocza. Fakturę i połysk powierzchni zmieniają mapy normalnych i szorstkości. Z bliska widać zagłębienia kory, kamyki wystające z błota i podniesione krawędzie tropów. Powietrze nad wodą i mgła w oddali rozpraszają światło inaczej.
 
+Obejrzyj z dołu pteranodona przelatującego na tle słońca. Przez błonę skrzydła prześwituje światło, które słabnie przy włóknach i naczyniach. Gra uwzględnia grubość modelu i cień rzucany przez ciało. U dużych zwierząt światło przesuwa się po mięśniach także podczas wdechu i obciążania nogi.
+
 Rzeka korzysta z osobnego widoku odbitego, załamania światła i pochłaniania zależnego od głębokości. Na lśniącej skórze, mokrej skale i w kałużach gra szuka lokalnego odbicia w obrazie kamery. Gdy obiekt znika z kadru, pozostaje przybliżenie z panoramy HDR. Przy dwóch najwyższych poziomach jakości bliskie powierzchnie dodatkowo odbijają na siebie rozproszone światło. To przybliżenie uwzględnia kolor materiałów, ich ułożenie i odległość w aktualnym kadrze. Efekty liczone są w czasie rzeczywistym w WebGL 2.
 
 Gra śledzi ruch kamery, kości, skrzydeł, liści i powierzchni wody, żeby wygładzać krawędzie między klatkami. Krótkie rozmycie ruchu wyłącza się na czas zmiany ciała. Jeśli wolisz ostrzejszy ruch, włącz ograniczenie ruchu w ustawieniach systemu i odśwież grę. Ekspozycja dostosowuje się stopniowo. Delikatna poświata powstaje z jasnych partii obrazu przed odwzorowaniem barw ACES.
