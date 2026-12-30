@@ -4,6 +4,7 @@ import type { World } from '../sim/world.ts'
 import type { Food, Habitat, Obstacle } from '../sim/habitat.ts'
 import { Branches, V, polar, curved, at, pigment } from './botany.ts'
 import type { Views } from './visibility.ts'
+import {Instances,Batches} from './instances.ts'
 import { type Leaves } from './leaves.ts'
 import { standard, type Form } from './trees.ts'
 import type {Canopy,Plan,Timber} from './grove-worker.ts'
@@ -12,63 +13,6 @@ const white=new T.Color(1,1,1),matrix=new T.Matrix4(),scale=V()
 const axis=V(),xAxis=V(),yAxis=V(),start=V(),end=V()
 const centre=V()
 const deep=new T.Color(.944,1.08,.97)
-export class Instances {
-  mesh:T.InstancedMesh
-  max:number
-  private mirrored?:T.InstancedMesh
-  constructor(parent:T.Object3D,g:T.BufferGeometry,m:T.Material,n:number,cast:boolean,depth?:T.Material){
-    this.max=Math.max(1,n)
-    const mesh=this.mesh=new T.InstancedMesh(g,m,this.max)
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    mesh.setColorAt(0,white)
-    mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
-    mesh.frustumCulled=false
-    mesh.castShadow=cast
-    mesh.receiveShadow=true
-    mesh.customDepthMaterial=depth
-    mesh.count=0
-    parent.add(mesh)
-  }
-  // Geometry below the water plane is clipped after vertex shading.
-  // Reuse the instance streams and a lighter silhouette for that pass.
-  reflectWith(shape:Instances){
-    const main=this.mesh
-    main.layers.set(1)
-    const mirror=this.mirrored=new T.InstancedMesh(shape.mesh.geometry,main.material,0)
-    mirror.layers.set(2)
-    mirror.instanceMatrix=main.instanceMatrix
-    mirror.instanceColor=main.instanceColor
-    mirror.frustumCulled=false
-    mirror.receiveShadow=true
-    mirror.renderOrder=main.renderOrder
-    mirror.name=main.name
-    main.parent!.add(mirror)
-  }
-  begin(){this.mesh.count=0}
-  add(transform:T.Matrix4,tint:T.Color=white){
-    const mesh=this.mesh
-    if(mesh.count>=this.max)return
-    mesh.setMatrixAt(mesh.count,transform)
-    mesh.setColorAt(mesh.count,tint)
-    mesh.count++
-  }
-  end(){
-    const m=this.mesh
-    m.visible=m.count>0
-    if(this.mirrored){
-      this.mirrored.count=m.count
-      this.mirrored.visible=m.visible
-    }
-    if(!m.visible)return
-    const a=m.instanceMatrix,b=m.instanceColor!
-    a.clearUpdateRanges()
-    b.clearUpdateRanges()
-    a.addUpdateRange(0,m.count*16)
-    b.addUpdateRange(0,m.count*3)
-    a.needsUpdate=b.needsUpdate=true
-  }
-}
-
 /** Stem batches compact when a grazer lets go or leaves the view. Match
  * the previous transform by plant/animal, never by its transient slot. */
 export class Cuttings extends Instances {
@@ -146,8 +90,8 @@ type Stand={
 }
 type FormSet={
   group:Stand[]
-  trunks:TreeBatch[]
-  crowns:TreeBatch[]
+  trunks:Batches[]
+  crowns:Batches[]
 }
 function instance(form:Form,o:Obstacle):Stand{
   const [height,r]=standard[form]
@@ -178,69 +122,6 @@ function geometry({streams,index}:Timber){
   for(const s of streams)g.setAttribute(s.name,new T.BufferAttribute(s.array,s.size))
   g.setIndex(new T.BufferAttribute(index,1))
   return g
-}
-
-// The same exposure is used by the trunk, needles, reflections and
-// shadow pass. Keep the two adjacent tiers resident during a transition.
-// The GPU updates coverage even between two CPU visibility checks.
-class TreeBatch extends Instances {
-  private band=new T.InstancedBufferAttribute(new Float32Array(this.max*3),3).setUsage(T.DynamicDrawUsage)
-  private reflected?:TreeBatch
-  private light?:TreeBatch
-  private casters=0
-  constructor(...args:ConstructorParameters<typeof Instances>){
-    super(...args)
-    this.mesh.geometry.setAttribute('treeBand',this.band)
-    this.mesh.layers.set(1)
-    if(this.mesh.castShadow){
-      // Three draws the depth pass before the colour pass. Keep the
-      // caster list available only during that pass, including if this
-      // species is outside the visible camera but stands in the sunlight.
-      this.mesh.onBeforeShadow=()=>{this.mesh.count=this.casters}
-      this.mesh.onAfterShadow=()=>{this.mesh.count=0}
-    }
-  }
-  split(parent:T.Group,mirror:TreeBatch,depth:T.Material){
-    const shared=(source:T.BufferGeometry)=>{
-      const copy=new T.BufferGeometry()
-      copy.setIndex(source.index)
-      for(const [key,attribute] of Object.entries(source.attributes))
-        if(key!=='treeBand')copy.setAttribute(key,attribute)
-      return copy
-    }
-    const m=this.mesh.material as T.Material
-    this.reflected=new TreeBatch(parent,shared(mirror.mesh.geometry),m,this.max,false)
-    this.reflected.mesh.layers.set(2)
-    this.light=new TreeBatch(parent,shared(this.mesh.geometry),m,this.max,true,depth)
-  }
-  override begin(){
-    super.begin()
-    this.light?.begin()
-    this.reflected?.begin()
-  }
-  select(mask:number,base:T.Matrix4,tint:T.Color,centre:number,edge:number,radius:number){
-    if(mask&1)this.place(base,tint,centre,edge,radius)
-    if(mask&2)this.reflected!.place(base,tint,centre,edge,radius)
-    if(mask&4)this.light!.place(base,tint,centre,edge,radius)
-  }
-  place(base:T.Matrix4,tint:T.Color,centre:number,edge=0,radius=1){
-    if(this.mesh.count>=this.max)return
-    this.band.setXYZ(this.mesh.count,centre,edge,1/radius)
-    super.add(base,tint)
-  }
-  override end(){
-    super.end()
-    this.light?.end()
-    this.reflected?.end()
-    if(!this.mesh.count)return
-    this.band.clearUpdateRanges()
-    this.band.addUpdateRange(0,this.mesh.count*3)
-    this.band.needsUpdate=true
-    if(this.mesh.castShadow){
-      this.casters=this.mesh.count
-      this.mesh.count=0
-    }
-  }
 }
 
 function distribute(set:FormSet,tree:Stand,mask:number,tier:number,edge=0,radius=1){
@@ -281,12 +162,12 @@ export class Forest {
   private constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat,groups:{group:Stand[]}[],shapes:Canopy){
     this.group.name='Conifers, flood forest and tree ferns'
     for(const [index,{group}] of groups.entries()){
-      const trunks:TreeBatch[]=[],crowns:TreeBatch[]=[]
+      const trunks:Batches[]=[],crowns:Batches[]=[]
       for(const tier of [0,1,2] as const){
         const {wood,green}=shapes[index][tier]
         const n=group.length
-        trunks.push(new TreeBatch(this.group,geometry(wood),leaves.wood,n,false))
-        crowns.push(new TreeBatch(this.group,geometry(green),leaves.needles,n,false))
+        trunks.push(new Batches(this.group,geometry(wood),leaves.wood,n,true))
+        crowns.push(new Batches(this.group,geometry(green),leaves.needles,n,true))
       }
       const bounds=new T.Box3()
       for(const row of [trunks,crowns]){
@@ -294,7 +175,7 @@ export class Forest {
           const g=row[i].mesh.geometry
           g.computeBoundingBox()
           bounds.union(g.boundingBox!)
-          row[i].split(this.group,row[Math.min(2,i+1)],row===trunks?leaves.woodShadow:leaves.shadow)
+          row[i].split(row[Math.min(2,i+1)],true,row===trunks?leaves.woodShadow:leaves.shadow)
         }
       }
       for(const tree of group)tree.bounds.copy(bounds).applyMatrix4(tree.base).expandByScalar(1.11)
@@ -320,7 +201,7 @@ export class Forest {
           const far=o.height<7?197:260+162*this.reach
           if(d>far)continue
           const box=entry.bounds
-          const mask=(views.main.intersectsBox(box)?1:0)|(views.reflection(box)?2:0)|(views.sun.intersectsBox(box)?4:0)
+          const mask=views.mask(box)
           if(!mask)continue
           const hi=o.fork?66:11+(10+o.height*.91)*this.reach
           const med=Math.max(hi+18,24+(34+o.height*2.813)*this.reach)

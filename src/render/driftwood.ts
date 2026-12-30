@@ -4,7 +4,8 @@ import { hash, noise, random, smooth, TAU } from '../math.ts'
 import { ground, riverZ, steepness, waterLevel } from '../terrain.ts'
 import { cover, Grid, type Habitat, type Obstacle } from '../sim/habitat.ts'
 import { terrainMaps, trail } from './soil.ts'
-import { Instances } from './stands.ts'
+import { Batches } from './instances.ts'
+import type { Views } from './visibility.ts'
 import { loadMap } from './leaves.ts'
 import { V } from './botany.ts'
 import { fadeShadows } from './lighting.ts'
@@ -114,27 +115,27 @@ type Item={
   form:Form
   matrix:T.Matrix4
   colour:T.Color
-  group:Instances[]
+  group:Batches[]
+  box:T.Box3
   scale:number
   far:number
 }
-const up=V(0,1,0),aim=V(),turn=new T.Quaternion(),align=new T.Quaternion(),n=V()
+const up=V(0,1,0),turn=new T.Quaternion(),align=new T.Quaternion(),n=V()
 const dir=V(),size=V(),place=V()
 const cells=11.5
 const reach:Record<Form,number>={stone:164,scarp:378,stump:124,root:45,tangle:43,pole:129,fallen:136,brush:42,slab:26}
-const capacity:Record<Form,number[]>={stone:[117,282,756],scarp:[156,412,986],stump:[39,56,95],root:[41,69],tangle:[49,68],pole:[22,57,79],fallen:[33,73,118],brush:[93,175],slab:[117,257]}
+const capacity:Record<Form,number[]>={stone:[117,282,756],scarp:[156,412,2688],stump:[39,56,95],root:[41,69],tangle:[49,68],pole:[22,57,79],fallen:[33,73,118],brush:[93,175],slab:[117,257]}
 const centre=V()
 const tint=new T.Color()
 
 export class Driftwood {
   ready:Promise<void>
   group=new T.Group()
-  sets=new Map<string,Instances[]>()
+  sets=new Map<string,Batches[]>()
   bounds=new Map<string,T.Box3>()
   tiles=new Map<number,Item[]>()
   props=new Grid<Item>(32)
-  previous=V(1e5,1e5,1e5)
-  forward=V()
+  private revision=-1
   constructor(scene:T.Scene,sky:Sky,habitat:Habitat){
     scene.add(this.group)
     this.group.name='Talus, root fans and flood debris'
@@ -149,8 +150,9 @@ export class Driftwood {
           this.sets.set(id,[])
           this.bounds.set(id,obj.geometry.boundingBox.clone())
         }
-        const set=new Instances(this.group,obj.geometry,mat,capacity[type][tier],tier<2)
+        const set=new Batches(this.group,obj.geometry,mat,capacity[type][tier])
         set.mesh.name=obj.name
+        set.split(set,tier<2)
         this.sets.get(id)![tier]=set
       }
       for(const o of habitat.obstacles)this.feature(o)
@@ -177,7 +179,8 @@ export class Driftwood {
     // Keep the bottom of the photographically reconstructed surface sunk in
     // soil. A ledge is referenced to its face rather than its open back.
     transform.multiply(local.makeTranslation(-centre.x,-box.min.y,form==='scarp'?-box.max.z*.68:-centre.z))
-    const entry={x,z,form,group,matrix:transform,colour:colour.clone(),scale:span,far}
+    const volume=box.clone().applyMatrix4(transform).expandByScalar(.154*span)
+    const entry={x,z,form,group,box:volume,matrix:transform,colour:colour.clone(),scale:span,far}
     if(keep)keep.push(entry)
     else this.props.add(entry)
   }
@@ -296,21 +299,17 @@ export class Driftwood {
     this.tiles.set(key,list)
     return list
   }
-  update(c:T.PerspectiveCamera){
-    c.getWorldDirection(aim)
+  update(c:T.PerspectiveCamera,views:Views){
+    if(views.generation===this.revision)return
+    this.revision=views.generation
     const p=c.position
-    if(p.distanceToSquared(this.previous)<1.747&&aim.dot(this.forward)>.9961)return
-    this.previous.copy(p)
-    this.forward.copy(aim)
     for(const group of this.sets.values())for(const batch of group)batch.begin()
-    const edge=Math.cos(Math.atan(Math.tan(c.fov*Math.PI/360)*Math.max(1.11,c.aspect))+.229)
     const draw=(entry:Item)=>{
       const {x,z,scale,far,group,form,colour,matrix}=entry
       dir.set(x,matrix.elements[13],z).sub(p)
       const d2=dir.lengthSq()
       if(d2>far*far)return
       const d=Math.sqrt(d2)
-      if(d>22&&(dir.x*aim.x+dir.z*aim.z+Math.abs(dir.y*aim.y)+scale*1.41+4)<edge*d) return
       const high=Math.min(49,4.83+scale*8.15)
       const mid=Math.min(124,12.41+scale*24)
       let tier=d<high?0:d<mid?1:2
@@ -318,7 +317,8 @@ export class Driftwood {
       if(form==='scarp'&&d>21)tier=d<63?1:2
       tier=Math.min(group.length-1,tier)
       const batch=group[tier]
-      batch.add(matrix,colour)
+      const mask=views.mask(entry.box,true,tier<2)
+      batch.select(mask,matrix,colour)
     }
     this.props.near(p.x,p.z,388,draw)
     if(p.y<94){

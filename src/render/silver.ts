@@ -5,7 +5,7 @@ import type { World } from '../sim/world.ts'
 import { swallowTime } from '../sim/fishing.ts'
 import type { Rig } from './pose.ts'
 import type { Fish } from '../sim/shoals.ts'
-import { Instances } from './stands.ts'
+import { Instances } from './instances.ts'
 
 /** One continuous fusiform body, a narrow peduncle, forked caudal fin and
  * paired ray fins. Length is one model unit. Positive Z points to the nose. */

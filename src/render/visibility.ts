@@ -72,6 +72,9 @@ export class Views {
     this.sun.setFromProjectionMatrix(m)
     for(const plane of this.sun.planes)plane.constant+=3.8
   }
+  mask(box:T.Box3,mirror=true,cast=true){
+    return (this.main.intersectsBox(box)?1:0)|(mirror&&this.reflection(box)?2:0)|(cast&&this.sun.intersectsBox(box)?4:0)
+  }
   reflection(box:T.Box3){
     if(!this.reflected)return false
     if(this.below?box.min.y>this.distance+.39:box.max.y<this.distance-.39)return false

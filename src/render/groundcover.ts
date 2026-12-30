@@ -7,7 +7,8 @@ import { trail, type Soil } from './soil.ts'
 import { tinyPlant, type LowPlant } from './duff.ts'
 import { Branches, atlasTile, V, polar, pigment, type Tier } from './botany.ts'
 import type { Leaves } from './leaves.ts'
-import { Instances } from './stands.ts'
+import { Batches } from './instances.ts'
+import type { Views } from './visibility.ts'
 
 const layers=['cycad','fern','bank','bay','lotus','rush','weed','horsetail','litter','scale','caps','sprout','hanging'] as const
 type Plant=typeof layers[number]
@@ -30,9 +31,9 @@ const beds={
   litter:[6.5,11,15],scale:[10,17,26],caps:[7,12,16],sprout:[7,13,22],hanging:[27,67,133]
 }
 const grades:Record<Plant,[number,number,number]>={
-  cycad:[137,412,1470],fern:[356,983,2766],bank:[242,764,1841],bay:[229,646,1860],
-  lotus:[284,488,1292],rush:[547,1246,2282],weed:[811,1662,3926],horsetail:[260,518,816],
-  litter:[366,527,716],scale:[562,963,1587],caps:[48,63,76],sprout:[227,498,956],hanging:[114,263,576]
+  cycad:[268,412,1470],fern:[668,2240,4224],bank:[387,764,1841],bay:[229,646,1860],
+  lotus:[284,736,1920],rush:[547,1246,3712],weed:[811,1662,4608],horsetail:[260,518,1728],
+  litter:[366,527,716],scale:[562,1380,2112],caps:[48,63,76],sprout:[227,498,956],hanging:[236,263,576]
 }
 
 function geometry(type:Plant,tier:Tier){
@@ -172,7 +173,7 @@ function geometry(type:Plant,tier:Tier){
   return g.build()
 }
 
-const mat=new T.Matrix4(),scale=V(),tint=new T.Color(),direction=V()
+const mat=new T.Matrix4(),scale=V(),tint=new T.Color(),bounds=new T.Box3()
 const yRotation=V(0,1,0)
 const q=new T.Quaternion(),tilt=new T.Quaternion(),slope=V(),place=V()
 const tileSize=13
@@ -351,10 +352,10 @@ export class Groundcover {
   reach=1
   colonies:Colonies
   beds:{x:number,z:number,r:number}[]
-  sets={} as Record<Plant,Instances[]>
+  sets={} as Record<Plant,Batches[]>
   patch=new T.Group()
   previous=V(500,500,500)
-  aim=V()
+  private revision=-1
   lastFood=0
   generation=0
   constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat,soil:Soil){
@@ -362,28 +363,28 @@ export class Groundcover {
     this.colonies=new Colonies(habitat,soil)
     this.patch.name='Wet meadows and the understorey'
     for(const key of layers){
-      const plots:Instances[]=this.sets[key]=[]
+      const plots:Batches[]=this.sets[key]=[]
       for(const tier of [0,1,2] as const){
-        const cast=tier===0||tier===1&&key!=='weed'&&key!=='rush'&&beds[key][2]>34
-        const set=new Instances(this.patch,geometry(key,tier),leaves.fronds,grades[key][tier],cast,leaves.groundShadow)
+        const set=new Batches(this.patch,geometry(key,tier),leaves.fronds,grades[key][tier])
         set.mesh.name=key+' '+tier
         set.mesh.renderOrder=1
         plots.push(set)
       }
-      if(beds[key][2]>29)plots[0].reflectWith(plots[1])
-      else for(const plot of plots)plot.mesh.layers.set(1)
+      for(const [tier,plot] of plots.entries()){
+        const cast=tier===0||tier===1&&key!=='weed'&&key!=='rush'&&beds[key][2]>34
+        const mirror=beds[key][2]>29?plots[Math.max(1,tier)]:undefined
+        plot.split(mirror,cast,leaves.groundShadow)
+      }
     }
     scene.add(this.patch)
   }
-  update(c:T.PerspectiveCamera,time:number){
+  update(c:T.PerspectiveCamera,time:number,views:Views){
     const p=c.position
-    c.getWorldDirection(direction)
     const eaten=this.colonies.grazing.some(o=>o.food!.lastBite>this.lastFood)
-    if(!eaten&&p.distanceToSquared(this.previous)<1.821&&direction.dot(this.aim)>.9961)return
+    if(!eaten&&this.revision===views.generation&&p.distanceToSquared(this.previous)<1.821)return
+    this.revision=views.generation
     this.lastFood=time
     this.previous.copy(p)
-    this.aim.copy(direction)
-    const edge=Math.cos(Math.atan(Math.tan(c.fov*Math.PI/360)*Math.max(1.11,c.aspect))+.212)
     for(const plant of layers)for(const set of this.sets[plant])set.begin()
     const draw=(o:Clump)=>{
       const x=o.x-p.x,z=o.z-p.z,dy=o.y-p.y
@@ -392,11 +393,16 @@ export class Groundcover {
       const far=(Math.min(14,limits[2])+Math.max(0,limits[2]-14)*this.reach)*(.894+.23*o.shape)
       if(d2>far*far)return
       const d=Math.sqrt(d2)
-      if(d>24&&x*direction.x+z*direction.z+Math.abs(dy*direction.y)+3.8<edge*d)return
       const v=(d+Math.max(0,d-8)*(1/this.reach-1))*(1.09-.193*o.shape)
       const tier=v<limits[0]?0:v<limits[1]?1:2
       const group=this.sets[o.plant][tier]
-      if(group.mesh.count>=group.max)return
+      // Bound the stem and the reach of a brushed frond. The same
+      // volume works for plants growing obliquely on a damp slope.
+      const r=o.height*1.97+.39
+      bounds.min.set(o.x-r,o.y-r,o.z-r)
+      bounds.max.set(o.x+r,o.y+r,o.z+r)
+      const mask=views.mask(bounds,limits[2]>29,tier<2)
+      if(!mask)return
       let h=o.height
       if(!o.food)for(const nest of this.beds){
         if(Math.abs(o.x-nest.x)>2||Math.abs(o.z-nest.z)>2)continue
@@ -432,7 +438,7 @@ export class Groundcover {
       tint.setRGB(light*temperature,light*(.922+.075*o.hue),light*(1.09-.371*o.hue))
       if(o.hue<.072)tint.multiplyScalar(.71)
       if(o.hue>.929)tint.multiply(amber)
-      group.add(mat,tint)
+      group.select(mask,mat,tint)
     }
     for(const o of this.colonies.grazing)draw(o)
     this.colonies.grid.near(p.x,p.z,169,draw)
