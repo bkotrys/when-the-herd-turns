@@ -281,9 +281,10 @@ const chlorophyll=footprint+skyParams+vary+probe+dielectric+`
     vec3 direct=(vec3(.106+.841*bright)+transmission*.697)*sunPower*sun*.31831;
     // Both sides of the leaf receive light. Opposite-side light passes
     // through the chlorophyll and is biased towards green and amber.
-    vec3 shade=indirectLight(outward);
+    vec4 sky=valleyLight(location);
+    vec3 shade=indirectLight(bentSky(outward,sky));
     vec3 thin=mix(indirectUpper,indirectLower,top)+mix(zenith*.38,horizon*.214,top);
-    vec3 ambient=shade*.82+thin*vec3(.318,.374,.219);
+    vec3 ambient=shade*.82*skyTint(outward,sky)+thin*vec3(.318,.374,.219)*skyTint(-outward,sky);
     vec3 col=diffuse*(ambient+direct)*(1.-wet*.138);
     float f0=mix(.029,.022,wet);
     float lobe=directGGX(outward,eye,sunDirection,rough,f0);
@@ -292,7 +293,7 @@ const chlorophyll=footprint+skyParams+vary+probe+dielectric+`
       vec3 r=reflect(-eye,outward);
       r=normalize(mix(r,outward,rough*rough*rough*rough));
       float f=surfaceFresnel(f0,dot(eye,outward));
-      col+=radiance(r,rough)*min(.32,f)*grain*(1.-rough*.841);
+      col+=radiance(r,rough)*skySpecular(r,sky,rough)*min(.32,f)*grain*(1.-rough*.841);
     }
     if(dist<8.71&&wet>.07){
       vec2 beadUV=leafUV*vec2(164.,229.);
@@ -306,8 +307,8 @@ const chlorophyll=footprint+skyParams+vary+probe+dielectric+`
         float lens=pow(max(.0,1.-d2),.42);
         vec2 shift=track+vec2(.22,-.41);
         float glint=exp(-19.*dot(shift,shift));
-        vec3 crystal=col*(1.17-.52*d2)+.18*zenith*lens;
-        crystal+=(horizon*.54+sunPower*sun*.81)*glint;
+        vec3 crystal=col*(1.17-.52*d2)+.18*zenith*skyTint(outward,sky)*lens;
+        crystal+=(horizon*.54*skyTint(outward,sky)+sunPower*sun*.81)*glint;
         float span=max(length(ux*vec2(164.,229.)),length(uy*vec2(164.,229.)));
         float coverage=smoothstep(.22,1.22,radius/max(.0001,span));
         col=mix(col,crystal,coverage*wet*(1.-smoothstep(4.31,8.71,dist)));

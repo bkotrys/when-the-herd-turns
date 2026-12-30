@@ -145,6 +145,7 @@ export class Velocity {
       const alpha=m.transparent?'gl_FragColor.a':pose?'1.':moving?'.5':'0.'
       if(m instanceof T.MeshStandardMaterial){
         this.sky.insolation.standard(shader)
+        this.sky.skylight.standard(shader)
         this.sky.penumbra.standard(shader)
         if(!m.transparent)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',standardSurface)
       }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { skyField, SkyLight } from './skylight.ts'
 import { Penumbra } from './penumbra.ts'
 import { cloudLookup, Insolation } from './insolation.ts'
 import { density, clouds } from './clouds.ts'
@@ -37,7 +38,7 @@ function turbulence(){
   return map
 }
 
-export const skyParams=rangeShader+cloudLookup+`
+export const skyParams=rangeShader+cloudLookup+skyField+`
 uniform sampler2D worldNoise;
 uniform vec3 sunDirection;
 uniform float sunDisk;
@@ -137,9 +138,11 @@ export class Sky {
   range=new Range()
   radiance=new Radiance()
   insolation=new Insolation()
+  skylight=new SkyLight()
   params={
     ...this.radiance.params,
     ...this.insolation.params,
+    ...this.skylight.params,
     ...this.penumbra.params,
     ...this.range.uniforms,
     worldNoise:{value:turbulence()},

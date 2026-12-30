@@ -41,7 +41,23 @@ export const sunSource=footprint+`
     // A submerged column scatters a broader footprint of incident light.
     // Keep fine shadows at the shoreline, under feet and under a floating log.
     float spread=smoothstep(.22,2.6,column);
-    float radius=lightFootprint.w>.5?penumbra(q,vec2(.0)):lightFootprint.x*1.632;
+    // The river already binds sixteen textures. Integrate an estimate of
+    // blocker distance from the hardware comparison sampler itself. The
+    // four depth intervals grow with distance from the receiving wave.
+    float radius=lightFootprint.x*1.632;
+    if(lightFootprint.w>.5){
+      float gap=0.;
+      for(int i=0;i<4;i++){
+        float t=float(i);
+        float extent=2.+4.*t;
+        float mid=2.*t*t+.5*extent;
+        vec2 axis=i==0?vec2(1.,.34):i==1?vec2(-.34,1.):i==2?vec2(-1.,-.34):vec2(.34,-1.);
+        vec3 probePoint=q+vec3(axis*lightFootprint.x,-mid/lightFootprint.y);
+        gap+=extent*(1.-texture(canopyShadow,probePoint));
+      }
+      vec2 disk=vec2(.874*lightFootprint.x,gap*lightFootprint.z);
+      radius=length(disk);
+    }
     float stepSize=radius+.00171*range+.0046*spread;
     vec2 axis=vec2(1.,0.);
     for(int i=1;i<=8;i++){

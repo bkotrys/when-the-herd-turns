@@ -20,7 +20,7 @@ const fragmentShader=skyParams+probe+`
   // Time drives the moving density rather than moving the whole plume.
   void main(){
     vec3 ray=normalize(entry-cameraPosition);
-    vec3 surround=indirectLight(-ray);
+    vec3 surround=indirectLight(-ray)*skyTint(-ray,valleyLight(summit));
     vec3 inv=1./(ray+vec3(.0000001));
     vec3 next=(centre-entry+sign(inv)*extent)*inv;
     float path=min(min(next.x,next.y),next.z);

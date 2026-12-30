@@ -14,6 +14,7 @@ const vertexShader=skyParams+`
   varying vec2 coord;
   varying vec4 typeLife;
   varying vec3 hue;
+  varying vec4 ambientSky;
   varying float cloud;
   void main(){
     float t=airClock.x-positionTime.w;
@@ -57,9 +58,11 @@ const vertexShader=skyParams+`
     float sun=pow(max(.0,dot(normalize(p-cameraPosition),sunDirection)),3.);
     cloud=cloudSun(p);
     vec3 direct=sunPower*cloud*(.56+.71*sun)*(.61+seed*.78);
-    hue=water?(horizon*.346+zenith*.53+direct*.234):
-      leaf?vec3(.11,.15,.043)*(.11+airClock.y*.676+.33*direct):
-      mist?(horizon*.61+direct*.21):vec3(.146,.077,.037)*(.11+airClock.y*.55+.21*direct);
+    ambientSky=valleyLight(p);
+    vec3 tint=skyTint(vec3(0.,1.,0.),ambientSky);
+    hue=water?((horizon*.346+zenith*.53)*tint+direct*.234):
+      leaf?vec3(.11,.15,.043)*((.11+airClock.y*.676)*tint+.33*direct):
+      mist?(horizon*.61*tint+direct*.21):vec3(.146,.077,.037)*((.11+airClock.y*.55)*tint+.21*direct);
     float fade=smoothstep(.0,.053,age)*(1.-smoothstep(mist?.23:.67,1.,age))*min(1.,size/radius);
     typeLife=vec4(kind,seed,matter.z*fade,age);
     coord=position.xy;
@@ -70,6 +73,7 @@ const fragmentShader=skyParams+probe+`
   varying vec2 coord;
   varying vec4 typeLife;
   varying vec3 hue;
+  varying vec4 ambientSky;
   varying float cloud;
   void main(){
     float r=dot(coord,coord);
@@ -78,12 +82,13 @@ const fragmentShader=skyParams+probe+`
     float seed=typeLife.y;
     float alpha=typeLife.z;
     vec3 normal=normalize(vec3(coord,sqrt(max(.0,1.-r)))*mat3(viewMatrix));
-    vec3 bounce=indirectLight(normal);
+    vec3 bounce=indirectLight(bentSky(normal,ambientSky))*skyTint(normal,ambientSky);
     vec3 c=hue*(.83+.47*bounce);
     if(kind<.5){
       float g=dot(coord-vec2(.17,.57),coord-vec2(.17,.57));
       float lens=exp(-19.*g);
-      vec3 reflected=radiance(reflect(vec3(.0,.0,-1.)*mat3(viewMatrix),normal),.174);
+      vec3 dir=reflect(vec3(.0,.0,-1.)*mat3(viewMatrix),normal);
+      vec3 reflected=radiance(dir,.174)*skySpecular(dir,ambientSky,.174);
       c=mix(c*(.77+.47*r),reflected,.074+.38*r*r);
       c+=sunPower*cloud*lens*(.113+.721*seed);
       alpha*=1.-smoothstep(.42,.99,r);

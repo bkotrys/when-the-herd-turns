@@ -132,9 +132,12 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contact
     }
     vec3 light=mix(vec3(.052,.126,.118),vec3(.021,.116,.153),beach);
     light=mix(light,vec3(.249,.149,.063),silt);
-    vec3 indirect=.088*zenith+.042*horizon+.088*indirectLight(vec3(0.,1.,0.));
+    vec4 sky=valleyLight(p);
+    vec3 up=vec3(0.,1.,0.);
+    vec3 tint=skyTint(up,sky);
+    vec3 indirect=.088*zenith+.042*horizon+.088*indirectLight(bentSky(up,sky));
     float shafts=.621+.271*n+.294*noiseA.g+.19*eddy.y;
-    vec3 scatter=light*(.239*airClock.y+.86*indirect+.17*sunPower*(.083+shafts*sun)+.126*airClock.w);
+    vec3 scatter=light*((.239*airClock.y+.86*indirect)*tint+.17*sunPower*(.083+shafts*sun)+.126*airClock.w);
     vec3 extinction=mix(vec3(.974,.703,.667),vec3(.62,.247,.213),beach)*(1.+silt*2.36);
     vec3 transmission=exp(-extinction*min(21.,max(.0,through))*.927);
     vec3 colour=sand*transmission+scatter*(1.-transmission);
@@ -180,7 +183,7 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contact
     colour*=1.-.47*wading.x;
     float collar=wading.y*(.46+.47*noiseB.z+.56*noiseC.y+.38*foam.g);
     froth=clamp(froth+collar*(.41+.38*flow),0.,.89);
-    colour=mix(colour,(.117*horizon+.21*sun*sunPower+.43*zenith)*(.914+.47*noiseB.x),froth);
+    colour=mix(colour,((.117*horizon+.43*zenith)*tint+.21*sun*sunPower)*(.914+.47*noiseB.x),froth);
     if(p.x< -185.){
       // A broken apron of bubbles forms under the falls, then fans out
       // downhill and reconnects with the narrow streaks in the current.
@@ -195,7 +198,7 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contact
       float volume=(.36+apron*.373)*(.21+.797*milk.x+.36*foamVein.z)+feather*.18+.12*milk.z;
       volume*=smoothstep(.213,.647,bloom+basin*.126+.087*noiseB.x);
       float aeration=max(basin,rim*.79);
-      vec3 pale=mix(zenith*.54,horizon*.712,.57)+sunPower*sun*.119;
+      vec3 pale=mix(zenith*.54,horizon*.712,.57)*tint+sunPower*sun*.119;
       colour=mix(colour,pale*(.58+.69*milk.z),clamp(volume*pow(aeration,.731),0.,.946));
       colour=mix(colour,vec3(.041,.238,.218)*(.097+.903*airClock.y),.236*(1.-apron)*sqrt(aeration));
     }

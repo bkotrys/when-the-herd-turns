@@ -38,6 +38,7 @@ export class Landscape {
   ready:Promise<unknown>
   constructor(scene:T.Scene,world:World,renderer:T.WebGLRenderer) {
     this.sky=new Sky(scene,renderer)
+    const light=this.sky.skylight.load(world.habitat.obstacles)
     scene.add(vent(this.sky))
     this.soil=new Soil(scene,this.sky,world.habitat)
     this.frame=new Frame(this.sky,this.soil)
@@ -61,7 +62,7 @@ export class Landscape {
       await releaseThread()
       this.understorey=new Groundcover(scene,this.leaves,world.habitat,this.soil)
     })
-    this.ready=Promise.all([this.soil.ready,this.sky.ready,this.debris.ready,forest])
+    this.ready=Promise.all([this.soil.ready,this.sky.ready,this.debris.ready,forest,light])
   }
   update(w:World,camera:T.PerspectiveCamera,events:Signal[]=[],following=!w.observer){
     this.soil.update(camera.position)

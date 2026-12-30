@@ -20,7 +20,7 @@ export const localRays=probe+surfaceRead+`
   float metricZ(vec2 uv){
     return perspectiveDepth(uv,textureLod(cameraDepth,uv,0.).x);
   }
-  vec3 surfaceReflection(vec3 col,vec3 origin,vec3 ray,vec3 n,float r,float f){
+  vec3 surfaceReflection(vec3 col,vec3 p,vec3 origin,vec3 ray,vec3 n,float r,float f){
     float z=origin.z;
     float amount=rayQuality.x*(1.-smoothstep(.294,.524,r))*(1.-smoothstep(11.,27.,z));
     if(amount<.009)return col;
@@ -69,6 +69,7 @@ export const localRays=probe+surfaceRead+`
         float fresnel=f+(max(f,1.-r)-f)*pow(1.-clamp(nv,.0,1.),5.);
         float visibility=.94-.66*r;
         vec3 env=radiance(normalize(mix(reflected,n,r*r*r*r)),r);
+        env*=skySpecular(reflected,valleyLight(p+n*.46+vec3(.0,.31,.0)),r);
         vec3 delta=(min(incoming,vec3(6.))-env)*fresnel*visibility;
         return col+max(-col*.411,delta)*(amount*confidence);
       }
@@ -104,6 +105,6 @@ export const localRays=probe+surfaceRead+`
     vec3 n=unfold(m.xy);
     vec3 origin=vec3((screen*2.-1.)*z,z);
     c*=mix(1.,sunContact(origin,n,jitter),cloudSun(p));
-    return surfaceReflection(c,origin,ray,n,m.b,reflectance(m.a));
+    return surfaceReflection(c,p,origin,ray,n,m.b,reflectance(m.a));
   }
 `
