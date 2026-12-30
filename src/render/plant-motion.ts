@@ -3,10 +3,8 @@
 // struck by a foot or a leaf pushed aside by the moving camera.
 export const plantMotion=`
   attribute vec2 flex;
-  #ifndef GROUND_LAYER
-    attribute vec3 treeBand;
-    flat out vec2 crownBlend;
-  #endif
+  attribute vec4 treeBand;
+  flat out vec3 crownBlend;
   #if defined(SURFACE_MOTION) && defined(CUTTINGS)
     attribute mat4 oldStem;
   #endif
@@ -143,15 +141,14 @@ export const plantMotion=`
     #ifdef USE_INSTANCING
       plant*=instanceMatrix;
     #endif
-    #ifndef GROUND_LAYER
-      float edge=treeBand.y;
-      crownBlend=vec2(-1.,edge);
-      if(edge!=.0){
-        vec3 centre=plant[3].xyz+vec3(.0,treeBand.x+.063,.0);
-        float d=distance(eyeGuard.xyz,centre);
-        crownBlend.x=clamp(.5+(d-abs(edge))*.5*treeBand.z,.0,1.);
-      }
-    #endif
+    float edge=treeBand.y;
+    crownBlend=vec3(-1.,edge,.0);
+    if(edge!=.0||treeBand.w>.0){
+      vec3 centre=plant[3].xyz+vec3(.0,treeBand.x,.0);
+      float d=distance(eyeGuard.xyz,centre);
+      if(edge!=.0)crownBlend.x=clamp(.5+(d-abs(edge))*.5*treeBand.z,.0,1.);
+      if(treeBand.w>.0)crownBlend.z=smoothstep(.79*treeBand.w,treeBand.w,d);
+    }
     mat3 basis=mat3(plant);
     vec3 scale2=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
     vec3 world=(plant*vec4(local,1.)).xyz;

@@ -59,7 +59,7 @@ class Stream extends Instances {
     super(parent,g,m,n,cast,depth)
     this.mesh.layers.set(1)
     if(blend){
-      this.band=new T.InstancedBufferAttribute(new Float32Array(this.max*3),3).setUsage(T.DynamicDrawUsage)
+      this.band=new T.InstancedBufferAttribute(new Float32Array(this.max*4),4).setUsage(T.DynamicDrawUsage)
       g.setAttribute('treeBand',this.band)
     }
     if(cast){
@@ -77,7 +77,7 @@ class Stream extends Instances {
   // Capacity is the first page size, not a visibility limit. A densely
   // populated river bank can fill a page even behind the player. Recycle
   // overflow pages instead of dropping the plants at the end of the list.
-  place(base:T.Matrix4,tint:T.Color,centre:number,edge:number,radius:number):void{
+  place(base:T.Matrix4,tint:T.Color,centre:number,edge:number,radius:number,vanish:number):void{
     if(this.mesh.count>=this.max){
       if(!this.overflow){
         const m=this.mesh
@@ -88,10 +88,10 @@ class Stream extends Instances {
         part.mesh.layers.mask=m.layers.mask
         this.overflow=part
       }
-      this.overflow.place(base,tint,centre,edge,radius)
+      this.overflow.place(base,tint,centre,edge,radius,vanish)
       return
     }
-    this.band?.setXYZ(this.mesh.count,centre,edge,1/radius)
+    this.band?.setXYZW(this.mesh.count,centre,edge,1/radius,vanish)
     super.add(base,tint)
   }
   override end(){
@@ -100,7 +100,7 @@ class Stream extends Instances {
     if(!this.mesh.count)return
     if(this.band){
       this.band.clearUpdateRanges()
-      this.band.addUpdateRange(0,this.mesh.count*3)
+      this.band.addUpdateRange(0,this.mesh.count*4)
       this.band.needsUpdate=true
     }
     if(this.mesh.castShadow){
@@ -136,10 +136,10 @@ export class Batches extends Stream {
     this.light?.begin()
     this.reflected?.begin()
   }
-  select(mask:number,base:T.Matrix4,tint:T.Color,centre=0,edge=0,radius=1){
-    if(mask&1)this.place(base,tint,centre,edge,radius)
-    if(mask&2)this.reflected?.place(base,tint,centre,edge,radius)
-    if(mask&4)this.light?.place(base,tint,centre,edge,radius)
+  select(mask:number,base:T.Matrix4,tint:T.Color,centre=0,edge=0,radius=1,vanish=0){
+    if(mask&1)this.place(base,tint,centre,edge,radius,vanish)
+    if(mask&2)this.reflected?.place(base,tint,centre,edge,radius,vanish)
+    if(mask&4)this.light?.place(base,tint,centre,edge,radius,vanish)
   }
   override end(){
     super.end()

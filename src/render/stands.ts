@@ -25,7 +25,7 @@ export class Cuttings extends Instances {
     this.mesh.geometry.setAttribute('oldStem',this.history)
     // The depth program is shared with the crowns. A cut shoot never
     // switches detail while it is being moved into an animal's mouth.
-    this.mesh.geometry.setAttribute('treeBand',new T.InstancedBufferAttribute(new Float32Array(3),3,false,this.max))
+    this.mesh.geometry.setAttribute('treeBand',new T.InstancedBufferAttribute(new Float32Array(4),4,false,this.max))
   }
   override begin(){
     super.begin()
@@ -125,7 +125,7 @@ function geometry({streams,index}:Timber){
 }
 
 function distribute(set:FormSet,tree:Stand,mask:number,tier:number,edge=0,radius=1){
-  const centre=.61*tree.loc.height
+  const centre=.61*tree.loc.height+.063
   set.trunks[tier].select(mask,tree.base,tree.trunk,centre,edge,radius)
   set.crowns[tier].select(mask,tree.base,tree.tint,centre,edge,radius)
 }

@@ -13,16 +13,16 @@ import type { World } from '../sim/world.ts'
 // representations differ. Both representations see the same phase at
 // a pixel, so overlapping needles neither double up nor leave pinholes.
 const coverage=`
-  #ifndef GROUND_LAYER
-    flat in vec2 crownBlend;
-  #endif
+  flat in vec3 crownBlend;
   void crownCoverage(){
-    #ifndef GROUND_LAYER
-      if(crownBlend.x>=.0){
-        float order=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-        if((order<crownBlend.x)!=(crownBlend.y<.0))discard;
-      }
-    #endif
+    if(crownBlend.z>.0){
+      float end=fract(52.9829189*fract(dot(floor(gl_FragCoord.yx),vec2(.06711056,.00583715))));
+      if(end<crownBlend.z)discard;
+    }
+    if(crownBlend.x>=.0){
+      float order=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+      if((order<crownBlend.x)!=(crownBlend.y<.0))discard;
+    }
   }
 `
 

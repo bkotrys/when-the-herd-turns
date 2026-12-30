@@ -55,7 +55,7 @@ test('extra pages retain every transform and can be reused after a sparse frame'
   streams.split(streams,true)
   const emit=(count:number)=>{
     streams.begin()
-    for(let i=0;i<count;i++)streams.select(7,new T.Matrix4().makeTranslation(i,0,0),new T.Color(),i,.45)
+    for(let i=0;i<count;i++)streams.select(7,new T.Matrix4().makeTranslation(i,0,0),new T.Color(),i,.45,2,11+i)
     streams.end()
     for(const mode of [1,2,4]){
       const ids:number[]=[]
@@ -68,7 +68,10 @@ test('extra pages retain every transform and can be reused after a sparse frame'
         for(let i=0;i<obj.count;i++){
           const mat=new T.Matrix4()
           obj.getMatrixAt(i,mat)
-          assert.equal(obj.geometry.getAttribute('treeBand').getX(i),mat.elements[12])
+          const band=obj.geometry.getAttribute('treeBand')
+          assert.equal(band.getX(i),mat.elements[12])
+          assert.equal(band.getZ(i),.5)
+          assert.equal(band.getW(i),11+mat.elements[12])
           ids.push(mat.elements[12])
         }
         if(obj.castShadow){

@@ -17,8 +17,8 @@ export function tinyPlant(type:LowPlant,tier:Tier){
       const q=polar(dir,.17+.247*u(),.067+u()*(outer?.117:.263))
       const width=.126+u()*.172
       const color=outer?pigment(.86+.24*u(),1.42,.951,.67):pigment(1.34+.316*u(),.882,1.197,.74)
-      if(!near&&(i%2===0||tier===2&&i%3!==1))continue
-      g.frond(i%3===0?4:5,p,q,width,.053,dir*.681,color,near?2:1,0,.33,.041,.016)
+      if(!near&&(i%3===2||tier===2&&i%3!==1))continue
+      g.frond(i%3===0?4:5,p,q,width*(near?1:tier===1?1.128:1.56),.053,dir*.681,color,near?2:1,0,.33,.041,.016)
     }
   }else if(type==='litter'){
     for(let i=0;i<14;i++){
@@ -30,9 +30,10 @@ export function tinyPlant(type:LowPlant,tier:Tier){
       const curl=.009+.061*u()**1.8
       const tint=pigment(.64+u()*1.16,2.127+u()*.692,.642+.336*u(),.422)
       const angle=(u()-.5)*.728
-      if(!near&&i%3!==0||tier===2&&i>8)continue
+      if(!near&&(i%3===1||tier===2&&i%3===2))continue
       const texture=i===0?1:i===6?4:i%3===1?9:6
-      g.frond(texture,p,tip,size*(texture<5?.818:.517),curl,angle,tint,near?3:2,.156,.53,.003,.001,i%2===0)
+      const width=size*(texture<5?.818:.517)*(near?1:tier===1?1.13:1.47)
+      g.frond(texture,p,tip,width,curl,angle,tint,near?3:2,near?.156:0,.53,.003,.001,i%2===0)
     }
   }else if(type==='sprout'){
     for(let k=0;k<4;k++){
@@ -47,8 +48,9 @@ export function tinyPlant(type:LowPlant,tier:Tier){
         const curl=.043+.014*u()
         const variation=.241+u()*.994
         const leaf=pigment(.881+rise*.66,.93+.233*variation,1.12,.82+.265*variation)
-        if(!near&&(j%2!==0||tier===2&&k>1))continue
-        g.frond(j%4===0?9:6,base,tip,radius*.612,curl,.53*Math.sin(angle),leaf,near?3:1,.17,.479,.03,.021,j%2===0)
+        if(!near&&(j%3===2||tier===2&&j%3===1))continue
+        g.frond(j%4===0?9:6,base,tip,radius*(near?.612:tier===1?.781:.943),curl,.53*Math.sin(angle),
+          leaf,near?3:1,.17,.479,.03,.021,j%2===0)
       }
     }
   }else{
@@ -60,10 +62,10 @@ export function tinyPlant(type:LowPlant,tier:Tier){
       const radius=.058*(1-j/9)+.013*u()
       const p=polar(angle,.082*Math.sqrt(j),-.018)
       const tip=p.clone().add(polar(angle,.019,radius*1.991))
-      if(tier===2&&j>2||tier===1&&j>4)continue
+      if(tier===2&&j>4||tier===1&&j>5)continue
       const stalk=pigment(2.412,1.89,1.261,1.963)
       const hat=pigment(1.83,2.22+u()*.486,.812,.529)
-      const sides=near?8:5
+      const sides=near?8:tier===1?5:4
       g.limb([p,tip],[radius*.253,radius*.151],sides,stalk,0)
       const rim=tip.clone().add(V(0,-radius*.117,0))
       g.limb([tip,rim],[radius*.14,radius],sides,stalk,0)

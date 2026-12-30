@@ -25,7 +25,7 @@ type Clump={
   food?:Food
   ledge?:boolean
 }
-const beds={
+export const beds={
   cycad:[36,63,148],fern:[22,47,83],bank:[23,48,116],bay:[27,61,141],
   lotus:[21,36,64],rush:[16,35,69],weed:[12,19,41],horsetail:[17,28,66],
   litter:[6.5,11,15],scale:[10,17,26],caps:[7,12,16],sprout:[7,13,22],hanging:[27,67,133]
@@ -50,10 +50,10 @@ function geometry(type:Plant,tier:Tier){
       const point=V(side,u()*.17,.22+.38*u())
       const tip=V(point.x+.127*(u()-.5),-.7-u()*2.694,point.z+.243*u())
       const hue=pigment(.641+u()*.47,.959,1.073,.821)
-      const width=.33+.277*u()
-      if(!near&&(i%2===1||!mid&&i%3!==0))continue
+      const width=(.33+.277*u())*(near?1:mid?1.071:1.16)
+      if(!near&&(i%3===2||!mid&&i%3!==0&&i!==4))continue
       g.frond(5,root,point,width,.19,.319*i,hue,near?3:1,.221,.313,.031,.023)
-      g.frond(5,point,tip,width*(near?1:1.284),.14,.962*i,hue,near?5:mid?3:1,.163,.393,.013,.141)
+      g.frond(5,point,tip,width*(near?1:1.168),.14,.962*i,hue,near?5:mid?2:1,.163,.393,.013,.141)
       g.frond(4,root,point.clone().add(V(.21,.57,.53)),.576,.62,i*.48,hue,near?4:1,.213,.731,.019,.082)
     }
   }else if(type==='cycad'||type==='fern'||type==='lotus'){
@@ -77,7 +77,7 @@ function geometry(type:Plant,tier:Tier){
       const hue=old?pigment(.813,1.31,.731,.382):pigment(.71+.53*u()+.173*t,1,.92,.78)
       if(!near&&(mid?i%3===0:i%3!==1))continue
       const slot=palm?3:broad?(i%2===0?6:9):4
-      const spread=width*(near?1:mid?1.164:1.55)
+      const spread=width*(near?1:mid?1.164:broad?1.784:palm?1.55:1.731)
       g.frond(slot,p,q,spread,arch,roll,hue,near?7:mid?3:2,folds,twist,.016,.083,i%2===1)
     }
     if(palm){
@@ -103,14 +103,17 @@ function geometry(type:Plant,tier:Tier){
     }
   }else if(type==='horsetail'){
     // A ribbed spore stem and nine whorls of progressively smaller shoots.
-    const stars=near?4:mid?3:2
+    const stars=tier===2?3:4
     for(let k=0;k<stars;k++){
       const base=polar(k*2.361,.138+.236*u(),-.039)
       const tip=base.clone().add(polar(k*2.66,.111,1.154+.466*u()))
       const color=pigment(.726+.337*u(),.841,1,.741)
       if(!near){
-        for(let face=0;face<2;face++)g.frond(7,base,tip,.071,.02,face*1.571,color,1,0,0,.035,.017)
-        g.frond(4,base,tip,.346,.044,k*.736,pigment(.961),mid?2:1,0)
+        // Consume the same nine whorls of seven twigs as the close stem.
+        // The next stem then grows in the same place in all three views.
+        for(let i=0;i<63;i++)u()
+        for(let face=0;face<2;face++)g.frond(7,base,tip,.078,.0,face*1.571,color,1,0,0,.035,.017)
+        g.frond(4,base,tip,mid?.38:.459,.044,k*.736,pigment(.961),mid?2:1,0)
         continue
       }
       const first=g.texcoords.length
@@ -152,7 +155,7 @@ function geometry(type:Plant,tier:Tier){
     const reed=type==='bank'
     const litter=type==='weed'
     const n=reed?28:litter?9:14
-    const count=near?n:mid?5:3
+    const count=near?n:mid?reed?8:5:3
     for(let i=0;i<count;i++){
       const a=i*2.41
       const offset=polar(a,u()*(litter?.214:.358),-.024)
@@ -166,7 +169,8 @@ function geometry(type:Plant,tier:Tier){
       const k=.837+.478*u()
       const col=dead?pigment(k,1.223,.794,.431):pigment(k,.833,.956,.773)
       const roll=(u()-.5)*TAU
-      g.frond(wide?8:7,offset,tip,width,h,roll,col,near&&!litter?4:1,
+      const spread=width*(near?1:mid?1.074:1.154)
+      g.frond(wide?8:7,offset,tip,spread,h,roll,col,near&&!litter?4:mid&&wide&&!litter?2:1,
         .0,.35,.056,reed?.116:.086,i%2===0)
     }
   }
@@ -178,7 +182,7 @@ function plantBounds(o:Clump,box:T.Box3){
   const r=o.height*(o.plant==='hanging'?4.3:2.79)+.39
   box.min.set(o.x-r,o.y-r,o.z-r)
   box.max.set(o.x+r,o.y+r,o.z+r)
-  return beds[o.plant][2]*(.894+.23*o.shape)
+  return beds[o.plant][2]*(.894+.23*o.shape)+.71
 }
 type PlantPose={height:number;colour:T.Color;upright:T.Quaternion;lean?:T.Quaternion}
 const yRotation=V(0,1,0)
@@ -376,7 +380,7 @@ export class Groundcover {
     for(const key of layers){
       const plots:Batches[]=this.sets[key]=[]
       for(const tier of [0,1,2] as const){
-        const set=new Batches(this.patch,geometry(key,tier),leaves.fronds,grades[key][tier])
+        const set=new Batches(this.patch,geometry(key,tier),leaves.fronds,grades[key][tier],true)
         set.mesh.name=key+' '+tier
         set.mesh.renderOrder=1
         plots.push(set)
@@ -427,22 +431,18 @@ export class Groundcover {
       const d2=x*x+z*z+dy*dy
       const limits=beds[o.plant]
       const far=(Math.min(14,limits[2])+Math.max(0,limits[2]-14)*this.reach)*(.894+.23*o.shape)
-      if(d2>far*far)return
+      if(d2>(far+.71)*(far+.71))return
       const d=Math.sqrt(d2)
-      const v=(d+Math.max(0,d-8)*(1/this.reach-1))*(1.09-.193*o.shape)
-      const tier=v<limits[0]?0:v<limits[1]?1:2
-      const group=this.sets[o.plant][tier]
       if(o.pose===undefined)o.pose=this.root(o)
       const pose=o.pose
       if(!pose)return
       let h=pose.height
       if(o.food)h*=.238+.762*o.food.amount/o.food.initial
       const width=h*(.814+.394*o.shape)
-      const extent=Math.max(.001,1-smooth(.79*far,far,d))
+      const vanish=d>.79*far-.71?far:0
       const dx=o.x,dz=o.z
       const micro=limits[2]<30
-      const fringe=micro?Math.sqrt(extent):1
-      scale.set(width*fringe,h*extent,width*(.714+.48*o.hue)*fringe)
+      scale.set(width,h,width*(.714+.48*o.hue))
       place.set(o.x,o.y-(micro?.004:.031*h+.015),o.z)
       let orientation=pose.upright
       if(d<37&&!o.ledge){
@@ -455,7 +455,25 @@ export class Groundcover {
         orientation=d<=31?pose.lean:q.slerpQuaternions(pose.lean,pose.upright,smooth(31,37,d))
       }
       mat.compose(place,orientation,scale)
-      group.select(mask,mat,pose.colour)
+      const plots=this.sets[o.plant]
+      // Express the quality-scaled breakpoints in metres. Only clumps
+      // that could be blending before the next visibility update need
+      // two representations. Their fragments use complementary masks.
+      const bias=1/(1.09-.193*o.shape)
+      const first=limits[0]*bias
+      const near=Math.min(8,first)+Math.max(0,first-8)*this.reach
+      const middle=8+(limits[1]*bias-8)*this.reach
+      const room=Math.max(.31,.5*(middle-near)-.72)
+      const fade=Math.min(room,micro?1.32:Math.min(2.74,.35+.087*near))
+      const distant=Math.min(room,micro?1.49:Math.min(3.92,.56+.064*middle))
+      const centre=o.y-place.y
+      if(Math.abs(d-near)<fade+.71){
+        plots[0].select(mask,mat,pose.colour,centre,near,fade,vanish)
+        plots[1].select(mask,mat,pose.colour,centre,-near,fade,vanish)
+      }else if(Math.abs(d-middle)<distant+.71){
+        plots[1].select(mask,mat,pose.colour,centre,middle,distant,vanish)
+        plots[2].select(mask,mat,pose.colour,centre,-middle,distant,vanish)
+      }else plots[d<near?0:d<middle?1:2].select(mask,mat,pose.colour,centre,0,1,vanish)
     }
     for(const o of this.colonies.grazing){
       plantBounds(o,foodBounds)
