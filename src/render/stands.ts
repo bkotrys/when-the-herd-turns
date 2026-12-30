@@ -2,7 +2,7 @@ import * as T from 'three'
 import { clamp, hash, random, TAU } from '../math.ts'
 import type { World } from '../sim/world.ts'
 import type { Food, Habitat, Obstacle } from '../sim/habitat.ts'
-import { Branches, V, polar, curved, at, pigment, type Tier } from './botany.ts'
+import { Branches, V, polar, curved, at, pigment } from './botany.ts'
 import { type Leaves } from './leaves.ts'
 import { standard, type Form } from './trees.ts'
 import type {Canopy,Plan,Timber} from './grove-worker.ts'
@@ -30,10 +30,10 @@ export class Instances {
   }
   // Geometry below the water plane is clipped after vertex shading.
   // Reuse the instance streams and a lighter silhouette for that pass.
-  reflectWith(shape:Instances){
+  reflectWith(shape:Instances,geometry=shape.mesh.geometry){
     const main=this.mesh
     main.layers.set(1)
-    const mirror=this.mirrored=new T.InstancedMesh(shape.mesh.geometry,main.material,0)
+    const mirror=this.mirrored=new T.InstancedMesh(geometry,main.material,0)
     mirror.layers.set(2)
     mirror.instanceMatrix=main.instanceMatrix
     mirror.instanceColor=main.instanceColor
@@ -78,6 +78,9 @@ export class Cuttings extends Instances {
   constructor(...args:ConstructorParameters<typeof Instances>){
     super(...args)
     this.mesh.geometry.setAttribute('oldStem',this.history)
+    // The depth program is shared with the crowns. A cut shoot never
+    // switches detail while it is being moved into an animal's mouth.
+    this.mesh.geometry.setAttribute('treeBand',new T.InstancedBufferAttribute(new Float32Array(3),3,false,this.max))
   }
   override begin(){
     super.begin()
@@ -138,12 +141,11 @@ type Stand={
   base:T.Matrix4
   tint:T.Color
   trunk:T.Color
-  tier:Tier
 }
 type FormSet={
   group:Stand[]
-  trunks:Instances[]
-  crowns:Instances[]
+  trunks:TreeBatch[]
+  crowns:TreeBatch[]
 }
 function instance(form:Form,o:Obstacle):Stand{
   const [height,r]=standard[form]
@@ -159,7 +161,7 @@ function instance(form:Form,o:Obstacle):Stand{
   if(cold)col.multiply(new T.Color(.968,.861,1.053))
   if(o.seed%13===1)col.multiply(new T.Color(1.23,.971,.633))
   const trunk=new T.Color(.813+q*.34,.778+q*.279,.74+q*.306).multiplyScalar(.69+.489*hash(o.seed,11))
-  return {loc:o,base:transform,tint:col,trunk,tier:2}
+  return {loc:o,base:transform,tint:col,trunk}
 }
 function select(o:Obstacle):Form|undefined{
   if(o.fork)return 'fork'
@@ -174,6 +176,45 @@ function geometry({streams,index}:Timber){
   for(const s of streams)g.setAttribute(s.name,new T.BufferAttribute(s.array,s.size))
   g.setIndex(new T.BufferAttribute(index,1))
   return g
+}
+
+// The same exposure is used by the trunk, needles, reflections and
+// shadow pass. Keep the two adjacent tiers resident during a transition.
+// The GPU updates coverage even between two CPU visibility checks.
+class TreeBatch extends Instances {
+  private band=new T.InstancedBufferAttribute(new Float32Array(this.max*3),3).setUsage(T.DynamicDrawUsage)
+  constructor(...args:ConstructorParameters<typeof Instances>){
+    super(...args)
+    this.mesh.geometry.setAttribute('treeBand',this.band)
+  }
+  override reflectWith(shape:Instances){
+    // Share immutable vertices and indices, but use the main view's
+    // instance stream. A coarser mirror tier has a different batch size.
+    const source=shape.mesh.geometry
+    const copy=new T.BufferGeometry()
+    copy.setIndex(source.index)
+    for(const [key,attribute] of Object.entries(source.attributes))copy.setAttribute(key,attribute)
+    copy.setAttribute('treeBand',this.band)
+    super.reflectWith(shape,copy)
+  }
+  place(base:T.Matrix4,tint:T.Color,centre:number,edge=0,radius=1){
+    if(this.mesh.count>=this.max)return
+    this.band.setXYZ(this.mesh.count,centre,edge,1/radius)
+    super.add(base,tint)
+  }
+  override end(){
+    super.end()
+    if(!this.mesh.count)return
+    this.band.clearUpdateRanges()
+    this.band.addUpdateRange(0,this.mesh.count*3)
+    this.band.needsUpdate=true
+  }
+}
+
+function distribute(set:FormSet,tree:Stand,tier:number,edge=0,radius=1){
+  const centre=.61*tree.loc.height
+  set.trunks[tier].place(tree.base,tree.trunk,centre,edge,radius)
+  set.crowns[tier].place(tree.base,tree.tint,centre,edge,radius)
 }
 
 export class Forest {
@@ -208,12 +249,12 @@ export class Forest {
   private constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat,groups:{group:Stand[]}[],shapes:Canopy){
     this.group.name='Conifers, flood forest and tree ferns'
     for(const [index,{group}] of groups.entries()){
-      const trunks:Instances[]=[],crowns:Instances[]=[]
+      const trunks:TreeBatch[]=[],crowns:TreeBatch[]=[]
       for(const tier of [0,1,2] as const){
         const {wood,green}=shapes[index][tier]
-        const n=Math.min(group.length,[58,128,852][tier])
-        trunks.push(new Instances(this.group,geometry(wood),leaves.wood,n,tier<2,leaves.woodShadow))
-        crowns.push(new Instances(this.group,geometry(green),leaves.needles,n,tier<2,leaves.shadow))
+        const n=group.length
+        trunks.push(new TreeBatch(this.group,geometry(wood),leaves.wood,n,tier<2,leaves.woodShadow))
+        crowns.push(new TreeBatch(this.group,geometry(green),leaves.needles,n,tier<2,leaves.shadow))
       }
       for(const row of [trunks,crowns]){
         row[0].reflectWith(row[1])
@@ -238,16 +279,25 @@ export class Forest {
         const {group,trunks,crowns}=set
         for(let i=0;i<3;i++){trunks[i].begin();crowns[i].begin()}
         for(const entry of group){
-          const {loc:o,base,tint,trunk}=entry
+          const o=entry.loc
           centre.set(o.x,o.y+.61*o.height,o.z).sub(p)
           const d=centre.length()
           if(d>260+162*this.reach||d>75&&(centre.x*focus.x+centre.z*focus.z+Math.abs(centre.y*focus.y)+.78*o.height+9)<edge*horizontal*d)continue
-          if(o.height<7&&d>197)continue
-          const hi=11+(10+o.height*.91)*this.reach+(entry.tier===0?3.3:0)
-          const med=24+(34+o.height*2.813)*this.reach+(entry.tier===1?7.4:0)
-          const tier=entry.tier=d<hi||o.fork&&d<66?0:d<med?1:2
-          trunks[tier].add(base,trunk)
-          crowns[tier].add(base,tint)
+          const far=o.height<7?197:260+162*this.reach
+          if(d>far)continue
+          const hi=o.fork?66:11+(10+o.height*.91)*this.reach
+          const med=Math.max(hi+18,24+(34+o.height*2.813)*this.reach)
+          const near=2.53+1.66*this.reach,middle=3.92+3.46*this.reach
+          // 0.8 m margin covers the maximum squared movement of .583
+          // before the next cull. Signs select complementary coverage.
+          if(Math.abs(d-hi)<near+.8){
+            distribute(set,entry,0,hi,near)
+            distribute(set,entry,1,-hi,near)
+          }else if(Math.abs(d-med)<middle+.8){
+            distribute(set,entry,1,med,middle)
+            distribute(set,entry,2,-med,middle)
+          }else if(d>far-27)distribute(set,entry,2,far-13.5,12)
+          else distribute(set,entry,d<hi?0:d<med?1:2)
         }
         for(let i=0;i<3;i++){trunks[i].end();crowns[i].end()}
       }

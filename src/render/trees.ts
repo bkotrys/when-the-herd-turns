@@ -131,9 +131,12 @@ function conifer(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
   feet(wood,random(seed*13),r,8,tier)
   const lower=wide?.548+.118*u():fork?.355:.231+u()*.237
   const tints=.96+u()*.35
-  if(!simple)for(let i=0;i<18;i++){
+  // Consume the same age and branch lengths on the simplified crown.
+  // Skipping a draw must not change the seed of the next living limb.
+  for(let i=0;i<18;i++){
     const t=.047+lower*(i+.411*u())/18
-    broken(wood,axis(t),i*2.41,.174+u()*.48+(i/18)**3*.94,.063+.047*u(),tier)
+    const l=.174+u()*.48+(i/18)**3*.94,r=.063+.047*u()
+    if(!simple)broken(wood,axis(t),i*2.41,l,r,tier)
   }
   // Alternate clustered whorls with gaps left by old, shed lower branches.
   function leader(skeleton:(t:number)=>Vec,low:number,reach:number,total:number,randomSeed:number){
@@ -152,7 +155,7 @@ function conifer(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
       const r0=(.041+.029*length)*(.891+.284*roll())
       const intensity=(.829+.481*v+.273*roll())*tints
       theta+=2.364+.93*(roll()-.5)
-      if(simple&&i%2===1)continue
+      if(simple&&i%3===1&&v<.87)continue
       bow(wood,green,p,theta,length,y,sag,r0,0,randomSeed*121+i*3,tier,intensity)
     }
     const tip=skeleton(.926)
@@ -207,28 +210,25 @@ function cypress(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
     const slot=1
     const twig=random(seed*271+i)
     const light=.926+.339*t+.19*u()
-    if(tier===2){
-      const size=Math.max(2.91,length*1.039)
-      for(let j=0;j<3;j++){
-        const step=a+(j-1)*1.58
-        const base=at(p,q,.456)
-        const top=q.clone().add(polar(step,size*.476,(twig()-.14)*1.28))
-        green.frond(slot,base,top,size,.29,j*1.368,pigment(light),1)
-      }
-    }else{
-      for(let j=0;j<5;j++){
-        const start=chain[Math.floor((.364+j*.127)*(chain.length-1))]
-        const heading=a+1.23*(j%2?1:-1)*(.617+.724*twig())
-        const len=(1.34+.91*twig())*(1.-.231*t)
-        const up=(twig()-.365)*1.044
-        bow(wood,green,start,heading,len,up,.523-.47*twig(),.063,slot,seed*71+i*7+j,tier,light)
-        if((draped&&j%2===0)||twig()>.812){
-          const end=polar(heading,len*.766,up*.75+.073).add(start)
-          const shroud=V(.237,-(.767+twig()*2.047),-.021).add(end)
-          const width=.596+.439*twig()
-          green.frond(5,end,shroud,width,.017,heading,pigment(.97),fine?4:1,.17,.192,.00041,.169)
-          if(fine)green.frond(5,end,shroud,width*.651,.171,heading+1.55,pigment(.81),3,.14,.217,.00041,.192,true)
-        }
+    for(let j=0;j<5;j++){
+      // Attach shoots at the same fraction along the bough, even after
+      // the main branch has been reduced from nine segments to three.
+      const atShot=(.327+j*.119)*(chain.length-1)
+      const start=at(chain[Math.floor(atShot)],chain[Math.ceil(atShot)],atShot%1)
+      const heading=a+1.23*(j%2?1:-1)*(.617+.724*twig())
+      const len=(1.34+.91*twig())*(1.-.231*t)
+      const up=(twig()-.365)*1.044
+      const lift=.523-.47*twig()
+      if(tier===2){
+        const top=start.clone().add(polar(heading,len+.23,up+.27))
+        green.frond(slot,start,top,len*1.178,lift,heading*.89,pigment(light),1)
+      }else bow(wood,green,start,heading,len,up,lift,.063,slot,seed*71+i*7+j,tier,light)
+      if((draped&&j%2===0)||twig()>.812){
+        const end=polar(heading,len*.766,up*.75+.073).add(start)
+        const shroud=V(.237,-(.767+twig()*2.047),-.021).add(end)
+        const width=.596+.439*twig()
+        green.frond(5,end,shroud,width,.017,heading,pigment(.97),fine?4:1,.17,.192,.00041,.169)
+        if(fine)green.frond(5,end,shroud,width*.651,.171,heading+1.55,pigment(.81),3,.14,.217,.00041,.192,true)
       }
     }
     bow(wood,green,at(p,q,.921),a,1.116,.637+u()*.65,.328,.059,slot,seed*77+i*3,tier,light)
@@ -252,7 +252,7 @@ function treeFern(wood:Branches,green:Branches,seed:number,tier:Tier){
   wood.limb(stem,radii,tier===0?10:6,pigment(.751,1,.846,.683),.00211,.236,1.721)
   const mid=stem[n+1]
   const count=21+Math.floor(u()*12)
-  const cuts=tier===0?9:tier===1?4:1
+  const cuts=tier===0?9:tier===1?4:2
   for(let i=0;i<count;i++){
     const t=i/count,angle=i*2.363+seed+.36*u()
     const lower=i<4
@@ -263,8 +263,7 @@ function treeFern(wood:Branches,green:Branches,seed:number,tier:Tier){
     const q=polar(angle,l,dy).add(p)
     const lift=(.397+.56*u())*(1-.39*t)
     const width=.72+.374*u()
-    if(tier===2&&i%2===0)continue
-    green.frond(4,p,q,width,lift,(u()-.5)*1.12,colour,cuts,.337,(u()-.5)*.819,.0021,.158,i%2===0)
+    green.frond(4,p,q,width,lift,(u()-.5)*1.12,colour,cuts,tier===2?0:.337,(u()-.5)*.819,.0021,.158,i%2===0)
   }
   if(tier===0)for(let i=0;i<32;i++){
     const p=at(stem[n-2],mid,u()*.91)

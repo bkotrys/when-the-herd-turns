@@ -8,10 +8,31 @@ import type { Rig } from './pose.ts'
 import type { Prints } from './prints.ts'
 import type { World } from '../sim/world.ts'
 
+// A complementary screen door changes only the fragments where the
+// representations differ. Both representations see the same phase at
+// a pixel, so overlapping needles neither double up nor leave pinholes.
+const coverage=`
+  #ifndef GROUND_LAYER
+    flat in vec2 crownBlend;
+  #endif
+  void crownCoverage(){
+    #ifndef GROUND_LAYER
+      if(crownBlend.x>=.0){
+        float order=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+        if((order<crownBlend.x)!=(crownBlend.y<.0))discard;
+      }
+    #endif
+  }
+`
+
 // Colour and shadows share a world-space bend. Stiff stems move slowly while
 // free ends flutter in gusts. Low shoots part under bodies and planted feet.
 const wind=skyParams+`
   attribute vec2 flex;
+  #ifndef GROUND_LAYER
+    attribute vec3 treeBand;
+    flat out vec2 crownBlend;
+  #endif
   #if defined(SURFACE_MOTION) && defined(CUTTINGS)
     attribute mat4 oldStem;
   #endif
@@ -27,6 +48,15 @@ const wind=skyParams+`
     mat4 plant=modelMatrix;
     #ifdef USE_INSTANCING
       plant*=instanceMatrix;
+    #endif
+    #ifndef GROUND_LAYER
+      float edge=treeBand.y;
+      crownBlend=vec2(-1.,edge);
+      if(edge!=.0){
+        vec3 centre=plant[3].xyz+vec3(.0,treeBand.x+.063,.0);
+        float d=distance(eyeGuard.xyz,centre);
+        crownBlend.x=clamp(.5+(d-abs(edge))*.5*treeBand.z,.0,1.);
+      }
     #endif
     mat3 basis=mat3(plant);
     vec3 scale2=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
@@ -180,7 +210,7 @@ const blades=wind+vary+`
     gl_Position=projectionMatrix*viewMatrix*worldPosition;
   }
 `
-const chlorophyll=footprint+skyParams+vary+probe+dielectric+`
+const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+`
   #include <common>
   #include <packing>
   #include <shadowmap_pars_fragment>
@@ -215,6 +245,7 @@ const chlorophyll=footprint+skyParams+vary+probe+dielectric+`
     float cutoff=mix(.454,.286,smoothstep(12.,86.,dist));
     float width=clamp(.65*fwidth(leaf.a),.191,.386);
     if(leaf.a<max(.093,cutoff-width))discard;
+    crownCoverage();
     // Keep an aperture through foliage crossing the lens.
     vec3 guard=location-eyeGuard.xyz;
     float along=dot(guard,aimGuard.xyz);
@@ -402,9 +433,10 @@ export class Leaves {
             stem=position;
             barkUp=inverseTransformDirection(transformedNormal,viewMatrix);
           `)
-        shader.fragmentShader=skyParams+woodVary+fadeShadows(shader.fragmentShader,'barkWorld')
+        shader.fragmentShader=skyParams+coverage+woodVary+fadeShadows(shader.fragmentShader,'barkWorld')
           .replace('#include <color_fragment>',`
             #include <color_fragment>
+            crownCoverage();
             vec2 uvWood=vec2(dot(barkWorld.xz,vec2(.097,.066)),barkWorld.y*.106);
             vec3 moss=texture2D(worldNoise,uvWood).gab;
             float age=clamp(.418-.073*stem.y+.201*max(.0,barkUp.y),0.,1.);
@@ -431,8 +463,11 @@ export class Leaves {
         depth.customProgramCacheKey=()=>depth===this.groundShadow?'ground wind':'trunk wind'
         depth.onBeforeCompile=shader=>{
           Object.assign(shader.uniforms,this.uniforms)
-          shader.vertexShader=(depth===this.groundShadow?'#define GROUND_LAYER\n':'')+wind+shader.vertexShader
+          const layer=depth===this.groundShadow?'#define GROUND_LAYER\n':''
+          shader.vertexShader=layer+wind+shader.vertexShader
             .replace('#include <begin_vertex>', 'vec3 transformed=bendPlant(position);')
+          shader.fragmentShader=layer+coverage+shader.fragmentShader
+            .replace('#include <alphatest_fragment>','#include <alphatest_fragment>\n crownCoverage();')
         }
       }
     })
