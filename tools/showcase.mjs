@@ -93,15 +93,21 @@ await play(async ({page,k,m,look,read,at,now})=>{
     await look(-283,5,72)
     await fly(1090)
     await k.up('a')
+    // At this point the herd has already reached the stand. Take one
+    // backward step so the neck can curl under the branch without the
+    // mouth colliding with the trunk. Leave the food rules untouched.
+    await k.down('s')
+    await fly(1123)
+    await k.up('s')
     await k.down('e')
-    await fly(1115)
+    await fly(1142)
     await k.up('e')
     await log('treetops')
     await m.wheel(0,-239)
     await look(-279,8,66)
     await fly(1249)
     const canopy=await log('branch')
-    console.log('leaves eaten',canopy.events.filter(e=>e.source===canopy.control&&e.type==='eat').length)
+    console.log('leaves eaten',canopy.events.filter(e=>e.source===canopy.control&&e.type==='eat').length,canopy.food)
     await m.wheel(0,177)
     await look(131,-54,82)
     await fly(1372)
