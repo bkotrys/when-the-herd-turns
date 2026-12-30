@@ -55,7 +55,17 @@ export class Surface {
     g.setAttribute('color',new T.Float32BufferAttribute(this.colour,3))
     g.setIndex(this.faces)
     g.computeVertexNormals()
-    if(morph)g.morphAttributes.position=[new T.Float32BufferAttribute(this.close,3),new T.Float32BufferAttribute(this.open,3)]
+    if(morph){
+      // These small procedural patches have continuous topology and
+      // absolute targets. Highlights follow the eyelid over the cornea.
+      const poses=[this.close,this.open].map(points=>new T.Float32BufferAttribute(points,3))
+      g.morphAttributes.position=poses
+      g.morphAttributes.normal=poses.map(p=>{
+        const shaped=new T.BufferGeometry().setIndex(g.index).setAttribute('position',p)
+        shaped.computeVertexNormals()
+        return shaped.attributes.normal
+      })
+    }
     return g
   }
 }

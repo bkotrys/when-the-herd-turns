@@ -1,0 +1,69 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {Vector3} from 'three'
+import {readRig} from '../tools/measure-rigs.mjs'
+import {Rig} from '../src/render/pose.ts'
+import {Animal} from '../src/sim/animal.ts'
+
+const models=[
+  ['rex','tyrannosaurus-rex'],['trike','triceratops'],['brachio','brachiosaurus'],
+  ['anky','ankylosaurus'],['para','parasaurolophus'],['stego','stegosaurus'],
+  ['spino','spinosaurus'],['ptera','pteranodon'],['raptor','velociraptor']
+] as const
+const rigs=new Map<string,Rig>()
+async function body([kind,name]:typeof models[number]){
+  if(!rigs.has(kind)){
+    const m=await readRig(name)
+    const a=new Animal(0,kind,0,0,0)
+    rigs.set(kind,new Rig({scene:m.scene,clips:new Map(m.animations.map(c=>[c.name,c])),speeds:new Map()},a))
+  }
+  return rigs.get(kind)!
+}
+
+test('the eyelid and retracted lip retain unit normals facing the same hemisphere throughout closure',async()=>{
+  for(const entry of models){
+    const g=(await body(entry)).face.geometry,kind=entry[0]
+    const normal=new Vector3(),target=new Vector3()
+    assert.equal(g.morphTargetsRelative,false)
+    const moved:number[]=[]
+    for(const shape of g.morphAttributes.normal!){
+      let changed=0,min=1,error=0
+      for(let i=0;i<shape.count;i++){
+        normal.fromBufferAttribute(g.attributes.normal,i)
+        target.fromBufferAttribute(shape,i)
+        if(normal.distanceTo(target)>.05)changed++
+        min=Math.min(min,target.dot(normal))
+        error=Math.max(error,Math.abs(1-target.length()))
+      }
+      assert.ok(min>.2&&error<.00001,JSON.stringify({kind,min,error}))
+      moved.push(changed)
+    }
+    assert.equal(moved.length,2)
+    assert.ok(moved[0]>500,kind+' blink')
+    if(kind==='rex'||kind==='raptor'||kind==='brachio')assert.ok(moved[1]>300,kind+' lip')
+  }
+})
+
+test('inhaling and loading the limbs rotate the underlying skin without a crease at the margin',async()=>{
+  for(const entry of models){
+    const kind=entry[0]
+    if(kind==='raptor'||kind==='ptera')continue
+    const g=(await body(entry)).meshes.get('Body')!.geometry
+    const normal=new Vector3(),delta=new Vector3()
+    const targets=g.morphAttributes.normal!
+    assert.equal(g.morphTargetsRelative,true)
+    assert.equal(targets.length,g.morphAttributes.position!.length)
+    assert.ok(targets.length>=3)
+    for(const shape of targets){
+      let changed=0,peak=0,error=0
+      for(let i=0;i<shape.count;i++){
+        normal.fromBufferAttribute(g.attributes.normal,i)
+        delta.fromBufferAttribute(shape,i)
+        if(delta.lengthSq()>.0001)changed++
+        peak=Math.max(peak,delta.length())
+        error=Math.max(error,Math.abs(1-normal.add(delta).length()))
+      }
+      assert.ok(changed>25&&peak<.32&&error<.00005,JSON.stringify({kind,shape:shape.name,changed,peak,error}))
+    }
+  }
+})

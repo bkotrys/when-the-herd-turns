@@ -50,8 +50,10 @@ function lips(s:Surface){
         start.y-=lower?0:.019*smooth(.28,.61,u)
         start.x*=side
         const retract=start.clone()
-        const amount=smooth(.19,.385,u)*smooth(.32,.68,v)
-        retract.y+=(lower?-.012:.13)*amount
+        // Lift the rolled margin about its gum attachment. Moving the
+        // centre faster than its edge would turn the lip inside out.
+        const amount=smooth(.19,.385,u)*(1-contour)
+        retract.y+=(lower?-.012:Math.min(.13,rise*.84))*amount
         retract.x-=side*.005*amount
         retract.z-=.01*amount
         if(lower)for(const p of [start,retract])p.sub(hinge).applyAxisAngle(axis,.344).add(hinge)
@@ -146,10 +148,11 @@ function maxilla(s:Surface){
       const round=Math.sin(v*3.23)
       const width=mix(-.008,.0045,round)-smooth(.72,1,v)*.005
       p.addScaledVector(normal,width+variation)
-      p.y+=(.023-.011*smooth(.28,.934,u))*(1-smooth(.16,.631,v))+.004*smooth(.81,1,v)+variation
+      const rise=.023-.011*smooth(.28,.934,u),margin=smooth(.16,.631,v)
+      p.y+=rise*(1-margin)+.004*smooth(.81,1,v)+variation
       p.x*=side
       const lifted=p.clone()
-      lifted.y+=.011*smooth(.09,.28,u)*smooth(.21,.62,v)
+      lifted.y+=Math.min(.011,rise*.79)*smooth(.09,.28,u)*margin
       lifted.x-=.002*side
       const col=outer.clone().lerp(dark,smooth(.13,.697,v)).multiplyScalar(.78+.36*hash(i,411))
       s.point(p,col,u,v,bone,0,0,undefined,lifted)
