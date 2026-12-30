@@ -4,7 +4,8 @@ import type { World } from '../sim/world.ts'
 import type { Food, Habitat, Obstacle } from '../sim/habitat.ts'
 import { Branches, V, polar, curved, at, pigment, type Tier } from './botany.ts'
 import { type Leaves } from './leaves.ts'
-import { standard, tree, type Form } from './trees.ts'
+import { standard, type Form } from './trees.ts'
+import type {Canopy,Plan,Timber} from './grove-worker.ts'
 
 const white=new T.Color(1,1,1),matrix=new T.Matrix4(),scale=V()
 const axis=V(),xAxis=V(),yAxis=V(),start=V(),end=V()
@@ -131,6 +132,13 @@ function select(o:Obstacle):Form|undefined{
   if(o.type==='snag')return 'snag'
 }
 
+function geometry({streams,index}:Timber){
+  const g=new T.BufferGeometry()
+  for(const s of streams)g.setAttribute(s.name,new T.BufferAttribute(s.array,s.size))
+  g.setIndex(new T.BufferAttribute(index,1))
+  return g
+}
+
 export class Forest {
   reach=1
   group=new T.Group()
@@ -139,9 +147,8 @@ export class Forest {
   food:Food[]
   previous=V(1e5,1e5,1e5)
   forward=V()
-  constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat){
+  static async prepare(habitat:Habitat){
     const stands=new Map<string,{form:Form;variant:number;group:Stand[]}>()
-    this.group.name='Conifers, flood forest and tree ferns'
     for(const o of habitat.obstacles){
       const form=select(o)
       if(!form)continue
@@ -151,14 +158,25 @@ export class Forest {
       if(!stands.has(id))stands.set(id,{form,variant,group:[]})
       stands.get(id)!.group.push(instance(form,o))
     }
-    for(const {form,variant,group} of stands.values()){
+    const groups=Array.from(stands.values())
+    const shapes=await new Promise<Canopy>((resolve,reject)=>{
+      const task=new Worker(new URL('./grove-worker.ts',import.meta.url),{type:'module'})
+      task.onerror=error=>{task.terminate();reject(error)}
+      task.onmessage=({data})=>{task.terminate();resolve(data)}
+      const plans:Plan=groups.map(({form,variant})=>({form,seed:variant*97+form.charCodeAt(1)*23}))
+      task.postMessage(plans)
+    })
+    return (scene:T.Scene,leaves:Leaves)=>new Forest(scene,leaves,habitat,groups,shapes)
+  }
+  private constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat,groups:{group:Stand[]}[],shapes:Canopy){
+    this.group.name='Conifers, flood forest and tree ferns'
+    for(const [index,{group}] of groups.entries()){
       const trunks:Instances[]=[],crowns:Instances[]=[]
-      const seed=variant*97+form.charCodeAt(1)*23
       for(const tier of [0,1,2] as const){
-        const {wood,green}=tree(form,seed,tier)
+        const {wood,green}=shapes[index][tier]
         const n=Math.min(group.length,[58,128,852][tier])
-        trunks.push(new Instances(this.group,wood,leaves.wood,n,tier<2,leaves.woodShadow))
-        crowns.push(new Instances(this.group,green,leaves.needles,n,tier<2,leaves.shadow))
+        trunks.push(new Instances(this.group,geometry(wood),leaves.wood,n,tier<2,leaves.woodShadow))
+        crowns.push(new Instances(this.group,geometry(green),leaves.needles,n,tier<2,leaves.shadow))
       }
       for(const row of [trunks,crowns]){
         row[0].reflectWith(row[1])

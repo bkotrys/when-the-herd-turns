@@ -8,8 +8,9 @@ import { CameraRig } from './controls/camera.ts'
 import { Overlay } from './controls/overlay.ts'
 import { Rig } from './render/pose.ts'
 import { Budget, grades, pixelRatio } from './render/budget.ts'
-import { prepareGround } from './render/soil.ts'
+import { terrainMaps } from './render/soil.ts'
 import { prepareAtlas } from './render/leaves.ts'
+import {releaseThread} from './render/preload.ts'
 import { Landscape } from './render/landscape.ts'
 import { distance, mix } from './math.ts'
 import { ValleyAudio } from './audio/valley.ts'
@@ -17,7 +18,7 @@ import { ValleyAudio } from './audio/valley.ts'
 export class Game {
   renderer:T.WebGLRenderer
   scene=new T.Scene()
-  private maps=Promise.all([prepareGround(),prepareAtlas()])
+  private maps=[terrainMaps(),prepareAtlas()]
   private models=species.map(async k=>[k,await loadModel(k)] as const)
   world=new World()
   lens=new CameraRig()
@@ -26,7 +27,7 @@ export class Game {
   rigs:(Rig|undefined)[]=[]
   private bodies:Rig[]=[]
   input:Input
-  terrain:Landscape
+  terrain!:Landscape
   paused=false
   muted=false
   sound=new ValleyAudio()
@@ -46,7 +47,6 @@ export class Game {
     this.renderer.toneMapping=T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure=1.13
     performance.mark('valley.world')
-    this.terrain=new Landscape(this.scene,this.world,this.renderer)
     input.connect({
       key:code=>this.key(code),
       guide:toggle=>this.overlay.strip.guide(toggle),
@@ -125,9 +125,16 @@ export class Game {
     // Each asset advances the bar. Keep all groups concurrent and reserve
     // the last steps for rig creation and the first successful frame.
     const ready=<T>(asset:T)=>{
-      progress(.25+.55*++loaded/(this.models.length+2))
+      progress(.25+.55*++loaded/(this.models.length+this.maps.length+1))
       return asset
     }
+    const upload=async(textures:Iterable<T.Texture>)=>{
+      for(const map of textures){
+        this.renderer.initTexture(map)
+        await releaseThread()
+      }
+    }
+    const maps=this.maps.map(async group=>ready(await upload(await group)))
     const models=Promise.all(this.models.map(async model=>{
       const pair=await model
       // Upload decoded skins while the rest of the valley is loading.
@@ -139,16 +146,21 @@ export class Game {
         const m=o.material
         for(const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap,m.aoMap])if(t)maps.add(t)
       })
-      for(const map of maps)this.renderer.initTexture(map)
+      await upload(maps)
       return ready(pair)
     })).then(entries=>{
       performance.mark('valley.models')
       return new Map(entries)
     })
-    const [assets]=await Promise.all([models,this.maps.then(ready),this.terrain.ready.then(ready)])
+    const landscape=releaseThread().then(()=>{
+      this.terrain=new Landscape(this.scene,this.world,this.renderer)
+      performance.mark('valley.terrain')
+      return this.terrain.ready.then(ready)
+    })
+    const [assets]=await Promise.all([models,...maps,landscape] as const)
     performance.mark('valley.scenery')
-    this.spawn=()=>{
-      while(this.rigs.length<this.world.animals.length){
+    const spawnUntil=(end:number)=>{
+      while(this.rigs.length<end){
         const a=this.world.animals[this.rigs.length]
         if(a.retired){this.rigs.push(undefined);continue}
         const rig=new Rig(assets.get(a.kind)!,a)
@@ -160,11 +172,21 @@ export class Game {
         this.scene.add(rig.root)
       }
     }
+    this.spawn=()=>spawnUntil(this.world.animals.length)
     const manual=import.meta.env.DEV&&new URLSearchParams(location.search).has('fixed')
-    this.spawn()
+    const count=this.world.animals.length
+    for(let i=0;i<count;i+=6){
+      await releaseThread()
+      spawnUntil(Math.min(i+6,count))
+      progress(.8+.116*this.rigs.length/count)
+    }
     if(new URLSearchParams(location.search).has('sample'))this.record=fieldNotes(this)
     performance.mark('valley.bodies')
-    progress(.9)
+    await releaseThread()
+    await this.terrain.frame.prepare(this.renderer,this.scene,this.lens.camera)
+    performance.mark('valley.shaders')
+    progress(.972)
+    await releaseThread()
     this.render(0)
     this.last=this.firstDraw=performance.now()
     performance.mark('valley.first-draw')

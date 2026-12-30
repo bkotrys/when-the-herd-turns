@@ -14,6 +14,7 @@ import { vent } from './vent.ts'
 import { Whitewater } from './whitewater.ts'
 import { Frame } from './frame.ts'
 import { Sky } from './sky.ts'
+import {releaseThread} from './preload.ts'
 import { Soil } from './soil.ts'
 import type { World } from '../sim/world.ts'
 import type { Signal } from '../sim/animal.ts'
@@ -50,10 +51,11 @@ export class Landscape {
     this.spray=new Spray(scene,this.sky)
     this.debris=new Driftwood(scene,this.sky,world.habitat)
     this.leaves=new Leaves(this.sky,this.soil.prints)
-    const forest=this.leaves.ready.then(()=>{
+    const forest=Promise.all([Forest.prepare(world.habitat),this.leaves.ready]).then(async ([trees])=>{
       this.crops=new Crops(scene,this.leaves)
-      this.forest=new Forest(scene,this.leaves,world.habitat)
+      this.forest=trees(scene,this.leaves)
       this.sky.range.populate(this.forest,this.leaves)
+      await releaseThread()
       this.understorey=new Groundcover(scene,this.leaves,world.habitat,this.soil)
     })
     this.ready=Promise.all([this.soil.ready,this.sky.ready,this.debris.ready,forest])

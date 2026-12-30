@@ -263,7 +263,6 @@ const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatTy
 export class Frame {
   dry=hdr(4,3)
   motion=new Velocity()
-  private cold=true
   wet=hdr(0,2)
   air=soft()
   lighting=new Sunlight()
@@ -303,6 +302,24 @@ export class Frame {
     this.display=pass(display,{...lens,...this.photometry.params})
     this.finish=pass(finish,uniforms)
   }
+  async prepare(r:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera){
+    // Compile for the same linear HDR targets as play, without holding the
+    // input thread while a parallel shader compiler finishes linking.
+    this.motion.prepare(scene)
+    const target=r.getRenderTarget()
+    const programs=[]
+    try{
+      r.setRenderTarget(this.dry)
+      programs.push(r.compileAsync(scene,c))
+      r.setRenderTarget(this.wet)
+      programs.push(r.compileAsync(this.composite,c))
+      r.setRenderTarget(this.air)
+      for(const quad of [this.mist,this.finish])programs.push(r.compileAsync(quad,c))
+      r.setRenderTarget(null)
+      programs.push(r.compileAsync(this.display,c))
+    }finally{r.setRenderTarget(target)}
+    await Promise.all(programs)
+  }
   render(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,sky:Sky){
     const {width:w,height:h}=renderer.domElement
     this.dry.setSize(w,h)
@@ -314,11 +331,6 @@ export class Frame {
     sky.range.refresh(renderer,c,sky.params.sunDirection.value,sky.params.airClock.value.x)
     this.temporal.begin(c,w,h,sky.params.airClock.value.x)
     renderer.setRenderTarget(this.dry)
-    if(this.cold){
-      this.motion.prepare(scene)
-      renderer.compile(scene,c)
-      this.cold=false
-    }
     this.motion.begin(scene,sky.params.airClock.value.x)
     sky.params.sampleCount.value=this.dry.samples
     renderer.render(scene,c)
