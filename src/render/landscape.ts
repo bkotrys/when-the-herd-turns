@@ -12,6 +12,7 @@ import { Discharge } from './lightning.ts'
 import { Airborne } from './rain.ts'
 import { vent } from './vent.ts'
 import { Whitewater } from './whitewater.ts'
+import { Views } from './visibility.ts'
 import { Frame } from './frame.ts'
 import { Sky } from './sky.ts'
 import {releaseThread} from './preload.ts'
@@ -20,6 +21,7 @@ import type { World } from '../sim/world.ts'
 import type { Signal } from '../sim/animal.ts'
 
 export class Landscape {
+  views=new Views()
   sky:Sky
   soil:Soil
   frame:Frame
@@ -69,11 +71,12 @@ export class Landscape {
     this.soil.prints.update(w,camera)
     this.sky.update(w,camera)
     this.leaves.update(w,camera,following)
-    this.forest.update(w,camera)
+    this.frame.water.update(w,camera,events)
+    this.views.update(camera,this.sky.sun,this.frame.water.uniforms)
+    this.forest.update(w,camera,this.views)
     this.understorey.update(camera,w.time)
     this.crops.update(w,camera)
     this.debris.update(camera)
-    this.frame.water.update(w,camera,events)
     this.silver.update(w,camera)
     this.small.update(w,camera)
     this.nursery.update(w,camera)

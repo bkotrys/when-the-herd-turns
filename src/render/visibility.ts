@@ -1,0 +1,80 @@
+import * as T from 'three'
+import type {River} from './river.ts'
+
+const worldUp=new T.Vector3(0,1,0)
+
+// Three independent volumes. The reflection is a mirrored copy of the
+// eye frustum with a wider field of view. Its oblique near plane can
+// push the opposite clip plane far beyond the nominal 254 m. It is
+// clipped to the medium on the camera side of the water plane.
+export class Views {
+  main=new T.Frustum()
+  sun=new T.Frustum()
+  mirror=new T.Frustum()
+  private matrix=new T.Matrix4()
+  private facing=new T.Quaternion()
+  private position=new T.Vector3(1e6,1e6,1e6)
+  private daylight=new T.Vector3()
+  private direction=new T.Vector3()
+  private aspect=0
+  private fov=0
+  private reflected=false
+  private distance=0
+  private below=false
+  private camera=new T.PerspectiveCamera()
+  generation=0
+
+  update(c:T.PerspectiveCamera,sun:T.DirectionalLight,water:River['uniforms']){
+    const height=water.mirrorHeight.value,below=water.diving.value>.5
+    const reflected=water.mirrorWeight.value>.004
+    const light=this.direction.subVectors(sun.position,sun.target.position).normalize()
+    if(this.position.distanceToSquared(c.position)<.49&&Math.abs(c.quaternion.dot(this.facing))>.99989&&
+      light.dot(this.daylight)>.99992&&this.aspect===c.aspect&&Math.abs(this.fov-c.fov)<.5&&
+      this.reflected===reflected&&this.below===below&&Math.abs(this.distance-height)<.18)return
+    this.generation++
+    this.position.copy(c.position)
+    this.facing.copy(c.quaternion)
+    this.daylight.copy(light)
+    this.aspect=c.aspect
+    this.fov=c.fov
+    this.reflected=reflected
+    this.distance=height
+    this.below=below
+
+    // Expand by a little more than the maximum translation and rotation
+    // between refreshes, including a small change in zoom. This also keeps
+    // sub-pixel jitter completely independent of the visible sets.
+    c.updateWorldMatrix(true,false)
+    const guard=this.camera
+    const perspective=(frustum:T.Frustum,fov:number,far:number)=>{
+      guard.aspect=c.aspect
+      guard.near=c.near
+      guard.far=far
+      guard.fov=Math.min(168,fov+6.6/Math.min(1,c.aspect))
+      guard.updateProjectionMatrix()
+      this.matrix.multiplyMatrices(guard.projectionMatrix,c.matrixWorldInverse)
+      frustum.setFromProjectionMatrix(this.matrix)
+      for(const plane of frustum.planes)plane.constant+=1.36
+    }
+    perspective(this.main,c.fov,c.far)
+    if(reflected){
+      perspective(this.mirror,Math.min(105,c.fov*1.115),c.far)
+      for(const plane of this.mirror.planes){
+        plane.constant+=2*height*plane.normal.y
+        plane.normal.y*=-1
+      }
+    }
+
+    // A shadow caster behind us can reach a patch of ground in front.
+    // Use this frame's light transform, not the previous shadow texture.
+    const m=this.matrix.identity().lookAt(sun.position,sun.target.position,worldUp)
+    m.setPosition(sun.position).invert().premultiply(sun.shadow.camera.projectionMatrix)
+    this.sun.setFromProjectionMatrix(m)
+    for(const plane of this.sun.planes)plane.constant+=3.8
+  }
+  reflection(box:T.Box3){
+    if(!this.reflected)return false
+    if(this.below?box.min.y>this.distance+.39:box.max.y<this.distance-.39)return false
+    return this.mirror.intersectsBox(box)
+  }
+}

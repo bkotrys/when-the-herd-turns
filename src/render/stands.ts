@@ -3,13 +3,14 @@ import { clamp, hash, random, TAU } from '../math.ts'
 import type { World } from '../sim/world.ts'
 import type { Food, Habitat, Obstacle } from '../sim/habitat.ts'
 import { Branches, V, polar, curved, at, pigment } from './botany.ts'
+import type { Views } from './visibility.ts'
 import { type Leaves } from './leaves.ts'
 import { standard, type Form } from './trees.ts'
 import type {Canopy,Plan,Timber} from './grove-worker.ts'
 
 const white=new T.Color(1,1,1),matrix=new T.Matrix4(),scale=V()
 const axis=V(),xAxis=V(),yAxis=V(),start=V(),end=V()
-const focus=V(),centre=V()
+const centre=V()
 const deep=new T.Color(.944,1.08,.97)
 export class Instances {
   mesh:T.InstancedMesh
@@ -30,10 +31,10 @@ export class Instances {
   }
   // Geometry below the water plane is clipped after vertex shading.
   // Reuse the instance streams and a lighter silhouette for that pass.
-  reflectWith(shape:Instances,geometry=shape.mesh.geometry){
+  reflectWith(shape:Instances){
     const main=this.mesh
     main.layers.set(1)
-    const mirror=this.mirrored=new T.InstancedMesh(geometry,main.material,0)
+    const mirror=this.mirrored=new T.InstancedMesh(shape.mesh.geometry,main.material,0)
     mirror.layers.set(2)
     mirror.instanceMatrix=main.instanceMatrix
     mirror.instanceColor=main.instanceColor
@@ -138,6 +139,7 @@ function bough(parent:T.Object3D,leaf:Leaves){
 
 type Stand={
   loc:Obstacle
+  bounds:T.Box3
   base:T.Matrix4
   tint:T.Color
   trunk:T.Color
@@ -161,7 +163,7 @@ function instance(form:Form,o:Obstacle):Stand{
   if(cold)col.multiply(new T.Color(.968,.861,1.053))
   if(o.seed%13===1)col.multiply(new T.Color(1.23,.971,.633))
   const trunk=new T.Color(.813+q*.34,.778+q*.279,.74+q*.306).multiplyScalar(.69+.489*hash(o.seed,11))
-  return {loc:o,base:transform,tint:col,trunk}
+  return {loc:o,bounds:new T.Box3(),base:transform,tint:col,trunk}
 }
 function select(o:Obstacle):Form|undefined{
   if(o.fork)return 'fork'
@@ -183,19 +185,43 @@ function geometry({streams,index}:Timber){
 // The GPU updates coverage even between two CPU visibility checks.
 class TreeBatch extends Instances {
   private band=new T.InstancedBufferAttribute(new Float32Array(this.max*3),3).setUsage(T.DynamicDrawUsage)
+  private reflected?:TreeBatch
+  private light?:TreeBatch
+  private casters=0
   constructor(...args:ConstructorParameters<typeof Instances>){
     super(...args)
     this.mesh.geometry.setAttribute('treeBand',this.band)
+    this.mesh.layers.set(1)
+    if(this.mesh.castShadow){
+      // Three draws the depth pass before the colour pass. Keep the
+      // caster list available only during that pass, including if this
+      // species is outside the visible camera but stands in the sunlight.
+      this.mesh.onBeforeShadow=()=>{this.mesh.count=this.casters}
+      this.mesh.onAfterShadow=()=>{this.mesh.count=0}
+    }
   }
-  override reflectWith(shape:Instances){
-    // Share immutable vertices and indices, but use the main view's
-    // instance stream. A coarser mirror tier has a different batch size.
-    const source=shape.mesh.geometry
-    const copy=new T.BufferGeometry()
-    copy.setIndex(source.index)
-    for(const [key,attribute] of Object.entries(source.attributes))copy.setAttribute(key,attribute)
-    copy.setAttribute('treeBand',this.band)
-    super.reflectWith(shape,copy)
+  split(parent:T.Group,mirror:TreeBatch,depth:T.Material){
+    const shared=(source:T.BufferGeometry)=>{
+      const copy=new T.BufferGeometry()
+      copy.setIndex(source.index)
+      for(const [key,attribute] of Object.entries(source.attributes))
+        if(key!=='treeBand')copy.setAttribute(key,attribute)
+      return copy
+    }
+    const m=this.mesh.material as T.Material
+    this.reflected=new TreeBatch(parent,shared(mirror.mesh.geometry),m,this.max,false)
+    this.reflected.mesh.layers.set(2)
+    this.light=new TreeBatch(parent,shared(this.mesh.geometry),m,this.max,true,depth)
+  }
+  override begin(){
+    super.begin()
+    this.light?.begin()
+    this.reflected?.begin()
+  }
+  select(mask:number,base:T.Matrix4,tint:T.Color,centre:number,edge:number,radius:number){
+    if(mask&1)this.place(base,tint,centre,edge,radius)
+    if(mask&2)this.reflected!.place(base,tint,centre,edge,radius)
+    if(mask&4)this.light!.place(base,tint,centre,edge,radius)
   }
   place(base:T.Matrix4,tint:T.Color,centre:number,edge=0,radius=1){
     if(this.mesh.count>=this.max)return
@@ -204,17 +230,23 @@ class TreeBatch extends Instances {
   }
   override end(){
     super.end()
+    this.light?.end()
+    this.reflected?.end()
     if(!this.mesh.count)return
     this.band.clearUpdateRanges()
     this.band.addUpdateRange(0,this.mesh.count*3)
     this.band.needsUpdate=true
+    if(this.mesh.castShadow){
+      this.casters=this.mesh.count
+      this.mesh.count=0
+    }
   }
 }
 
-function distribute(set:FormSet,tree:Stand,tier:number,edge=0,radius=1){
+function distribute(set:FormSet,tree:Stand,mask:number,tier:number,edge=0,radius=1){
   const centre=.61*tree.loc.height
-  set.trunks[tier].place(tree.base,tree.trunk,centre,edge,radius)
-  set.crowns[tier].place(tree.base,tree.tint,centre,edge,radius)
+  set.trunks[tier].select(mask,tree.base,tree.trunk,centre,edge,radius)
+  set.crowns[tier].select(mask,tree.base,tree.tint,centre,edge,radius)
 }
 
 export class Forest {
@@ -224,7 +256,7 @@ export class Forest {
   bough:ReturnType<typeof bough>
   food:Food[]
   previous=V(1e5,1e5,1e5)
-  forward=V()
+  private revision=-1
   static async prepare(habitat:Habitat){
     const stands=new Map<string,{form:Form;variant:number;group:Stand[]}>()
     for(const o of habitat.obstacles){
@@ -253,13 +285,19 @@ export class Forest {
       for(const tier of [0,1,2] as const){
         const {wood,green}=shapes[index][tier]
         const n=group.length
-        trunks.push(new TreeBatch(this.group,geometry(wood),leaves.wood,n,tier<2,leaves.woodShadow))
-        crowns.push(new TreeBatch(this.group,geometry(green),leaves.needles,n,tier<2,leaves.shadow))
+        trunks.push(new TreeBatch(this.group,geometry(wood),leaves.wood,n,false))
+        crowns.push(new TreeBatch(this.group,geometry(green),leaves.needles,n,false))
       }
+      const bounds=new T.Box3()
       for(const row of [trunks,crowns]){
-        row[0].reflectWith(row[1])
-        row[1].reflectWith(row[2])
+        for(let i=0;i<row.length;i++){
+          const g=row[i].mesh.geometry
+          g.computeBoundingBox()
+          bounds.union(g.boundingBox!)
+          row[i].split(this.group,row[Math.min(2,i+1)],row===trunks?leaves.woodShadow:leaves.shadow)
+        }
       }
+      for(const tree of group)tree.bounds.copy(bounds).applyMatrix4(tree.base).expandByScalar(1.11)
       this.sets.push({group,trunks,crowns})
     }
     this.food=habitat.food.filter(f=>f.type==='crown')
@@ -267,14 +305,11 @@ export class Forest {
     scene.add(this.group)
   }
 
-  update(w:World,c:T.PerspectiveCamera){
+  update(w:World,c:T.PerspectiveCamera,views:Views){
     const p=c.position
-    c.getWorldDirection(focus)
-    if(this.previous.distanceToSquared(p)>.583||this.forward.dot(focus)<.9973){
+    if(this.previous.distanceToSquared(p)>.583||this.revision!==views.generation){
+      this.revision=views.generation
       this.previous.copy(p)
-      this.forward.copy(focus)
-      const edge=Math.cos(Math.atan(Math.tan(c.fov*Math.PI/360)*Math.max(1.13,c.aspect))+.193)
-      const horizontal=Math.hypot(focus.x,focus.z)
       for(const set of this.sets){
         const {group,trunks,crowns}=set
         for(let i=0;i<3;i++){trunks[i].begin();crowns[i].begin()}
@@ -282,22 +317,24 @@ export class Forest {
           const o=entry.loc
           centre.set(o.x,o.y+.61*o.height,o.z).sub(p)
           const d=centre.length()
-          if(d>260+162*this.reach||d>75&&(centre.x*focus.x+centre.z*focus.z+Math.abs(centre.y*focus.y)+.78*o.height+9)<edge*horizontal*d)continue
           const far=o.height<7?197:260+162*this.reach
           if(d>far)continue
+          const box=entry.bounds
+          const mask=(views.main.intersectsBox(box)?1:0)|(views.reflection(box)?2:0)|(views.sun.intersectsBox(box)?4:0)
+          if(!mask)continue
           const hi=o.fork?66:11+(10+o.height*.91)*this.reach
           const med=Math.max(hi+18,24+(34+o.height*2.813)*this.reach)
           const near=2.53+1.66*this.reach,middle=3.92+3.46*this.reach
           // 0.8 m margin covers the maximum squared movement of .583
           // before the next cull. Signs select complementary coverage.
           if(Math.abs(d-hi)<near+.8){
-            distribute(set,entry,0,hi,near)
-            distribute(set,entry,1,-hi,near)
+            distribute(set,entry,mask,0,hi,near)
+            distribute(set,entry,mask,1,-hi,near)
           }else if(Math.abs(d-med)<middle+.8){
-            distribute(set,entry,1,med,middle)
-            distribute(set,entry,2,-med,middle)
-          }else if(d>far-27)distribute(set,entry,2,far-13.5,12)
-          else distribute(set,entry,d<hi?0:d<med?1:2)
+            distribute(set,entry,mask,1,med,middle)
+            distribute(set,entry,mask,2,-med,middle)
+          }else if(d>far-27)distribute(set,entry,mask,2,far-13.5,12)
+          else distribute(set,entry,mask,d<hi?0:d<med?1:2)
         }
         for(let i=0;i<3;i++){trunks[i].end();crowns[i].end()}
       }
