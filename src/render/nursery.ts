@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { microstructure } from './microstructure.ts'
 import { Branches, V, polar } from './botany.ts'
 import type { World } from '../sim/world.ts'
 import type { Food } from '../sim/habitat.ts'
@@ -79,6 +80,7 @@ function litter(n:Clutch,noise:T.Texture){
         diffuseColor.rgb*=.24+blot.g*.73+blot.r*.47+blot.b*.19+bits.x*.29;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.091,.059,.02),.67*smoothstep(.71,.91,bits.y));
       `)
+    microstructure(s,'litter','st*6.37','1.',.89,.2)
   }
   mesh.castShadow=mesh.receiveShadow=true
   mesh.position.set(n.x,n.y,n.z)
@@ -139,6 +141,7 @@ function mineral(){
       diffuseColor.rgb*=1.+pock*1.72;
       if(!gl_FrontFacing) diffuseColor.rgb=vec3(.274,.189,.126);
     `)
+    microstructure(s,'shell','(shell.xz+shell.y*vec2(.429,.69))*1.871','1.',.39,.32)
   }
   return m
 }

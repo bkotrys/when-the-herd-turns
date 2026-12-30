@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { microstructure } from './microstructure.ts'
 import { clamp, hash, mix, smooth } from '../math.ts'
 import type { Animal } from '../sim/animal.ts'
 import { species } from '../sim/species.ts'
@@ -398,7 +399,7 @@ export class Skin {
       const zone=name==='Body'?0:name==='Head_1'?1:name==='Face tissue'?2:3
       m.normalScale.multiplyScalar(zone===1?.325:.41)
       m.aoMapIntensity=.86
-      m.customProgramCacheKey=()=> 'skin relief'
+      m.customProgramCacheKey=()=>zone===2?'soft tissue':'skin relief'
       m.onBeforeCompile=shader=>{
         shader.uniforms.hideMap={value:scaleRelief()}
         shader.uniforms.creature={value:this.info}
@@ -423,6 +424,7 @@ export class Skin {
           .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+tooth)
           .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+detail)
           .replace('#include <opaque_fragment>',scatter+'\n#include <opaque_fragment>')
+        if(zone===2)microstructure(shader,'shell','(vBind.zy+.53*vBind.x)*8.79','1.',.251,.226)
       }
     }
   }
@@ -435,7 +437,7 @@ export class Skin {
     const tone=new T.Color(({rex:'#a0662b',trike:'#716632',brachio:'#76402b',raptor:'#d5a656',ptera:'#897430',anky:'#a57a29',para:'#955333',stego:'#7c6134',spino:'#bc8437'})[a.kind])
       .lerp(new T.Color('#63432d'),hash(a.id,986))
     m.map=null
-    m.roughness=.193
+    m.roughness=.129
     m.customProgramCacheKey=()=> 'iris'
     m.onBeforeCompile=shader=>{
       shader.uniforms.eyeCenter={value:mid}
@@ -472,19 +474,14 @@ export class Skin {
           diffuseColor.rgb=lens;
         `)
         .replace('#include <opaque_fragment>',`
-          vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-          float skyReflection=smoothstep(-.079,.246,reflected.y)*(.013+.012*arch);
-          // The highlight sits on the transparent cornea. It must not move
-          // sideways with the iris or glow under a closed lid at night.
-          vec2 off=orbital.zy-vec2(.417,.162);
-          float glint=exp(-511.*dot(off,off));
+          // Leave the reflection on the curved, wet cornea. Only the
+          // underlying aperture and iris move as the animal changes gaze.
           float lid=.392*sqrt(max(.0,1.-orbital.z*orbital.z))-.037*orbital.z;
           float moisture=exp(-78.*abs(orbital.y+lid))*(1.-smoothstep(.0,.617,abs(orbital.z+.146)));
-          outgoingLight=(.77+.216*arch)*outgoingLight+
-            (vec3(.47,.676,.881)*skyReflection+vec3(.292,.371,.416)*glint+
-            vec3(.036,.039,.037)*moisture)*gaze.w;
+          outgoingLight=(.71+.28*arch)*outgoingLight+(.267+.655*moisture)*reflectedLight.indirectSpecular;
           #include <opaque_fragment>
         `)
+      microstructure(shader,'tear','orbital.zy*.52','1.',.131,.166)
     }
   }
   update(a:Animal,time:number,daylight:number){

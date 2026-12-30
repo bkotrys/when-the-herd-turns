@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { microstructure } from './microstructure.ts'
 import { clamp, mix, random, smooth, TAU } from '../math.ts'
 
 /** Shoulder, hip, atlas and the four flexible segments of the tail. The
@@ -248,10 +249,19 @@ export function fur(){
       `)
       .replace('#include <opaque_fragment>',`
         float rim=1.-abs(dot(normal,normalize(vViewPosition)));
-        float glint=pow(max(.0,dot(normal,normalize(vec3(-.2,.51,.86)))),511.)*pelt.w;
-        outgoingLight+=glint*vec3(1.37,1.56,1.93)+rim*rim*diffuseColor.rgb*.182;
+        // The smooth eye carries the reflected sky. The coat is a rough,
+        // backlit surface, so it only receives diffuse grazing scatter.
+        outgoingLight+=rim*rim*reflectedLight.indirectDiffuse*.624*(1.-pelt.w);
+        #ifdef USE_ENVMAP
+          if(pelt.w>.1){
+            // The tear film is much smoother than the fur and eyelid.
+            vec3 tear=getIBLRadiance(normalize(vViewPosition),normal,.097);
+            outgoingLight+=tear*(.041+.36*pow(max(.0,rim),5.))*pelt.w;
+          }
+        #endif
         #include <opaque_fragment>
       `)
+    microstructure(shader,'fur','vec2(flow.y*9.1+flow.x*5.,flow.z*6.7)','1.-.982*pelt.w',.714,.235)
   }
   return {geometry,material}
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { microstructure } from './microstructure.ts'
 import { clamp, hash, mix, smooth, TAU } from '../math.ts'
 import type { World } from '../sim/world.ts'
 import { swallowTime } from '../sim/fishing.ts'
@@ -145,6 +146,7 @@ function material(){
         outgoingLight+=vane*vec3(.126,.108,.074)*vMetal.x*(.66+.48*bar);
         #include <opaque_fragment>
       `)
+    microstructure(shader,'scales','p.zy*vec2(7.25,9.625)','skin',.551,.334)
   }
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
   depth.customProgramCacheKey=()=>'silver shadow'

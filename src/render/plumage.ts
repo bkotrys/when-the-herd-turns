@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { microstructure } from './microstructure.ts'
 import { clamp, mix, random, smooth } from '../math.ts'
 import { attach } from './anatomical-surface.ts'
 import type { Animal } from '../sim/animal.ts'
@@ -235,6 +236,7 @@ export function feather(root:T.Group,meshes:Map<string,T.SkinnedMesh>,a:Animal,w
         #include <roughnessmap_fragment>
         roughnessFactor-=.227*wet;
       `)
+    microstructure(shader,'vane','vec2((vane.x-.135*d)*1.89,d*.23)','1.-.49*wet',.63,.387)
   }
   return shapes.map((g,i)=>attach(root,body,i?'Contour feathers':'Flight feathers',g,m))
 }
