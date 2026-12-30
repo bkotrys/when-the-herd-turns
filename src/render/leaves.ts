@@ -1,3 +1,4 @@
+import {plantMotion} from './plant-motion.ts'
 import * as T from 'three'
 import { footprint } from './penumbra.ts'
 import { smooth } from '../math.ts'
@@ -25,157 +26,7 @@ const coverage=`
   }
 `
 
-// Colour and shadows share a world-space bend. Stiff stems move slowly while
-// free ends flutter in gusts. Low shoots part under bodies and planted feet.
-const wind=skyParams+`
-  attribute vec2 flex;
-  #ifndef GROUND_LAYER
-    attribute vec3 treeBand;
-    flat out vec2 crownBlend;
-  #endif
-  #if defined(SURFACE_MOTION) && defined(CUTTINGS)
-    attribute mat4 oldStem;
-  #endif
-  uniform vec4 eyeGuard;
-  uniform vec4 aimGuard;
-  uniform vec4 shoulderGuard;
-  uniform vec4 movers[5];
-  uniform int browsers;
-  uniform vec4 neck[18];
-  uniform vec3 footprintSpace;
-  uniform sampler2D footprintMap;
-  vec3 bendPlant(vec3 local){
-    mat4 plant=modelMatrix;
-    #ifdef USE_INSTANCING
-      plant*=instanceMatrix;
-    #endif
-    #ifndef GROUND_LAYER
-      float edge=treeBand.y;
-      crownBlend=vec2(-1.,edge);
-      if(edge!=.0){
-        vec3 centre=plant[3].xyz+vec3(.0,treeBand.x+.063,.0);
-        float d=distance(eyeGuard.xyz,centre);
-        crownBlend.x=clamp(.5+(d-abs(edge))*.5*treeBand.z,.0,1.);
-      }
-    #endif
-    mat3 basis=mat3(plant);
-    vec3 scale2=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
-    vec3 world=(plant*vec4(local,1.)).xyz;
-    float t=airClock.x;
-    vec2 breeze=windFlux.xy;
-    float speed=.69*windFlux.z;
-    vec2 uv=world.xz*.0117-windTravel*.0087+world.y*.002;
-    vec3 pulse=textureLod(worldNoise,uv,1.3).gab;
-    float sway=(.537+pulse.x*1.17+.24*sin(t*1.68+world.y*.18))*speed;
-    vec3 motion=vec3(breeze.x,0.,breeze.y)*flex.x*sway;
-    #ifdef SURFACE_MOTION
-      // Linearise the two oscillators over this frame. Multiplying by
-      // the instance scale below converts the bend into world metres.
-      vec3 drift=vec3(breeze.x,0.,breeze.y)*flex.x*(.24*1.68*cos(t*1.68+world.y*.18));
-    #endif
-    if(flex.y>.0){
-      float pitch=t*3.71+dot(world.xz,vec2(.21,.721))+world.y*.618;
-      float flutter=.36*sin(pitch+3.1*pulse.y)+.41*sin(pitch*1.73)+.84*(pulse.z-.3);
-      motion.xz+=breeze*flex.y*(.57+flutter)*speed;
-      motion.y+=flex.y*flutter*speed*.89;
-      #ifdef SURFACE_MOTION
-        drift+=vec3(breeze.x,.89,breeze.y)*flex.y*3.71*
-          (.36*cos(pitch+3.1*pulse.y)+.41*1.73*cos(pitch*1.73));
-      #endif
-    }
-    #ifdef SURFACE_MOTION
-      vPreviousShift=drift*(-deltaFrame*speed*sqrt(scale2.y));
-      #ifdef CUTTINGS
-        if(deltaFrame>0.)vPreviousShift+=(modelMatrix*oldStem*vec4(local,1.)).xyz-world;
-      #endif
-    #endif
-    #ifdef GROUND_LAYER
-      vec3 push=vec3(.0);
-      float press=.0;
-      for(int i=0;i<5;i++){
-        vec4 m=movers[i];
-        vec3 delta=world-m.xyz;
-        float hit=1.-smoothstep(.0,m.w+.46,length(delta));
-        push.xz+=delta.xz*hit/(.15+length(delta.xz));
-        press=max(press,hit);
-      }
-      vec2 uvStep=(world.xz-footprintSpace.xy)*footprintSpace.z;
-      float flattened=.0;
-      if(max(abs(uvStep.x),abs(uvStep.y))<.485){
-        // A fern can be crushed at its base even when its tips extend
-        // past the footprint. Allow for the spread of the root ball.
-        vec2 base=(plant[3].xz-footprintSpace.xy)*footprintSpace.z+.5;
-        vec2 r=vec2(footprintSpace.z*min(.125,.184*sqrt(scale2.y)),.0);
-        vec3 roots=textureLod(footprintMap,base,0.).rgb;
-        vec3 a=max(textureLod(footprintMap,base+r.xy,0.).rgb,textureLod(footprintMap,base-r.xy,0.).rgb);
-        vec3 b=max(textureLod(footprintMap,base+r.yx,0.).rgb,textureLod(footprintMap,base-r.yx,0.).rgb);
-        vec3 trampled=max(textureLod(footprintMap,uvStep+.5,0.).rgb,max(roots,.852*max(a,b)));
-        flattened=smoothstep(.103,.69,dot(trampled,vec3(.92,.51,.55)));
-        press=max(press,flattened);
-      }
-      // A low camera parts individual shoots as it moves through a clump.
-      // Bend the tips away from the sightline in the colour and shadow passes.
-      vec3 lens=world-eyeGuard.xyz;
-      float ahead=dot(lens,aimGuard.xyz);
-      float view=length(lens-ahead*aimGuard.xyz);
-      float part=(1.-smoothstep(.028,.296+.102*ahead,view))*
-        smoothstep(-.27,.051,ahead)*(1.-smoothstep(.1,aimGuard.w,ahead));
-      press=max(press,.921*part);
-      push.xz+=.818*part*(lens.xz-ahead*aimGuard.xz)/(.15+view);
-      // With the camera off a small animal's hip, the animal and the
-      // centre of the frame are on two different sight lines.
-      if(shoulderGuard.w>.01){
-        float progress=dot(lens,shoulderGuard.xyz);
-        vec3 side=lens-progress*shoulderGuard.xyz;
-        float width=length(side);
-        float uncover=(1.-smoothstep(.117,.535,width))*
-          smoothstep(-.19,.224,progress)*(1.-smoothstep(.76,1.13,progress/shoulderGuard.w));
-        push.xz+=.91*uncover*side.xz/(.12+width);
-        press=max(press,uncover);
-      }
-      float stem=smoothstep(-.01,.63,local.y);
-      motion+=stem*.458*push;
-      motion.y-=max(stem*min(local.y*.82,.62)*press,max(.0,local.y)*.937*flattened);
-      motion.xz+=flattened*max(.0,local.y)*vec2(.157,.261);
-    #else
-      // Test each shoot from the axis of its own tree towards the tip.
-      // The heavy trunk and the hand-animated feeding bough stay fixed.
-      // Wood, foliage and both shadow materials share this displacement.
-      if(world.y>plant[3].y+3. && browsers>0){
-        vec2 radial=world.xz-plant[3].xz;
-        float reach=length(radial);
-        float bend=.0;
-        for(int i=0;i<3;i++){
-          if(i>=browsers)break;
-          vec3 joint=neck[i*6+2].xyz;
-          vec3 delta=joint-world;
-          if(dot(delta,delta)>63.||reach<.51)continue;
-          float nearLens=1.-smoothstep(29.,41.,distance(eyeGuard.xyz,joint));
-          vec2 dir=radial/reach;
-          for(int k=0;k<6;k++){
-            vec4 link=neck[i*6+k];
-            vec2 off=link.xz-plant[3].xz;
-            float along=dot(off,dir);
-            float height=(link.y-world.y)*.67;
-            float lateral=dot(off,vec2(dir.y,-dir.x));
-            float separation=length(vec2(lateral,height));
-            float r=link.w+.327;
-            float limit=along-sqrt(max(.053,r*r-.881*separation*separation));
-            float weight=smoothstep(.06,.594,along)*(1.-smoothstep(.894*r,r+.716,separation));
-            float excess=reach-limit;
-            float push=smoothstep(-.86,.48,excess)*(.782+.614*excess);
-            bend=max(bend,push*weight*nearLens);
-          }
-        }
-        if(bend>.0){
-          bend=min(bend,min(1.876,reach-.51))*smoothstep(.33,1.37,reach);
-          motion-=vec3(radial.x,.16*reach,radial.y)*(bend/(reach*sqrt(scale2.y)));
-        }
-      }
-    #endif
-    return local+(motion*sqrt(scale2.y)*basis)/max(vec3(.00001),scale2);
-  }
-`
+const wind=skyParams+plantMotion
 const vary=`
   varying vec2 leafUV;
   varying vec3 colour;
@@ -404,8 +255,14 @@ export class Leaves {
   private aimGuard=new T.Vector4()
   private shoulderGuard=new T.Vector4()
   private uniforms:Record<string,T.IUniform>
+  private previous={
+    oldWind:{value:new T.Vector3()},oldTravel:{value:new T.Vector2()},
+    oldEye:{value:new T.Vector4()},oldAim:{value:new T.Vector4()},oldShoulder:{value:new T.Vector4()},
+    oldMovers:{value:this.movers.map(v=>v.clone())},oldNeck:{value:this.neck.map(v=>v.clone())},
+    oldBrowsers:{value:0}
+  }
   constructor(sky:Sky,prints:Prints){
-    this.uniforms={...sky.params,...prints.uniforms,movers:{value:this.movers},
+    this.uniforms={...sky.params,...prints.uniforms,...this.previous,movers:{value:this.movers},
       eyeGuard:{value:this.eyeGuard},aimGuard:{value:this.aimGuard},shoulderGuard:{value:this.shoulderGuard},
       neck:{value:this.neck},browsers:this.browsers}
     this.ready=Promise.all([loadMap('sprays.webp'),loadMap('bark.webp',true,true),
@@ -482,6 +339,20 @@ export class Leaves {
     // The automatic directional depth pass reads the same alpha atlas.
     Object.assign(material,{map,alphaTest:.318})
     return material
+  }
+  // Advance exactly once per rendered view, after both the main image
+  // and its reflection have used the last frame's animal and lens poses.
+  remember(){
+    const u=this.previous
+    const flux=this.uniforms.windFlux.value
+    u.oldWind.value.set(flux.x,flux.y,flux.z)
+    u.oldTravel.value.copy(this.uniforms.windTravel.value)
+    u.oldEye.value.copy(this.eyeGuard)
+    u.oldAim.value.copy(this.aimGuard)
+    u.oldShoulder.value.copy(this.shoulderGuard)
+    u.oldBrowsers.value=this.browsers.value
+    for(let i=0;i<this.browsers.value*6;i++)u.oldNeck.value[i].copy(this.neck[i])
+    for(let i=0;i<this.movers.length;i++)u.oldMovers.value[i].copy(this.movers[i])
   }
   partCrowns(rigs:Rig[],camera:T.PerspectiveCamera){
     let n=0

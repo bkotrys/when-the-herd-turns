@@ -111,7 +111,12 @@ const capacity=1456
 const resolution=1792
 export class Prints {
   buffer=new T.WebGLRenderTarget(resolution,resolution,{depthBuffer:false})
+  private prior=this.buffer.clone()
+  private drawnAt=new T.Vector3()
   uniforms={
+    oldPrints:{value:this.prior.texture},
+    oldPrintSpace:{value:new T.Vector3()},
+    printChanged:{value:0},
     footprintSpace:{value:new T.Vector3(0,0,1/54)},
     footprintMap:{value:this.buffer.texture},
     focusSense:{value:0}
@@ -183,7 +188,21 @@ export class Prints {
     this.pending=true
   }
   render(renderer:T.WebGLRenderer,c:T.Camera){
+    const u=this.uniforms
+    u.printChanged.value=0
     if(!this.pending)return
+    if(this.drawnAt.z){
+      // A stamp can suddenly fold a stem. Retain the previous pressure
+      // image with its own snapped origin, even across a span change.
+      const saved=this.buffer
+      this.buffer=this.prior
+      this.prior=saved
+      u.footprintMap.value=this.buffer.texture
+      u.oldPrints.value=this.prior.texture
+      u.oldPrintSpace.value.copy(this.drawnAt)
+      u.printChanged.value=1
+    }else u.oldPrints.value=this.buffer.texture
+    this.drawnAt.copy(u.footprintSpace.value)
     renderer.setClearColor(0,0)
     renderer.setRenderTarget(this.buffer)
     renderer.render(this.mesh,c)

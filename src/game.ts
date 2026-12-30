@@ -278,5 +278,6 @@ export class Game {
     this.terrain.soil.prints.render(this.renderer,this.lens.camera)
     this.terrain.soil.contacts.render(this.renderer,this.lens.camera,this.bodies,this.world)
     this.terrain.frame.render(this.renderer,this.scene,this.lens.camera)
+    this.terrain.leaves.remember()
   }
 }
