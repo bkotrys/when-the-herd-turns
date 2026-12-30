@@ -61,6 +61,9 @@ export class Bodies {
         along('Jaw','Jaw_End',.536,.42,-.08)
         along('Hips','Tail1',.47,1.08,-.212)
         along('Spine1','Chest',.512,1.15,-.294)
+        // The large chest sphere hangs below the spine. During a bite
+        // the raised mantle sweeps past a camera descending to the calf.
+        along('Chest','Neck1',.29,.87,.143)
       }
       if(a.kind==='anky'){
         bone('Tail_End',.514)
