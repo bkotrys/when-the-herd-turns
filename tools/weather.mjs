@@ -7,7 +7,7 @@ const duration=Number(process.argv[3])||177
 const width=Number(process.env.WIDTH)||1440,height=Math.round(width*9/16)
 await desktop(async ({page,shot})=>{
   const k=page.keyboard
-  await k.press('h')
+  await k.press('Shift')
   const to=seconds=>page.waitForFunction(t=>window.game.world.time>=t,seconds,{timeout:55000})
   const sample=async()=>{
     console.log(await page.evaluate(()=>{

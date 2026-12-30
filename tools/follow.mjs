@@ -9,7 +9,7 @@ const live=process.argv.includes('--live')
 const width=Number(process.env.WIDTH)||1280
 await desktop(async ({page,shot})=>{
   const k=page.keyboard
-  await k.press('h')
+  await k.press('Shift')
   const finish=live?await beginCapture(page,label+'-watch'):null
   const visit=async n=>{
     if(!live)return step(page,n)

@@ -85,3 +85,7 @@ node tools/trail.mjs tracks
 node tools/passage.mjs coast --film --walk
 node tools/follow.mjs sideview 123456789
 ```
+
+### Loading, guide and controls
+
+Run `node tools/guidance.mjs guide` on the preview build (default port 4192, or set `PORT`). The test holds the game module response for one still and presses W before releasing it. It then uses real inputs on the live page to check movement, E, B, Q, flight, hold and tap on H, mouse help, pause, observation, peaceful mode, control visibility after a reload and the small landscape layout. Production inputs use Shift to wake audio without opening help. The opening still is not gameplay.

@@ -15,12 +15,12 @@ npm run dev
 
 Otwórz adres podany przez Vite, zwykle [127.0.0.1:5173](http://127.0.0.1:5173/). Przy kolejnych uruchomieniach wystarczy `npm run dev`. Modele, materiały i dźwięk są już w repozytorium. Podczas gry przeglądarka pobiera je z lokalnego serwera.
 
-Od pierwszego kadru możesz się poruszać. Pierwsze naciśnięcie klawisza lub kliknięcie włącza dźwięk. Kliknij, aby przejąć mysz. Jeśli przeglądarka na to nie pozwala, przeciągaj obraz i używaj **B** do akcji. Przytrzymaj **H**, aby zobaczyć sterowanie i stan zwierzęcia. Odświeżenie strony rozpoczyna nową rozgrywkę.
+Od pierwszego kadru możesz się poruszać. Pierwsze naciśnięcie klawisza lub kliknięcie włącza dźwięk. Kliknij, aby przejąć mysz. Jeśli przeglądarka na to nie pozwala, przeciągaj obraz i używaj **B** do akcji. U dołu ekranu znajdziesz jeden rząd skrótów. Przy wodzie lub pokarmie pojawia się **E**. Wciśnij **H** lub kliknij **Pomoc**, aby otworzyć instrukcję dla aktualnego zwierzęcia. Przytrzymaj **H**, żeby tylko zerknąć. **I** ukrywa pasek i zapamiętuje wybór w tej przeglądarce. Odświeżenie strony rozpoczyna nową rozgrywkę.
 
 ### Pierwsza minuta nad rzeką
 
 1. **Zmień stronę.** Zaraz po starcie biegnij przez około półtorej sekundy prosto na stado, trzymając **W + Shift**. Zatrzymaj się, gdy dorosły triceratops obróci się ku Tobie. Przytrzymaj **Q**. Kółko pokazuje wybranego osobnika. Puść **Q** nad obrońcą.
-2. **Osłoń młode.** Przytrzymaj **B**, a gdy drapieżnik zbliży się do wody, puść, by ruszyć z opuszczonymi rogami. Zbyt wczesna szarża może minąć cel. Po starciu użyj **R**, żeby przywołać młode. Możesz też przytrzymać **F**, a potem nacisnąć **V**, żeby między rogami wypatrzyć odcisk stopy tyranozaura.
+2. **Osłoń młode.** Przytrzymaj **B**, a gdy drapieżnik zbliży się do wody, puść, by ruszyć z opuszczonymi rogami. Cienka kreska pod **B** pokazuje siłę szarży. Zbyt wczesna szarża może minąć cel. Po starciu użyj **R**, żeby przywołać młode. Możesz też przytrzymać **F**, a potem nacisnąć **V**, żeby między rogami wypatrzyć odcisk stopy tyranozaura.
 3. **Spójrz z góry.** Naciśnij **5**, wznoś się spacją i skręć nad rzekę. Wróć przez **1** lub wybierz dawnego łowcę za pomocą **Q**. Ślady na brzegu pozostaną, dopóki nie zatrze ich woda albo deszcz.
 
 Gdy tyranozaur lub triceratops wyczuje świeży trop, przytrzymaj **F + H**, żeby sprawdzić, czyj to ślad. Przytrzymując prawy przycisk myszy, możesz samodzielnie obrócić kamerę.
@@ -41,7 +41,8 @@ Spróbuj też podejść po cichu z **X**. Jeśli zaczekasz, stado samo ruszy ku 
 | **O** | Oddaj sterowanie zwierzęciu. W obserwacji **V** przełącza śledzenie i swobodny lot. **O** przywraca sterowanie, **Q** pozwala przejąć inne zwierzę. W swobodnym locie klawisze gatunków szukają osobnika najbliżej kamery |
 | **Spacja** · **C** | Start i wznoszenie · opadanie i lądowanie. Działają też w locie obserwatora |
 | **M** · **P** | Przetrwanie · niezależny tryb spokojny |
-| **H** · **K** · **Esc** | Przytrzymaj, aby wyświetlić pomoc · dźwięk · pauza i zwolnienie myszy |
+| **H** · **I** | Instrukcja i stan zwierzęcia (także podczas pauzy) · włącz lub ukryj pasek skrótów |
+| **K** · **Esc** | Dźwięk · zamknij instrukcję lub wstrzymaj grę i zwolnij mysz |
 
 Gra zaczyna się w trybie eksploracji. Zwierzęta polują, a głód i pragnienie nie odbierają graczowi zdrowia. W przetrwaniu szukaj wody i jedzenia, odpoczywaj i uważaj na urazy. Po śmierci kamera podąży za żywym zwierzęciem. Przejmij je przez **O**. Tryb spokojny wstrzymuje ataki, obrażenia i skutki głodu, zachowując dotychczasowe wydarzenia. Gra respektuje systemowe ustawienie ograniczenia ruchu kamery przy zmianie zwierzęcia.
 

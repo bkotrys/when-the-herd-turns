@@ -9,7 +9,7 @@ const name=label+'-'+(rush?'rush':eye?'gaze':fixed?'feet':'pounce')
 const width=Number(process.env.WIDTH)||1440,height=Math.round(width*9/16)
 await desktop(async ({page,shot})=>{
   const k=page.keyboard
-  await k.press('h')
+  await k.press('Shift')
   const finish=live?await beginCapture(page,name):null
   await k.press('3')
   if(eye)await k.press('v')

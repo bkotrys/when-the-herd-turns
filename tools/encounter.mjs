@@ -16,7 +16,7 @@ await desktop(async ({page,shot})=>{
       return e
     }
   })
-  await k.press('h')
+  await k.press('Shift')
   const complete=live?await beginCapture(page,name):null
   const t0=await page.evaluate(()=>window.game.world.ticks)
   let t=t0

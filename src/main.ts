@@ -1,26 +1,44 @@
-import './style.css'
 import {Input} from './controls/input.ts'
 
+const opening=document.querySelector<HTMLElement>('#opening')!
+const progress=(amount:number)=>opening.style.setProperty('--ready',String(amount))
+
 async function start(){
-  if(import.meta.env.DEV && new URLSearchParams(location.search).has('studio')){
+  const params=new URLSearchParams(location.search)
+  if(import.meta.env.DEV && params.has('studio')){
+    opening.remove()
     await import('./studio.ts')
     return
   }
-  if(import.meta.env.DEV && new URLSearchParams(location.search).has('study')){
+  if(import.meta.env.DEV && params.has('study')){
+    opening.remove()
     await import('./study.ts')
     return
   }
   const canvas=document.querySelector<HTMLCanvasElement>('#world')!
   const input=new Input(canvas)
   performance.mark('valley.controls')
+  progress(.08)
   const {Game}=await import('./game.ts')
+  progress(.2)
   const game=new Game(canvas,input)
-  await game.start()
+  await game.start(progress)
+  // Controls and the live scene never wait for the art or the transition.
+  progress(1)
+  if(game.lens.reduced||import.meta.env.DEV&&params.has('fixed')){
+    opening.remove()
+  }else{
+    opening.setAttribute('aria-hidden','true')
+    const fade=opening.animate([{opacity:1},{opacity:0}],{duration:230,easing:'ease-out'})
+    fade.onfinish=fade.oncancel=()=>opening.remove()
+  }
 }
 start().catch(e=>{
   console.error(e)
-  const warning=document.createElement('p')
-  warning.textContent='Nie udało się otworzyć doliny. Sprawdź WebGL 2 i przygotowanie plików gry, a następnie odśwież stronę.'
-  warning.style.cssText='position:fixed;top:45%;width:100%;text-align:center'
-  document.body.append(warning)
+  if(!opening.isConnected)document.body.append(opening)
+  opening.classList.add('failed')
+  opening.querySelector('.arrival-label span')!.textContent='Nie udało się wczytać doliny. Sprawdź pliki gry i obsługę WebGL 2.'
+  const retry=opening.querySelector('button')!
+  retry.hidden=false
+  retry.onclick=()=>location.reload()
 })

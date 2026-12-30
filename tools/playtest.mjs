@@ -9,7 +9,7 @@ await desktop(async ({page,shot})=>{
   }
   console.log(await page.evaluate(()=>[window.game.firstDraw, window.game.renderer.info.render,window.game.lens.target(window.game.world)?.id]))
   await shot(name+'-start')
-  await k.press('h')
+  await k.press('Shift')
   const finish=live?await beginCapture(page,name):null
   await wait(60)
   await k.down('w')

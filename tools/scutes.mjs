@@ -9,7 +9,7 @@ const name=label+'-'+(stego?'plates':'club')+(feed?'-graze':'')+(eye?'-pov':'')
 const width=Number(process.env.WIDTH)||1440,height=Math.round(width*9/16)
 await desktop(async ({page,shot})=>{
   const k=page.keyboard
-  await k.press('h')
+  await k.press('Shift')
   const finish=live?await beginCapture(page,name):null
   await k.press(stego?'8':'6')
   if(feed)await k.press('p')

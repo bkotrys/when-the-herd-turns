@@ -8,7 +8,7 @@ const name=label+'-'+(close?'close':eye?'egg':'clutch')
 const width=Number(process.env.WIDTH)||1440,height=Math.round(width*9/16)
 await desktop(async ({page,shot})=>{
   const k=page.keyboard
-  await k.press('h')
+  await k.press('Shift')
   const finish=live?await beginCapture(page,name):null
   const get=()=>page.evaluate(()=>window.game.world.ticks)
   async function visit(t,label){

@@ -20,7 +20,7 @@ const label=process.argv[2]||'route'
 const duration=Number(process.env.SECONDS_TO_TEST)||60
 await desktop(async ({page})=>{
   await page.waitForFunction(()=>performance.getEntriesByName('valley.live').length>0)
-  await page.keyboard.press('h')
+  await page.keyboard.press('Shift')
   const header=await page.evaluate(()=>{
     const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2')
     const debug=gl.getExtension('WEBGL_debug_renderer_info')

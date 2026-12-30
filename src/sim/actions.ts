@@ -57,16 +57,22 @@ export function startAttack(w:World,a:Animal,hold=false){
   }
 }
 
+/** Strength that would actually be applied if the guard was released now. */
+export function guardPower(a:Animal){
+  if(a.action!=='brace')return 0
+  if(a.kind==='anky')return smooth(.04,1.08,a.elapsed)
+  return a.elapsed<.19?0:clamp(.24+a.elapsed*.73,.35,1)
+}
+
 export function releaseCharge(w:World,a:Animal) {
   if(a.action!=='brace'||w.peaceful)return
+  const power=guardPower(a)
   if(a.kind==='anky'){
-    const power=smooth(.04,1.08,a.elapsed)
     a.do('sweep',1.89)
     a.strength=power
     a.stamina=clamp(a.stamina-.08-.052*power)
-  }else if(a.elapsed<.19) a.do('toss',1.24)
+  }else if(!power) a.do('toss',1.24)
   else {
-    const power=clamp(.24+a.elapsed*.73,.35,1)
     a.do('charge',.76+power*1.21)
     a.strength=power
     a.stamina=clamp(a.stamina-.12*power)

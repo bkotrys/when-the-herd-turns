@@ -6,6 +6,7 @@ export interface Handlers {
   look:(dx:number,dy:number)=>void
   zoom:(amount:number)=>void
   select:()=>void
+  guide:(toggle:boolean)=>boolean
   wake:()=>void
   pause:()=>boolean
   isPaused:()=>boolean
@@ -13,7 +14,7 @@ export interface Handlers {
 }
 const keys = new Set([
   'KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown',
-  'KeyX','KeyE','KeyR','KeyF','KeyQ','KeyV','KeyO','KeyM','KeyP','KeyH','KeyK',
+  'KeyX','KeyE','KeyR','KeyF','KeyQ','KeyV','KeyO','KeyM','KeyP','KeyH','KeyK','KeyI',
   'Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','ShiftLeft','ShiftRight','Space','KeyC',
   'Escape','KeyB'
 ])
@@ -34,6 +35,7 @@ export class Input {
   pointerMoved=false
   pausedByTab=false
   private suppressEscUntil=-1
+  private helpSince=0
 
   // Attach before the renderer module arrives. Retain the current keys
   // and a small set of gestures until the camera and audio graph exist.
@@ -42,14 +44,14 @@ export class Input {
   }
   private handlers:Handlers={
     key:code=>{
-      if(!code.startsWith('Digit')&&!['KeyP','KeyM','KeyV','KeyO','KeyK'].includes(code))return
+      if(!code.startsWith('Digit')&&!['KeyP','KeyM','KeyV','KeyO','KeyK','KeyI'].includes(code))return
       if(this.initial.keys.length<64)this.initial.keys.push(code)
     },
     look:(dx,dy)=>{this.initial.x+=dx;this.initial.y+=dy},
     zoom:delta=>{this.initial.zoom+=delta},
     wake:()=>{this.initial.wake=true},
     // No target or previous frame is available during the module import.
-    select:()=>{},pause:()=>false,resume:()=>{},isPaused:()=>false
+    select:()=>{},guide:()=>false,pause:()=>false,resume:()=>{},isPaused:()=>false
   }
   connect(handlers:Handlers){
     Object.assign(this.handlers,handlers)
@@ -71,11 +73,13 @@ export class Input {
     }
     window.addEventListener('keydown',e=>{
       if(!keys.has(e.code)||e.ctrlKey||e.altKey||e.metaKey)return
+      if(e.code==='Space'&&e.target instanceof HTMLButtonElement)return
       e.preventDefault()
       if(e.repeat||this.held.has(e.code))return
       game.wake()
       if(e.code==='Escape'){
         if(performance.now()<this.suppressEscUntil)return
+        if(game.guide(false))return
         if(game.isPaused())game.resume()
         else {
           game.pause()
@@ -83,20 +87,26 @@ export class Input {
         }
         return
       }
-      if(game.isPaused())game.resume()
+      if(game.isPaused()&&e.code!=='KeyH'&&e.code!=='KeyI')game.resume()
+      if(e.code==='KeyH')this.helpSince=performance.now()
       this.held.add(e.code)
       if(e.code==='KeyR'||e.code==='KeyE'||e.code==='KeyB')this.pending.add(e.code)
       game.key(e.code)
     })
     window.addEventListener('keyup',e=>{
       const was=this.held.delete(e.code)
-      if(!was||game.isPaused())return
+      if(!was)return
+      // Short taps latch the guide. A held key is a temporary peek,
+      // even with the simulation paused or the mouse captured.
+      if(e.code==='KeyH')game.guide(performance.now()-this.helpSince<270)
+      if(game.isPaused())return
       if(e.code==='KeyQ')game.select()
       if(e.code==='KeyB')this.pending.add('release')
     })
     canvas.addEventListener('pointerdown',e=>{
       if(e.button!==0&&e.button!==2)return
       game.wake()
+      if(game.guide(false))return
       const wasPaused=game.isPaused()
       if(wasPaused)game.resume()
       this.pointerX=e.clientX
@@ -165,6 +175,7 @@ export class Input {
     })
   }
   clear(){
+    this.handlers.guide(false)
     this.primary=this.drag=this.orbit=false
     this.holdSince=-1
     this.initial.keys.length=0

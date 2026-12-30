@@ -18,7 +18,7 @@ export class Game {
   renderer:T.WebGLRenderer
   scene=new T.Scene()
   private maps=Promise.all([prepareGround(),prepareAtlas()])
-  private models=Promise.all(species.map(async k=>[k,await loadModel(k)] as const))
+  private models=species.map(async k=>[k,await loadModel(k)] as const)
   world=new World()
   lens=new CameraRig()
   overlay=new Overlay()
@@ -49,6 +49,7 @@ export class Game {
     this.terrain=new Landscape(this.scene,this.world)
     input.connect({
       key:code=>this.key(code),
+      guide:toggle=>this.overlay.strip.guide(toggle),
       look:(x,y)=>this.lens.look(x,y,this.world),
       zoom:x=>this.lens.zoom(x),
       select:()=>{
@@ -80,6 +81,7 @@ export class Game {
     }
     switch(code){
       case 'KeyV': this.lens.viewpoint(w);break
+      case 'KeyI': this.overlay.strip.toggle();break
       case 'KeyO': w.observe();break
       case 'KeyP': w.peace();this.overlay.show(w.peaceful?'Spokój · bez ataków':'Naturalne zachowania');break
       case 'KeyM': w.survival=!w.survival;this.overlay.show(w.survival?'Przetrwanie':'Eksploracja');break
@@ -116,11 +118,19 @@ export class Game {
     this.lens.resize(window.innerWidth,window.innerHeight)
     if(this.paused&&this.firstDraw)this.compose()
   }
-  async start(){
-    const assets=new Map(await this.models)
-    performance.mark('valley.models')
-    await this.maps
-    await this.terrain.ready
+  async start(progress:(amount:number)=>void){
+    let loaded=0
+    // Each asset advances the bar. Keep all groups concurrent and reserve
+    // the last steps for rig creation and the first successful frame.
+    const ready=<T>(asset:T)=>{
+      progress(.25+.55*++loaded/(this.models.length+2))
+      return asset
+    }
+    const models=Promise.all(this.models.map(model=>model.then(ready))).then(entries=>{
+      performance.mark('valley.models')
+      return new Map(entries)
+    })
+    const [assets]=await Promise.all([models,this.maps.then(ready),this.terrain.ready.then(ready)])
     performance.mark('valley.scenery')
     this.spawn=()=>{
       while(this.rigs.length<this.world.animals.length){
@@ -139,6 +149,7 @@ export class Game {
     this.spawn()
     if(new URLSearchParams(location.search).has('sample'))this.record=fieldNotes(this)
     performance.mark('valley.bodies')
+    progress(.9)
     this.render(0)
     this.last=this.firstDraw=performance.now()
     performance.mark('valley.first-draw')
@@ -166,7 +177,9 @@ export class Game {
       this.render(dt)
     }
     const held=this.input.held, aim=held.has('KeyQ')
-    this.overlay.update(this.world,this.paused,held.has('KeyH'),aim,aim?this.lens.target(this.world):undefined,this.lens.reticle,dt)
+    const target=aim?this.lens.target(this.world):undefined
+    const help=this.overlay.strip.update(this.world,this.input,this.lens.follow,this.paused,aim,!!target)
+    this.overlay.update(this.world,this.paused,help,aim,target,this.lens.reticle,dt,this.lens.follow)
   }
   render(dt:number) {
     this.spawn()

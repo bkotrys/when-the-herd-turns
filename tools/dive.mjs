@@ -27,7 +27,7 @@ await desktop(async ({page,shot})=>{
       }
     }
   })
-  await k.press('h')
+  await k.press('Shift')
   const finish=live?await beginCapture(page,label+(key?'-bill':'-dive')):null
   const tick=()=>page.evaluate(()=>window.game.world.ticks)
   async function until(f,name){

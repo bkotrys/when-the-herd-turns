@@ -10,7 +10,7 @@ const name=label+'-'+(answer?'calf':escort?'lead':call?'gather':'silent')
 const width=Number(process.env.WIDTH)||1440,height=Math.round(width*9/16)
 await desktop(async ({page,shot})=>{
   const k=page.keyboard,m=page.mouse
-  await k.press('h')
+  await k.press('Shift')
   const finish=live?await beginCapture(page,name):null
   const t0=await page.evaluate(()=>window.game.world.ticks)
   async function at(t,label){

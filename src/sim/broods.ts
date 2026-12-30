@@ -105,8 +105,8 @@ export class Broods {
 
   // An adult can tend any intact clutch of its own species. Use the same
   // reach and line of sight for a wild animal and for the player.
-  tend(w:World,a:Animal){
-    if(a.calf||!a.canAct||a.air||Math.abs(a.speed)>a.species.walk)return false
+  eggInReach(w:World,a:Animal){
+    if(a.calf||!a.canAct||a.air||Math.abs(a.speed)>a.species.walk)return
     const beak=a.at(a.species.feedReach)
     const reach=(a.kind==='trike'?.846:a.kind==='ptera'?.312:.268)*a.size
     let best=Infinity,target:Food|undefined
@@ -120,6 +120,10 @@ export class Broods {
         target=f
       }
     }
+    return target
+  }
+  tend(w:World,a:Animal){
+    const target=this.eggInReach(w,a)
     if(!target)return false
     const n=this.list[target.source]
     a.do('tend',a.kind==='raptor'?2.04:3.37)

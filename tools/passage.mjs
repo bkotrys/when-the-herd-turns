@@ -33,7 +33,7 @@ await desktop(async ({page})=>{
   const time=t=>page.waitForFunction(t=>window.game.world.time>=t,t)
   const info=(p,...args)=>console.log(p.t.toFixed(2),p.id,[p.x,p.y,p.z,p.yaw,p.bank,p.speed,p.lift,p.stamina].map(n=>n.toFixed(1)).join(' '),
     p.action,p.catchId,p.brush.toFixed(1),p.collision>0?'contact':'-',...args)
-  await k.press('h')
+  await k.press('Shift')
   const finish=film?await beginCapture(page,label+'-passage'):null
   await time(.64)
   await k.press('5')

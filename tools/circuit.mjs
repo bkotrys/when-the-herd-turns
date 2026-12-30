@@ -24,7 +24,7 @@ const routes={
 routes.vault=[...routes.woods.slice(0,5),[4.64,'KeyB'],...routes.woods.slice(5)]
 await desktop(async ({page})=>{
   const k=page.keyboard
-  await k.press('h')
+  await k.press('Shift')
   const finish=video?await beginCapture(page,label+'-'+route):null
   await page.evaluate(()=>{
     const g=window.game

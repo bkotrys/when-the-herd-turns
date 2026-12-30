@@ -97,22 +97,30 @@ export function sipAt(w:World,a:Animal){
   return p
 }
 
-export function startEating(w:World,a:Animal,preference:'either'|'water'|'food'='either'){
-  if(!a.canAct||a.air||Math.abs(a.speed)>a.species.walk*1.24)return false
+// Selection is read-only so a control hint and the next E use exactly the
+// same diet, height, sightline and drinking priority.
+export function mealInReach(w:World,a:Animal,preference:'either'|'water'|'food'='either'){
+  if(!a.canAct||a.air||Math.abs(a.speed)>a.species.walk*1.24)return
   let f=preference==='water'?undefined:findMeal(w,a)
   const water=preference==='food'?undefined:sipAt(w,a)
   if(water&&a.thirst>.82&&a.thirst>a.hunger)f=undefined
   if(f){
     const goal=biteLocation(w,a,f)
-    if(!goal)return false
+    if(goal)return {kind:'eat' as const,food:f,goal}
+  }else if(water)return {kind:'drink' as const,goal:water}
+}
+
+export function startEating(w:World,a:Animal,preference:'either'|'water'|'food'='either'){
+  const meal=mealInReach(w,a,preference)
+  if(!meal)return false
+  if(meal.kind==='eat'){
     a.do('eat',a.kind==='raptor'?1.68:3.35)
-    a.foodId=f.id
-    a.goal=goal
-  }else if(water){
+    a.foodId=meal.food.id
+  }else{
     const duration={brachio:5,rex:4.29,trike:3.23,ptera:2.55,raptor:1.87,anky:2.94,para:3.28,stego:3.76,spino:3.88}
     a.do('drink',duration[a.kind])
-    a.goal=water
-  }else return false
+  }
+  a.goal=meal.goal
   return true
 }
 

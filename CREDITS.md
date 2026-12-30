@@ -34,6 +34,8 @@ When sharing a build or footage, include these credits for the models and link t
 
 ## Valley
 
+The opening illustration at `public/valley/ford.webp` was created for this game using OpenAI’s built-in image generation tool. [Original prompt and encoding notes](https://github.com/bkotrys/when-the-herd-turns/blob/main/tools/art/ford.md). It appears only during loading. All gameplay footage and gameplay screenshots show the interactive WebGL scene.
+
 The following sources are published by [Poly Haven](https://polyhaven.com/license) under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each title links to the original asset page.
 
 - **Ground and bark.** Repacked and compressed surface maps. Ground combines baked occlusion, two channels of tangent-space normals and roughness. The shader blends strata by slope, soil and water.
