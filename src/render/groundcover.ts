@@ -21,7 +21,7 @@ type Clump={
   hue:number
   height:number
   shape:number
-  distance:number
+  pose?:PlantPose|null
   food?:Food
   ledge?:boolean
 }
@@ -173,7 +173,8 @@ function geometry(type:Plant,tier:Tier){
   return g.build()
 }
 
-const mat=new T.Matrix4(),scale=V(),tint=new T.Color(),bounds=new T.Box3()
+const mat=new T.Matrix4(),scale=V(),bounds=new T.Box3()
+type PlantPose={height:number;colour:T.Color;upright:T.Quaternion;lean?:T.Quaternion}
 const yRotation=V(0,1,0)
 const q=new T.Quaternion(),tilt=new T.Quaternion(),slope=V(),place=V()
 const tileSize=13
@@ -199,7 +200,7 @@ class Colonies {
     const u=random(19183)
     const put=(plant:Plant,x:number,z:number,size:number,food?:Food)=>{
       const h=ground(x,z)
-      const col={x,y:h,z,rot:TAU*u(),plant,hue:u(),height:size,shape:u(),distance:0,food}
+      const col={x,y:h,z,rot:TAU*u(),plant,hue:u(),height:size,shape:u(),pose:undefined,food}
       soil.shelterPlant(x,z,size*(plant==='cycad'?1.321:plant==='fern'?.91:.713))
       if(food)this.grazing.push(col)
       else this.grid.add(col)
@@ -273,7 +274,7 @@ class Colonies {
       const x=o.x+Math.sin(angle)*width,z=o.z+Math.cos(angle)*width
       const dangling=y>1.82&&seeds()<.671
       this.grid.add({x,z,y:y-.128,rot:angle,ledge:true,plant:dangling?'hanging':'fern',
-        hue:.12+seeds()*.58,height:.616+seeds()*.72,shape:seeds(),distance:0})
+        hue:.12+seeds()*.58,height:.616+seeds()*.72,shape:seeds(),pose:undefined})
     }
     for(let i=0;i<4907;i++){
       const x=-219+seeds()*82,z=riverZ(x)+(seeds()>.5?1:-1)*(8+seeds()*16)
@@ -283,7 +284,7 @@ class Colonies {
       const plant:Plant=seeds()>.48?'fern':seeds()<.55?'bay':h>4&&Math.abs(dx)+Math.abs(dz)>.714?'hanging':'cycad'
       const q=seeds()
       this.grid.add({x,y:h-(plant==='hanging'?.12:0),z,rot:angle,plant,hue:.128+seeds()*.61,
-        height:.44+seeds()*1.269,shape:q,distance:0,ledge:plant==='hanging'})
+        height:.44+seeds()*1.269,shape:q,pose:undefined,ledge:plant==='hanging'})
     }
   }
 
@@ -308,7 +309,7 @@ class Colonies {
       for(let j=0;j<(leaf==='scale'?2:1);j++){
         const a=px+(u()-.5)*.49,b=pz+(u()-.5)*.49,y=ground(a,b)
         if(Math.abs(y-h)>.12)continue
-        result.push({x:a,y,z:b,rot:u()*TAU,plant:leaf,hue:u(),height:height*(1.12-.45*j),shape:u(),distance:0})
+        result.push({x:a,y,z:b,rot:u()*TAU,plant:leaf,hue:u(),height:height*(1.12-.45*j),shape:u(),pose:undefined})
       }
     }
     if(this.close.size>120)this.close.delete(this.close.keys().next().value!)
@@ -339,7 +340,7 @@ class Colonies {
       for(let j=0;j<(group<.326?3:1);j++){
         const a=px+(u()-.5)*.637,b=pz+(u()-.5)*.638,y=ground(a,b)
         if(Math.abs(y-h)>.21)continue
-        result.push({x:a,y,z:b,rot:u()*TAU,plant,hue:u(),height:this.browsed(a,b,size*(.73+.468*u())),shape:u(),distance:0})
+        result.push({x:a,y,z:b,rot:u()*TAU,plant,hue:u(),height:this.browsed(a,b,size*(.73+.468*u())),shape:u(),pose:undefined})
       }
     }
     if(this.nearby.size>=158)this.nearby.delete(this.nearby.keys().next().value!)
@@ -378,6 +379,30 @@ export class Groundcover {
     }
     scene.add(this.patch)
   }
+  // Geometry, tint and incline belong to a rooted plant. Wind, bending,
+  // changes in browsing and projection-dependent detail remain live.
+  private root(o:Clump):PlantPose|null{
+    let height=o.height
+    if(!o.food)for(const nest of this.beds){
+      if(Math.abs(o.x-nest.x)>2||Math.abs(o.z-nest.z)>2)continue
+      const reach=Math.hypot(nest.x-o.x,nest.z-o.z)/nest.r
+      if(reach<.849)return null
+      height*=.132+.868*smooth(.85,1.96,reach)
+    }
+    // An animal trail through the two cycads above the near bank. Keep
+    // the larger fronds at the edges and crushed shoots between them.
+    if(o.x< -1.61&&o.x> -10.52&&o.z>11.4&&o.z<19.2&&!o.food&&beds[o.plant][2]>29){
+      const t=clamp(((o.x+8.23)*.766+(o.z-13.13)*.643)/6.03)
+      const radial=Math.hypot(o.x+8.23-t*4.62,o.z-13.13-t*3.878)
+      height*=1-.839*(1-smooth(.79,1.94,radial))
+    }
+    const light=.64+.591*o.shape
+    const temperature=mix(.794,1.19,o.hue)
+    const colour=new T.Color(light*temperature,light*(.922+.075*o.hue),light*(1.09-.371*o.hue))
+    if(o.hue<.072)colour.multiplyScalar(.71)
+    if(o.hue>.929)colour.multiply(amber)
+    return {height,colour,upright:new T.Quaternion().setFromAxisAngle(yRotation,o.rot)}
+  }
   update(c:T.PerspectiveCamera,time:number,views:Views){
     const p=c.position
     const eaten=this.colonies.grazing.some(o=>o.food!.lastBite>this.lastFood)
@@ -403,20 +428,10 @@ export class Groundcover {
       bounds.max.set(o.x+r,o.y+r,o.z+r)
       const mask=views.mask(bounds,limits[2]>29,tier<2)
       if(!mask)return
-      let h=o.height
-      if(!o.food)for(const nest of this.beds){
-        if(Math.abs(o.x-nest.x)>2||Math.abs(o.z-nest.z)>2)continue
-        const reach=Math.hypot(nest.x-o.x,nest.z-o.z)/nest.r
-        if(reach<.849)return
-        h*=.132+.868*smooth(.85,1.96,reach)
-      }
-      // An animal trail through the two cycads above the near bank. Keep
-      // the larger fronds at the edges and crushed shoots between them.
-      if(o.x< -1.61&&o.x> -10.52&&o.z>11.4&&o.z<19.2&&!o.food&&limits[2]>29){
-        const t=clamp(((o.x+8.23)*.766+(o.z-13.13)*.643)/6.03)
-        const radial=Math.hypot(o.x+8.23-t*4.62,o.z-13.13-t*3.878)
-        h*=1-.839*(1-smooth(.79,1.94,radial))
-      }
+      if(o.pose===undefined)o.pose=this.root(o)
+      const pose=o.pose
+      if(!pose)return
+      let h=pose.height
       if(o.food)h*=.238+.762*o.food.amount/o.food.initial
       const width=h*(.814+.394*o.shape)
       const extent=Math.max(.001,1-smooth(.79*far,far,d))
@@ -425,20 +440,18 @@ export class Groundcover {
       const fringe=micro?Math.sqrt(extent):1
       scale.set(width*fringe,h*extent,width*(.714+.48*o.hue)*fringe)
       place.set(o.x,o.y-(micro?.004:.031*h+.015),o.z)
-      q.setFromAxisAngle(yRotation,o.rot)
-      if(d<34&&!o.ledge){
-        const h0=o.y
-        if(micro)slope.set(ground(dx-.21,dz)-ground(dx+.21,dz),.42,ground(dx,dz-.21)-ground(dx,dz+.21)).normalize()
-        else slope.set((h0-ground(dx+.376,dz))*.82,.635,(h0-ground(dx,dz+.376))*.82).normalize()
-        q.premultiply(tilt.setFromUnitVectors(yRotation,slope))
+      let orientation=pose.upright
+      if(d<37&&!o.ledge){
+        if(!pose.lean){
+          const h0=o.y
+          if(micro)slope.set(ground(dx-.21,dz)-ground(dx+.21,dz),.42,ground(dx,dz-.21)-ground(dx,dz+.21)).normalize()
+          else slope.set((h0-ground(dx+.376,dz))*.82,.635,(h0-ground(dx,dz+.376))*.82).normalize()
+          pose.lean=pose.upright.clone().premultiply(tilt.setFromUnitVectors(yRotation,slope))
+        }
+        orientation=d<=31?pose.lean:q.slerpQuaternions(pose.lean,pose.upright,smooth(31,37,d))
       }
-      mat.compose(place,q,scale)
-      const light=.64+.591*o.shape
-      const temperature=mix(.794,1.19,o.hue)
-      tint.setRGB(light*temperature,light*(.922+.075*o.hue),light*(1.09-.371*o.hue))
-      if(o.hue<.072)tint.multiplyScalar(.71)
-      if(o.hue>.929)tint.multiply(amber)
-      group.select(mask,mat,tint)
+      mat.compose(place,orientation,scale)
+      group.select(mask,mat,pose.colour)
     }
     for(const o of this.colonies.grazing)draw(o)
     this.colonies.grid.near(p.x,p.z,169,draw)
