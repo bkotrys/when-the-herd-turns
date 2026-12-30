@@ -3,6 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises'
 import {Vector3} from 'three'
 import {readRig} from '../measure-rigs.mjs'
 import {probes} from './probes.mjs'
+import {pigmentation} from './pigment.mjs'
 import {Animal} from '../../src/sim/animal.ts'
 import {Rig} from '../../src/render/pose.ts'
 import {files,readTissue} from '../../src/tissue.ts'
@@ -33,6 +34,7 @@ for(const [kind,name] of Object.entries(files)){
   const a=new Animal(0,kind,0,0,0)
   const model={scene:gltf.scene,clips:new Map(gltf.animations.map(c=>[c.name,c])),speeds:new Map()}
   const rig=new Rig(model,a)
+  const colour=await pigmentation(name,rig,a.species.radius)
   const meshes=[...rig.meshes].filter(([key])=>key!=='Face tissue'&&!key.startsWith('Eye'))
   const sample=probes(meshes.map(([,o])=>o.geometry),a.species.radius)
   for(const [mesh,o] of meshes){
@@ -52,6 +54,7 @@ for(const [kind,name] of Object.entries(files)){
       bytes[2*i+1]=Math.round(255*visibility)
     }
     parts.push(bytes)
+    if(colour.has(mesh))parts.push(colour.get(mesh))
     blocks.push({kind,mesh,count})
     thicknesses.sort((a,b)=>a-b)
     const mm=[.05,.5,.95].map(q=>Math.round(thicknesses[Math.floor(q*count)]*1000))
@@ -60,7 +63,7 @@ for(const [kind,name] of Object.entries(files)){
 }
 const index=Buffer.from(JSON.stringify(blocks))
 const header=Buffer.alloc(8)
-header.write('HDT1')
+header.write('HDT2')
 header.writeUint32LE(index.length,4)
 const payload=Buffer.concat([header,index,...parts])
 const apply=readTissue(payload.buffer.slice(payload.byteOffset,payload.byteOffset+payload.byteLength))

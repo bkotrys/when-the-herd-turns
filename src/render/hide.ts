@@ -4,12 +4,13 @@ import { clamp, hash, mix, smooth } from '../math.ts'
 import type { Animal } from '../sim/animal.ts'
 import { species } from '../sim/species.ts'
 import { film, folds } from './dermis.ts'
-import { scaleRelief } from './grain.ts'
+import { scaleRelief,skinTexels } from './grain.ts'
 import { cavity, tissueVertex, transmitted } from './transmission.ts'
 import {patagium} from './patagium.ts'
 
 const space=`
 varying vec3 vBind;
+varying vec4 vPigment;
 varying vec2 vTissue;
 varying vec2 vMembrane;
 varying vec3 vAxis;
@@ -18,7 +19,7 @@ varying float vFlex;
 `
 
 const prelude=space+`
-uniform sampler2D hideMap;
+uniform highp sampler2DArray hideMap;
 uniform vec4 creature;
 uniform vec4 jointFrame;
 uniform vec4 skinTime;
@@ -27,7 +28,23 @@ uniform vec4 wound[3];
 uniform vec2 remains;
 uniform float zone;
 vec4 sampleHide(vec3 p,vec3 w){
-  return texture2D(hideMap,p.yz)*w.x+texture2D(hideMap,p.zx)*w.y+texture2D(hideMap,p.xy)*w.z;
+  return texture(hideMap,vec3(p.yz,0.))*w.x+texture(hideMap,vec3(p.zx,0.))*w.y+texture(hideMap,vec3(p.xy,0.))*w.z;
+}
+// Convert three rest-space gradients into a height change across each
+// screen axis. This Jacobian follows even non-rigid skin deformation.
+vec4 reliefAt(vec3 p,vec3 dx,vec3 dy,vec3 w,float layer){
+  vec4 a=textureGrad(hideMap,vec3(p.yz,layer),dx.yz,dy.yz);
+  vec4 b=textureGrad(hideMap,vec3(p.zx,layer),dx.zx,dy.zx);
+  vec4 c=textureGrad(hideMap,vec3(p.xy,layer),dx.xy,dy.xy);
+  float offset=layer==1.?.5:128./255.;
+  vec2 u=(a.xy-offset)*w.x,v=(b.xy-offset)*w.y,t=(c.xy-offset)*w.z;
+  vec3 gradient=vec3(v.y+t.x,t.y+u.x,u.y+v.x);
+  vec2 shape=a.ba*w.x+b.ba*w.y+c.ba*w.z;
+  if(layer==1.){
+    gradient*=1./1.69;
+    shape.x=max(.0,shape.x/6.7-dot(gradient,gradient));
+  }
+  return vec4(vec2(dot(gradient,dx),dot(gradient,dy))*${skinTexels}.,shape);
 }
 float oval(vec3 v){return exp(-dot(v,v));}
 float band(float v){return exp(-v*v);}
@@ -48,12 +65,15 @@ const colour=`
   vec4 cow=sampleHide(p*(.88*unit)+.26*broad.g,tri);
   float grain=broad.g*.69+cow.g*.31;
   vec3 folio=p*(2.08*unit)*vec3(1.,1.24,.92);
-  vec4 crest=sampleHide(folio+vec3(.136*cow.g+.133*broad.g),tri);
+  folio+=vec3(.136*cow.g+.133*broad.g);
+  vec4 crest=sampleHide(folio,tri);
+  vec4 scales=reliefAt(folio,dFdx(folio),dFdy(folio),tri,1.);
+  float reliefMix=1.;
   float fill=clamp(broad.g*.76+.23*crest.g,0.,1.);
   float seam=crest.r-.68;
   float scute=crest.a-.5;
   float speck=crest.b-.5;
-  float height=seam+.092*speck;
+  float height=0.;
   float friction=0.;
   float densityFactor=1.;
   float lesion=0.;
@@ -61,14 +81,24 @@ const colour=`
   float stripe=sin(5.*p.z*unit+1.62*p.y*unit+grain*5.7+mark*17.2+cow.g*2.7);
   float patchwork=smoothstep(.06,.97,stripe)*smoothstep(.2,.76,grain);
   float dorsal=smoothstep(.639,1.17,p.y/bodyY);
-  vec3 pigment=diffuseColor.rgb;
+  float collar=1.-smoothstep(.0,.941,vPigment.w);
+  vec3 pelt=vPigment.rgb*vPigment.rgb;
+  vec3 pigment=mix(diffuseColor.rgb,pelt,collar);
   float pale=smoothstep(.19,.62,dot(pigment,vec3(.38,.47,.15)));
   float redMouth=(1.-smoothstep(.1,.18,pigment.g))*smoothstep(.042,.22,pigment.r-pigment.g*2.8);
+  float neck=zone<.5?1.:collar;
+  pale*=1.-neck*smoothstep(.11,.23,p.y/bodyY);
+  redMouth*=1.-neck;
   if(zone<1.5){
     organic=1.-clamp(pale+redMouth*.95,0.,1.);
   }
   float luma=dot(pigment,vec3(.32,.54,.14));
   vec3 natural=mix(pigment,vec3(luma),.34);
+  // Match large pigments on the actual surface. Large texture mip
+  // levels would instead include padding or neighbouring UV islands.
+  float printed=(zone<.5?.636:.271)*organic*(1.-collar);
+  vec3 base=mix(pelt,vec3(dot(pelt,vec3(.32,.54,.14))),.34);
+  natural=mix(natural,base,printed);
   // Break up the graphic contrast of the painted ridges at close range.
   natural=mix(natural,sqrt(natural)*vec3(.277,.263,.236),.474);
   if(kind==0){
@@ -77,7 +107,8 @@ const colour=`
     natural*=1.-dorsal*patchwork*.39;
     float saddle=band((p.z+.43+1.43*mark+.33*p.y+grain*.42)*2.1)*dorsal;
     natural*=1.-.39*saddle;
-    natural*=1.+.51*band(8.7*(p.y/bodyY-.93)-1.44*cow.g)*smoothstep(.7,.82,broad.a);
+    float broken=.62*broad.a+.23*cow.g+.15*crest.g;
+    natural*=1.+.43*band(8.7*(p.y/bodyY-.93)-1.44*cow.g)*smoothstep(.529,.751,broken);
     // Mottle the mantle behind the eye.
     float mask=oval((vec3(abs(p.x),p.y,p.z)-vec3(.367,5.25,3.713))/vec3(.34,.176,.51));
     natural*=1.-mask*.59;
@@ -138,7 +169,7 @@ const colour=`
     natural=mix(natural,belly,.68*smoothstep(.53,1.,-vAxis.y));
     natural*=1.-.51*patchwork;
     natural*=.71+.53*mark;
-    if(zone>.5)natural=mix(natural,pigment*.74,.27);
+    if(zone>.5)natural=mix(natural,pigment*.74,.27*(1.-collar));
     float canthus=band((p.y-.948+.028*(p.z-.555)+.003*scute)*105.)*band((p.z-.527)*14.);
     float brow=band((p.y-.965+.046*(p.z-.555)+.002*scute)*168.)*band((p.z-.526)*15.);
     natural=mix(natural,vec3(.303,.18,.082),brow*.76);
@@ -182,6 +213,7 @@ const colour=`
       natural*=.93+fibre*.089+.12*grain-.313*rim-.33*veins-.34*bands*rear;
       natural*=.48+.55*smoothstep(.05,.31,along);
       height=fibre*.161+.206*height+.23*veins+.12*rim;
+      reliefMix=.206;
       friction+=.067*fibre-.063;
       densityFactor=1.+1.14*veins+.24*fibre+.84*rim+.37*bands*rear+.31*(grain-.5);
     }
@@ -323,6 +355,7 @@ const colour=`
     diffuseColor.rgb=mix(diffuseColor.rgb,tongue,.74*soft);
     organic=mix(organic,.28,tooth);
     height=mix(height,.121*edge+.059*speck,tooth);
+    reliefMix*=1.-tooth;
     friction-=(.182+.062*wear-.085*root)*tooth+.266*soft;
   }
 `
@@ -330,19 +363,29 @@ const tooth=`
   // The glTF green channel encodes perceptual roughness. Centre the
   // scanned values on dry skin and preserve the sign of their relief.
   float pores=.47-crest.g;
-  float skinMap=(roughnessFactor-.67)*mix(.247,.624,organic);
+  float skinMap=(roughnessFactor-.67)*mix(.247,.624,organic)*(1.-collar);
   roughnessFactor=clamp(mix(.497,.706,organic)+skinMap+pores*.184+friction-
     .24*clamp(wet,0.,1.)-.242*beads,.166,.874);
 `
 const detail=`
   vec3 sx=dFdx(-vViewPosition);
   vec3 sy=dFdy(-vViewPosition);
-  vec3 bx=cross(sy,normal);
-  vec3 by=cross(normal,sx);
+  normal=normalize(mix(normal,nonPerturbedNormal,collar));
+  vec3 bx=cross(sy,nonPerturbedNormal);
+  vec3 by=cross(nonPerturbedNormal,sx);
   float det=dot(sx,bx);
-  float amplitude=.00264*organic/max(unit,.3);
-  vec3 gradient=sign(det)*(dFdx(height)*bx+dFdy(height)*by);
-  normal=normalize(normal-gradient*(amplitude/max(abs(det),.00000008)));
+  float definition=1.-smoothstep(.0037,.014,length(fwidth(p))*unit);
+  float amplitude=mix(.00146,.00259,definition)*organic/max(unit,.3);
+  vec2 flow=vec2(dFdx(height),dFdy(height))+scales.xy*reliefMix+beadFlow;
+  vec3 gradient=sign(det)*(flow.x*bx+flow.y*by)*(amplitude/max(abs(det),.00000008));
+  gradient*=inversesqrt(1.+1.13*dot(gradient,gradient));
+  normal=normalize(normal-gradient);
+  float detail=organic*reliefMix;
+  float variance=detail*detail*scales.z*2.85;
+  vec3 changeX=dFdx(normal),changeY=dFdy(normal);
+  variance+=.084*(dot(changeX,changeX)+dot(changeY,changeY));
+  float alpha=roughnessFactor*roughnessFactor;
+  roughnessFactor=sqrt(sqrt(alpha*alpha+min(.081,variance)));
 `
 
 const scatter=`
@@ -428,13 +471,14 @@ export class Skin {
         shader.uniforms.wound={value:this.marks}
         shader.uniforms.zone={value:zone}
         if(zone===3)shader.uniforms.wingMap={value:patagium()}
-        const attribute=zone===2?'':'attribute vec2 tissue;\n'
+        const attribute=(zone===2?'':'attribute vec2 tissue;\n')+(zone<2?'attribute vec4 skinBase;\n':'')
         shader.vertexShader=attribute+space+shader.vertexShader.replace('#include <morphtarget_vertex>',`
           #include <morphtarget_vertex>
           vFlex=dot(transformed-position,normal);
         `).replace('#include <project_vertex>',`
           #include <project_vertex>
           vBind=position;
+          vPigment=${zone<2?'skinBase':'vec4(0.,0.,0.,1.)'};
           vMembrane=uv;
           ${tissueVertex(zone===2)}
           vAxis=normal;

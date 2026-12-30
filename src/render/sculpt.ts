@@ -81,28 +81,50 @@ function crown(p:T.Vector3){
   p.z-=(z-cz+bend*t*t)*waist
 }
 
-/** Feather the abrupt Neck2 → Head boundary on the ventral throat.
- * The two material islands share this field, including split UV vertices. */
-function throatWeights(mesh:T.SkinnedMesh,large=false){
+/** Blend four new influences into the original four, keeping the strongest
+ * four in total and preserving unit sum on both sides of each UV seam. */
+function throatBlend(mesh:T.SkinnedMesh,kind:Kind){
   const {position,skinWeight,skinIndex}=mesh.geometry.attributes
   const bones=mesh.skeleton.bones
-  const joints=(large?['Neck4','Neck5','Head','Jaw']:['Neck2','Neck3','Head','Jaw']).map(k=>bones.findIndex(b=>b.name===k))
+  const rex=kind==='rex',large=kind==='brachio'
+  const joints=(large?['Neck4','Neck5','Head','Jaw']:rex?['Neck1','Neck2','Head','Jaw']:['Neck2','Neck3','Head','Jaw']).map(k=>bones.findIndex(b=>b.name===k))
   for(let i=0;i<position.count;i++){
     const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i)
-    if(large?(z<4.983||z>5.984||y<10.34):(z<.38||z>.54||y<.973||y>1.297))continue
-    const u=large?z-5.549-(y-10.83)*.073:((y-1.094)*.774+(z-.47)*.662)
-    const w=large?(1-smooth(.16,.33,Math.abs(u)))*smooth(10.36,10.61,y):
-      (1-smooth(.043,.079,Math.abs(u)))*(1-smooth(.641,.738,y-.99*z))*(1-smooth(.049,.092,x))
+    let w:number,blend:number[]
+    if(rex){
+      if(y<3.19||y>4.42||z<2.39||z>3.32||x>.47)continue
+      w=smooth(3.19,3.605,y)*(1-smooth(4.016,4.42,y))*
+        smooth(2.39,2.73,z)*(1-smooth(3.034,3.32,z))*(1-smooth(.264,.47,x))
+      const u=(y-3.852)*.83+(z-2.918)*.55
+      const lift=smooth(-.296,.31,u)
+      const hyoid=.28+.38*smooth(-.36,.127,u)
+      const jaw=.83*smooth(-.21,.25,u)*(1-smooth(.043,.339,x))
+      blend=[(1-lift)*(1-hyoid),(1-lift)*hyoid,lift*(1-jaw),lift*jaw]
+    }else if(large){
+      if(z<4.983||z>5.984||y<10.34)continue
+      const u=z-5.549-(y-10.83)*.073
+      w=(1-smooth(.16,.33,Math.abs(u)))*smooth(10.36,10.61,y)
+      const long=smooth(-.341,.251,u)
+      const lower=.206*smooth(.019,.271,u)*(1-smooth(11.02,11.222,y))
+      blend=[0,1-long,long-lower,lower]
+    }else{
+      if(z<.336||z>.614||y<.966||y>1.539||x>.165)continue
+      // The ventral pouch, cheek and nape share one continuous band.
+      // Its forward end stops short of the eye socket and bill hinge.
+      w=smooth(.336,.431,z)*(1-smooth(.523,.614,z))*smooth(.966,1.077,y)*
+        (1-smooth(1.403,1.539,y))*(1-smooth(.106,.165,x))
+      const u=z-.492+(y-1.204)*.247
+      const lift=smooth(-.094,.071,u)
+      const hinge=.26+.68*smooth(1.08,1.317,y)
+      const beak=.67*smooth(.468,.58,z)*(1-smooth(1.13,1.271,y))
+      blend=[(1-lift)*(1-hinge),(1-lift)*hinge,lift*(1-beak),lift*beak]
+    }
     if(w<.001)continue
     const original=new Map<number,number>()
     for(let k=0;k<4;k++){
       const bone=skinIndex.getComponent(i,k)
       original.set(bone,(original.get(bone)??0)+(1-w)*skinWeight.getComponent(i,k))
     }
-    const t=smooth(-.087,.076,u),throat=.64*Math.sin(t*Math.PI),beak=.206*smooth(.018,.075,u)
-    const long=smooth(-.341,.251,u)
-    const lower=.206*smooth(.019,.271,u)*(1-smooth(11.02,11.222,y))
-    const blend=large?[0,1-long,long-lower,lower]:[(1-t)*(1-throat),throat,t*(1-throat)-beak,beak]
     for(const [k,id]of joints.entries())original.set(id,(original.get(id)??0)+blend[k]*w)
     const top=[...original.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4)
     const sum=top.reduce((s,p)=>s+p[1],0)
@@ -359,7 +381,7 @@ export function refineBody(mesh:T.SkinnedMesh,kind:Kind,calf=false){
     if(mesh.name==='Body')seatPads(mesh)
     const dental=kind==='rex'&&mesh.name==='Head_1'
     if(dental)seatTeeth(mesh)
-    if((kind==='ptera'||kind==='brachio')&&(mesh.name==='Head_1'||mesh.name==='Body'))throatWeights(mesh,kind==='brachio')
+    if((kind==='ptera'||kind==='brachio'||kind==='rex')&&(mesh.name==='Head_1'||mesh.name==='Body'))throatBlend(mesh,kind)
     if((kind==='stego'||kind==='spino')&&mesh.name.startsWith('Eye')){
       const p=mesh.geometry.attributes.position
       const inset=kind==='spino'?.009:.014

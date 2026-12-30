@@ -18,9 +18,9 @@ The preparation tool downloads original GLB files by [vinish.dev](https://vinish
 
 All of the playable rigs use independent skeletons, retimed and blended actions, additional contact and balance animation, individual pigmentation, wetness, eye and skin shading. See `src/render` for the adaptations.
 
-The [surface preparation script](https://github.com/bkotrys/when-the-herd-turns/blob/main/tools/art/tissue.mjs) measures local thickness and ambient visibility on the modified meshes by vinish.dev listed above. The resulting two channels in `public/valley/tissue.bin` travel with the original vertex order. The game adds a procedural network of fibres and vessels on the pterosaur wing. Light absorption and colours are artistic choices.
+The [surface preparation script](https://github.com/bkotrys/when-the-herd-turns/blob/main/tools/art/tissue.mjs) measures local thickness and ambient visibility on the modified meshes by vinish.dev listed above. The two measurements in `public/valley/tissue.bin` follow the original vertex order. For the torso and head, [pigment sampling](tools/art/pigment.mjs) adds a colour from the models' base maps and the surface distance to their join. The game layers procedural scales, water droplets and a network of fibres and vessels on the pterosaur wing. Light absorption and colours are artistic choices.
 
-- **Tyrannosaurus.** Skull, reseated teeth, additional rear maxillary crowns, lips and shoulder profile, breathing, extra jaw and eye animation.
+- **Tyrannosaurus.** Skull, reseated teeth, additional rear maxillary crowns, lips, shoulder profile and throat weights, breathing, extra jaw and eye animation.
 - **Triceratops.** Frill and skull profile, shortened juvenile horns, planted forelimbs and loaded charge posture.
 - **Velociraptor.** Small scale, individually modelled and rigged feather vanes, opening arm fans and a ballistic leap.
 - **Brachiosaurus.** Throat weights, head and muzzle shape, neck solution for reaching into a moving crown and down to water.

@@ -2,6 +2,8 @@
  * jointFrame = half-width, hind socket, shoulder socket, time. */
 export const folds=`
   if(zone<.5&&kind!=2&&kind!=4){
+    vec3 smoothColour=natural;
+    float smoothHeight=height,smoothFriction=friction;
     vec3 local=vec3(abs(p.x),p.y-bodyY,p.z)/jointFrame.x;
     float hip=(p.z-jointFrame.y)/jointFrame.x;
     float front=(p.z-jointFrame.z)/jointFrame.x;
@@ -29,6 +31,9 @@ export const folds=`
     float pigmentPatch=lichen*side*saddle*(.11+.082*mark);
     natural=mix(natural,marl,pigmentPatch);
     natural*=1.-mantle*.136*(1.-lichen);
+    natural=mix(natural,smoothColour,collar);
+    height=mix(height,smoothHeight,collar);
+    friction=mix(friction,smoothFriction,collar);
   }
 `
 
@@ -36,24 +41,22 @@ export const folds=`
 // with three projections near the lens, relaxing it into roughness further out.
 export const film=`
   float beads=0.;
+  vec2 beadFlow=vec2(.0);
   float onSkin=organic*step(zone,1.5);
   float exposed=smoothstep(-.44,.36,vAxis.y+.379*(.6-cow.g));
   float coating=max(skinTime.x*exposed,skinTime.z*.67);
   float sheen=onSkin*coating;
   float resolvable=1.-smoothstep(.0022,.0087,length(fwidth(p))*unit);
+  vec3 waterTile=p*unit*3.48+mark*.521+vec3(.042*cow.g);
+  vec3 dropletX=dFdx(waterTile),dropletY=dFdy(waterTile);
   if(resolvable>.004&&sheen>.12){
-    vec3 xy=p*unit;
-    // Sparse domes cling to the slopes of larger scales. The independent
-    // cell IDs also break up the reflection on recently submerged skin.
     vec3 axis=tri*tri;
     axis/=max(.001,dot(axis,vec3(1.)));
-    vec4 micro=sampleHide(xy*2.961+mark*.521+vec3(.042*cow.g),axis);
-    float bead=smoothstep(.827,.952,micro.a)*smoothstep(.704,.873,micro.r);
-    float edge=smoothstep(.56,.791,micro.r);
-    beads=resolvable*sheen*bead;
-    friction-=.044*sheen*(edge-.326);
-    natural*=1.-.197*beads;
-    height+=resolvable*.098*(micro.b-.5)+beads*.671;
+    vec4 micro=reliefAt(waterTile,dropletX,dropletY,axis,2.);
+    float retained=resolvable*sheen*smoothstep(.28,.67,crest.r);
+    beads=retained*micro.z;
+    beadFlow=.476*retained*micro.xy;
+    natural*=1.-.162*retained*micro.w;
   }
   friction-=.074*sheen*smoothstep(.317,.627,grain+crest.b*.16);
 `
