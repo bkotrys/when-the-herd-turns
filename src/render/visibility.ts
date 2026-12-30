@@ -81,3 +81,35 @@ export class Views {
     return this.mirror.intersectsBox(box)
   }
 }
+
+/** Fixed clumps are collected into spatially compact patches. Test the
+ * bounds of an entire patch before reading hundreds of individual plants.
+ * Lists retain the original row-major tile order for equal depth ties. */
+export class Patch<T>{
+  private box=new T.Box3()
+  private far=0
+  private readonly items:T[]
+  constructor(items:T[],measure:(item:T,box:T.Box3)=>number){
+    this.items=items
+    const box=new T.Box3()
+    for(const entry of items){
+      this.far=Math.max(this.far,measure(entry,box))
+      this.box.union(box)
+    }
+  }
+  visit(views:Views,p:T.Vector3,draw:(entry:T,mask:number)=>void){
+    const {min,max}=this.box
+    const x=Math.max(min.x-p.x,p.x-max.x,0)
+    const z=Math.max(min.z-p.z,p.z-max.z,0)
+    if(x*x+z*z>this.far*this.far)return
+    const y=Math.max(min.y-p.y,p.y-max.y,0)
+    if(x*x+y*y+z*z>this.far*this.far)return
+    const mask=views.mask(this.box)
+    if(!mask)return
+    const a=this.items
+    for(let i=0;i<a.length;i++)draw(a[i],mask)
+  }
+}
+export function cluster<T>(grid:Map<number,T[]>,measure:(item:T,box:T.Box3)=>number){
+  return [...grid.entries()].sort((a,b)=>a[0]-b[0]).map(([,items])=>new Patch(items,measure))
+}

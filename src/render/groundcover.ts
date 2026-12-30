@@ -8,7 +8,7 @@ import { tinyPlant, type LowPlant } from './duff.ts'
 import { Branches, atlasTile, V, polar, pigment, type Tier } from './botany.ts'
 import type { Leaves } from './leaves.ts'
 import { Batches } from './instances.ts'
-import type { Views } from './visibility.ts'
+import {cluster,Patch,type Views} from './visibility.ts'
 
 const layers=['cycad','fern','bank','bay','lotus','rush','weed','horsetail','litter','scale','caps','sprout','hanging'] as const
 type Plant=typeof layers[number]
@@ -173,7 +173,13 @@ function geometry(type:Plant,tier:Tier){
   return g.build()
 }
 
-const mat=new T.Matrix4(),scale=V(),bounds=new T.Box3()
+const mat=new T.Matrix4(),scale=V(),foodBounds=new T.Box3()
+function plantBounds(o:Clump,box:T.Box3){
+  const r=o.height*(o.plant==='hanging'?4.3:2.79)+.39
+  box.min.set(o.x-r,o.y-r,o.z-r)
+  box.max.set(o.x+r,o.y+r,o.z+r)
+  return beds[o.plant][2]*(.894+.23*o.shape)
+}
 type PlantPose={height:number;colour:T.Color;upright:T.Quaternion;lean?:T.Quaternion}
 const yRotation=V(0,1,0)
 const q=new T.Quaternion(),tilt=new T.Quaternion(),slope=V(),place=V()
@@ -181,8 +187,8 @@ const tileSize=13
 
 class Colonies {
   grid=new Grid<Clump>(15)
-  nearby=new Map<number,Clump[]>()
-  close=new Map<number,Clump[]>()
+  nearby=new Map<number,Patch<Clump>>()
+  close=new Map<number,Patch<Clump>>()
   grazing:Clump[]=[]
   patches=new Grid<Food>(5)
   // Repeated visits keep a low, trampled fringe around forage. Leave
@@ -313,8 +319,9 @@ class Colonies {
       }
     }
     if(this.close.size>120)this.close.delete(this.close.keys().next().value!)
-    this.close.set(key,result)
-    return result
+    const patch=new Patch(result,plantBounds)
+    this.close.set(key,patch)
+    return patch
   }
 
   floor(x:number,z:number){
@@ -344,14 +351,16 @@ class Colonies {
       }
     }
     if(this.nearby.size>=158)this.nearby.delete(this.nearby.keys().next().value!)
-    this.nearby.set(key,result)
-    return result
+    const patch=new Patch(result,plantBounds)
+    this.nearby.set(key,patch)
+    return patch
   }
 }
 
 export class Groundcover {
   reach=1
   colonies:Colonies
+  private patches:Patch<Clump>[]
   beds:{x:number,z:number,r:number}[]
   sets={} as Record<Plant,Batches[]>
   patch=new T.Group()
@@ -362,6 +371,7 @@ export class Groundcover {
   constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat,soil:Soil){
     this.beds=habitat.nests.map(n=>({x:n.x,z:n.z,r:nestRadius(n)}))
     this.colonies=new Colonies(habitat,soil)
+    this.patches=cluster(this.colonies.grid.buckets,plantBounds)
     this.patch.name='Wet meadows and the understorey'
     for(const key of layers){
       const plots:Batches[]=this.sets[key]=[]
@@ -411,7 +421,8 @@ export class Groundcover {
     this.lastFood=time
     this.previous.copy(p)
     for(const plant of layers)for(const set of this.sets[plant])set.begin()
-    const draw=(o:Clump)=>{
+    const draw=(o:Clump,mask:number)=>{
+      if(!mask)return
       const x=o.x-p.x,z=o.z-p.z,dy=o.y-p.y
       const d2=x*x+z*z+dy*dy
       const limits=beds[o.plant]
@@ -421,13 +432,6 @@ export class Groundcover {
       const v=(d+Math.max(0,d-8)*(1/this.reach-1))*(1.09-.193*o.shape)
       const tier=v<limits[0]?0:v<limits[1]?1:2
       const group=this.sets[o.plant][tier]
-      // Bound the stem and the reach of a brushed frond. The same
-      // volume works for plants growing obliquely on a damp slope.
-      const r=o.height*1.97+.39
-      bounds.min.set(o.x-r,o.y-r,o.z-r)
-      bounds.max.set(o.x+r,o.y+r,o.z+r)
-      const mask=views.mask(bounds,limits[2]>29,tier<2)
-      if(!mask)return
       if(o.pose===undefined)o.pose=this.root(o)
       const pose=o.pose
       if(!pose)return
@@ -453,14 +457,17 @@ export class Groundcover {
       mat.compose(place,orientation,scale)
       group.select(mask,mat,pose.colour)
     }
-    for(const o of this.colonies.grazing)draw(o)
-    this.colonies.grid.near(p.x,p.z,169,draw)
+    for(const o of this.colonies.grazing){
+      plantBounds(o,foodBounds)
+      draw(o,views.mask(foodBounds))
+    }
+    for(const patch of this.patches)patch.visit(views,p,draw)
     if(p.y<81){
       const ix=Math.floor(p.x/tileSize),iz=Math.floor(p.z/tileSize)
       for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
         if(i*i+j*j>20)continue
         const local=this.colonies.floor(ix+i,iz+j)
-        for(const clump of local)draw(clump)
+        local.visit(views,p,draw)
       }
     }
     if(p.y<55){
@@ -468,7 +475,7 @@ export class Groundcover {
       for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
         if(i*i+j*j>20)continue
         const local=this.colonies.duff(ix+i,iz+j)
-        for(const clump of local)draw(clump)
+        local.visit(views,p,draw)
       }
     }
     for(const key of layers)for(const set of this.sets[key])set.end()

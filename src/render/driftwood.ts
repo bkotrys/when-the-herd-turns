@@ -5,7 +5,7 @@ import { ground, riverZ, steepness, waterLevel } from '../terrain.ts'
 import { cover, Grid, type Habitat, type Obstacle } from '../sim/habitat.ts'
 import { terrainMaps, trail } from './soil.ts'
 import { Batches } from './instances.ts'
-import type { Views } from './visibility.ts'
+import {cluster,type Patch,type Views} from './visibility.ts'
 import { loadMap } from './leaves.ts'
 import { V } from './botany.ts'
 import { fadeShadows } from './lighting.ts'
@@ -135,6 +135,7 @@ export class Driftwood {
   bounds=new Map<string,T.Box3>()
   tiles=new Map<number,Item[]>()
   props=new Grid<Item>(32)
+  private patches:Patch<Item>[]=[]
   private revision=-1
   constructor(scene:T.Scene,sky:Sky,habitat:Habitat){
     scene.add(this.group)
@@ -157,6 +158,11 @@ export class Driftwood {
       }
       for(const o of habitat.obstacles)this.feature(o)
       this.details()
+      this.patches=cluster(this.props.buckets,(item,box)=>{
+        // Keep the distance origin as well as an off-centre scanned face.
+        box.copy(item.box).expandByPoint(centre.set(item.x,item.matrix.elements[13],item.z))
+        return item.far
+      })
     })
   }
   private plant(form:Form,id:number,x:number,z:number,y:number,angle:number,scaleX:number,scaleY:number,scaleZ:number,colour:T.Color,
@@ -320,7 +326,7 @@ export class Driftwood {
       const mask=views.mask(entry.box,true,tier<2)
       batch.select(mask,matrix,colour)
     }
-    this.props.near(p.x,p.z,388,draw)
+    for(const patch of this.patches)patch.visit(views,p,draw)
     if(p.y<94){
       const x=Math.floor(p.x/cells),z=Math.floor(p.z/cells)
       for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
