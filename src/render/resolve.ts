@@ -110,6 +110,7 @@ export class TemporalAA {
   private resolve:ReturnType<typeof pass>
   private lens:ReturnType<typeof pass>
   reduced=false
+  get cut(){return this.blend.value===0}
   constructor(inputs:Record<string,T.IUniform>){
     const uniforms={texel:inputs.texel,worldFromClip:inputs.worldFromClip,
       cameraDepth:inputs.cameraDepth,previousFromHere:{value:this.oldFromNew},

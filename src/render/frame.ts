@@ -6,6 +6,7 @@ import type { ContactField } from './contact.ts'
 import { depthSource, Sunlight, sunSource } from './lighting.ts'
 
 import {pass} from './fullscreen.ts'
+import {Photometry} from './photometry.ts'
 import {TemporalAA} from './resolve.ts'
 import {Velocity} from './velocity.ts'
 import {localRays} from './rays.ts'
@@ -115,32 +116,6 @@ const ambient=`
   }
 `
 
-const extract=`
-  uniform sampler2D source;
-  uniform vec2 texel;
-  void main(){
-    vec2 d=texel*1.13;
-    vec3 c=texture2D(source,screen+d).rgb+texture2D(source,screen-d).rgb;
-    c+=texture2D(source,screen+d*vec2(1.,-1.)).rgb+texture2D(source,screen-d*vec2(1.,-1.)).rgb;
-    c*=.25;
-    float brightness=dot(c,vec3(.252,.675,.073));
-    gl_FragColor=vec4(min(vec3(4.5),c)*smoothstep(.554,2.38,brightness),1.);
-  }
-`
-const blur=`
-  uniform vec2 scatterAxis;
-  uniform sampler2D light;
-  void main(){
-    vec3 c=texture2D(light,screen).rgb*.201;
-    vec2 a=scatterAxis*1.373;
-    vec2 b=scatterAxis*3.294;
-    vec2 d=scatterAxis*5.155;
-    c+=(texture2D(light,screen+a).rgb+texture2D(light,screen-a).rgb)*.294;
-    c+=(texture2D(light,screen+b).rgb+texture2D(light,screen-b).rgb)*.092;
-    c+=(texture2D(light,screen+d).rgb+texture2D(light,screen-d).rgb)*.0135;
-    gl_FragColor=vec4(c,1.);
-  }
-`
 const finish=skyParams+dome+depthSource+ambient+caustics+`
   uniform sampler2D source;
   uniform sampler2D atmosphere;
@@ -249,6 +224,7 @@ const display=`
   #endif
   uniform sampler2D source;
   uniform sampler2D glow;
+  uniform sampler2D meter;
   uniform vec2 texel;
   void main(){
     float jitter=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -260,7 +236,8 @@ const display=`
     vec3 limit=.148*c+.0021;
     c+=clamp(detail*.482,-limit,limit);
     vec3 bloom=texture2D(glow,screen).rgb;
-    c+=bloom*.104;
+    c+=bloom*.092;
+    c*=exp2(texelFetch(meter,ivec2(0),0).x);
     vec2 uv=(screen-.5)*vec2(1.,.823);
     float vignette=1.-smoothstep(.077,.468,dot(uv,uv))*.257;
     c*=vignette;
@@ -277,21 +254,16 @@ export class Frame {
   motion=new Velocity()
   private cold=true
   wet=hdr()
-  light=soft()
-  scatter=soft()
   air=soft()
   lighting=new Sunlight()
   water:River
   copy:ReturnType<typeof pass>
   mist:ReturnType<typeof pass>
-  extract:ReturnType<typeof pass>
-  blur:ReturnType<typeof pass>
+  photometry:Photometry
   finish:ReturnType<typeof pass>
   display:ReturnType<typeof pass>
   temporal:TemporalAA
   composite=new T.Scene()
-  scatterAxis=new T.Vector2()
-  blurSource={value:this.light.texture}
   mirrorScale=.393
   rayQuality=new T.Vector2(1,1)
   glass=new T.Vector2(.073,.001321)
@@ -312,17 +284,14 @@ export class Frame {
     this.mist=pass(atmosphere,uniforms)
     this.temporal=new TemporalAA(uniforms)
     const lens={source:{value:this.temporal.frame.texture},texel:this.lighting.params.texel}
-    this.extract=pass(extract,lens)
-    this.display=pass(display,{...lens,glow:{value:this.light.texture}})
-    this.blur=pass(blur,{scatterAxis:{value:this.scatterAxis},light:this.blurSource})
+    this.photometry=new Photometry({...lens,airClock:sky.params.airClock})
+    this.display=pass(display,{...lens,...this.photometry.params})
     this.finish=pass(finish,uniforms)
   }
   render(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,sky:Sky){
     const {width:w,height:h}=renderer.domElement
     this.dry.setSize(w,h)
     this.wet.setSize(w,h)
-    this.light.setSize(Math.ceil(w/4),Math.ceil(h/4))
-    this.scatter.setSize(this.light.width,this.light.height)
     this.air.setSize(Math.ceil(w*.5),Math.ceil(h*.5))
     renderer.info.autoReset=false
     renderer.info.reset()
@@ -346,16 +315,7 @@ export class Frame {
     renderer.setRenderTarget(this.temporal.frame)
     renderer.render(this.finish,c)
     this.temporal.end(renderer,c)
-    renderer.setRenderTarget(this.light)
-    renderer.render(this.extract,c)
-    this.scatterAxis.set(1/this.light.width,0)
-    this.blurSource.value=this.light.texture
-    renderer.setRenderTarget(this.scatter)
-    renderer.render(this.blur,c)
-    this.scatterAxis.set(0,1/this.light.height)
-    this.blurSource.value=this.scatter.texture
-    renderer.setRenderTarget(this.light)
-    renderer.render(this.blur,c)
+    this.photometry.render(renderer,c,sky.params.airClock.value.x,this.temporal.cut)
     renderer.setRenderTarget(null)
     renderer.render(this.display,c)
     this.motion.end()
