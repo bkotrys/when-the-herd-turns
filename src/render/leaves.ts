@@ -200,6 +200,7 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+`
     col*=.626+.374*smoothstep(-.11,.217,water);
     #ifdef CAPTURE_SURFACES
       recordSurface(outward,rough,f0);
+      recordDiffuse(diffuse*(1.-wet*.138),diffuse*ambient,col);
     #endif
     gl_FragColor=vec4(col,alpha);
   }

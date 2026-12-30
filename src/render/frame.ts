@@ -13,6 +13,7 @@ import {TemporalAA} from './resolve.ts'
 import {Velocity} from './velocity.ts'
 import {reprojection,compositeMotion} from './reprojection.ts'
 import {localRays} from './rays.ts'
+import {ambient} from './bounce.ts'
 
 function hdr(samples=0,count=1){
   return new T.WebGLRenderTarget(1,1,{
@@ -99,41 +100,11 @@ const atmosphere=skyParams+depthSource+sunSource+`
     gl_FragColor=vec4(haze,1.-riverFog);
   }
 `
-// Read neighbourhood geometry in metres. Only nearer surfaces inside the
-// local hemisphere contribute. The fall-off suppresses distant silhouettes.
-const ambient=`
-  float contact(vec3 p,float z,float jitter){
-    vec3 dx=dFdx(p),dy=dFdy(p);
-    vec3 n=normalize(cross(dx,dy));
-    if(z>69.||length(dx)+length(dy)>z*texel.y*12.)return 1.;
-    float radius=.17+.92*smoothstep(1.,23.,z);
-    float projected=min(.218,radius/(.93*z));
-    vec2 axis=vec2(cos(jitter*6.283),sin(jitter*6.283));
-    float weight=0.;
-    float occlusion=0.;
-    for(int i=0;i<10;i++){
-      float k=float(i)*.1+.079;
-      vec2 offset=axis*max(2.*texel.y,projected*k*k)*vec2(texel.x/texel.y,1.);
-      vec2 uv=screen+offset;
-      vec3 other=fromDepth(uv,texture2D(cameraDepth,uv).r);
-      vec3 v=other-p;
-      float d=length(v);
-      float bias=.0028+.00043*z;
-      float facing=max(.0,(dot(n,v)-bias)/(d+.0001)-.047);
-      float range=1.-smoothstep(.0,1.21*radius,d);
-      occlusion+=facing*range;
-      weight+=1.;
-      axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;
-    }
-    return 1.-(1.-smoothstep(34.,69.,z))*min(.49,occlusion*2.15/weight);
-  }
-`
-
-const finish=skyParams+dome+depthSource+ambient+caustics+`
+const finish=skyParams+dome+depthSource+caustics+`
   uniform sampler2D source;
   uniform sampler2D atmosphere;
   uniform float under;
-`+localRays+`
+`+localRays+ambient+`
 
 // Integrate an exponential density profile along the actual sightline.
 // The air over the ridge is clearer than the humid floor of the valley.
@@ -184,8 +155,7 @@ vec3 waterEdge(vec3 c,float z){
     float jitter=fract(52.982*.999*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     vec4 surface=texture2D(source,screen);
     vec3 c=waterEdge(surface.rgb,z);
-    float ao=contact(p,z,jitter);
-    c*=ao;
+    c=contact(c,p,z,jitter,surface.a);
     vec4 air=localAir(z);
     vec3 ray=p-cameraPosition;
     float path=length(ray);
@@ -263,7 +233,10 @@ const display=`
 
 const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
 export class Frame {
-  dry=hdr(0,3)
+  dry=hdr(0,4)
+  private diffuse={value:this.dry.textures[3]}
+  private surfaceColour=this.diffuse.value
+  exchange={value:1}
   private modes:number[]=[]
   motion:Velocity
   private sky:Sky
@@ -291,11 +264,16 @@ export class Frame {
     data.type=T.UnsignedByteType
     data.minFilter=data.magFilter=T.NearestFilter
     data.name='World normal, roughness, reflectance'
+    const albedo=this.surfaceColour
+    albedo.type=T.UnsignedByteType
+    albedo.minFilter=albedo.magFilter=T.NearestFilter
+    albedo.name='Diffuse colour and indirect share'
     const river=this.water=new River(sky,this.lighting,soil.contacts)
     const uniforms={...sky.params,...this.lighting.params,glass:{value:this.glass},
       source:{value:this.wet.texture},cameraDepth:{value:this.wet.depthTexture},
       atmosphere:{value:this.air.texture},displacement:{value:this.dry.textures[1]},
       motionField:{value:this.wet.textures[1]},
+      diffuseBuffer:this.diffuse,exchange:this.exchange,
       geometryBuffer:{value:data},rayQuality:{value:this.rayQuality},under:river.uniforms.diving}
     river.uniforms.bottom.value=this.dry.texture
     river.uniforms.cameraDepth.value=this.dry.depthTexture
@@ -311,11 +289,28 @@ export class Frame {
     this.display=pass(display,{...lens,...this.photometry.params})
     this.finish=pass(finish,uniforms)
   }
-  multisample(requested:number){
+  sampling(requested:number,bounce:boolean){
     const samples=this.modes.find(n=>n<=requested)??0
-    if(this.dry.samples===samples)return
-    this.dry.dispose()
-    this.dry.samples=samples
+    const dry=this.dry
+    const enabled=dry.textures.length>3
+    if(dry.samples===samples&&enabled===bounce)return
+    // Release the extra colour attachment as well as MSAA storage on
+    // lower tiers. Restore its size after any intervening window resize.
+    dry.dispose()
+    dry.samples=samples
+    if(enabled===bounce)return
+    this.exchange.value=bounce?1:0
+    if(bounce){
+      const texture=this.surfaceColour
+      const image=texture.image as {width:number,height:number}
+      image.width=dry.width
+      image.height=dry.height
+      dry.textures.push(texture)
+      this.diffuse.value=texture
+    }else{
+      dry.textures.pop()
+      this.diffuse.value=dry.textures[2]
+    }
   }
   async prepare(r:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,progress:(value:number)=>void){
     this.modes=sampleModes(r.getContext() as WebGL2RenderingContext)

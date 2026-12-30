@@ -105,7 +105,7 @@ export class Game {
     frame.rayQuality.set(level===0?1:level<3?.74:0,level<3?1:level===3?.67:0)
     frame.water.stagger=level>0
     frame.water.uniforms.waterDetail.value=level<2?1:0
-    frame.multisample(samples)
+    frame.sampling(samples,level<2)
     if(this.scale!==ratio){
       this.scale=ratio
       this.resize()

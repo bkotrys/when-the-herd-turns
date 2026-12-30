@@ -109,6 +109,8 @@ const sheetFragment=footprint+fall+probe+dielectric+`
       if(alpha<.291+.216*jet*drag)discard;
       #ifdef CAPTURE_SURFACES
         recordSurface(n,rough,.02037);
+        vec3 scattering=mix(vec3(.021,.079,.062),vec3(.787),cloud);
+        recordDiffuse(scattering,ambient*scattering,colour);
       #endif
       gl_FragColor=vec4(colour,1.);
     }else{

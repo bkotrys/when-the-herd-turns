@@ -32,13 +32,17 @@ await desktop(async ({page,shot})=>{
       }
       const c=r.domElement
       const animal=g.rigs[g.world.player]
-      return {level,internal:[c.width,c.height],msaa:g.terrain.frame.dry.samples,shadow:g.terrain.sky.sun.shadow.map.width,
+      const {dry,exchange}=g.terrain.frame
+      return {level,internal:[c.width,c.height],msaa:dry.samples,shadow:g.terrain.sky.sun.shadow.map.width,
+        targets:dry.textures.length,exchange:exchange.value,
         frames,textures,hero:animal.silhouette.tier,detail:g.rigs.filter(r=>r.root.visible&&r.silhouette.tier===0).length,
         error:r.getContext().getError()}
     },tier)
     if(!warm)console.log(stats)
     else console.log('repeat',tier,stats.textures.at(-1),stats.internal)
     assert.equal(stats.error,0)
+    assert.equal(stats.targets,tier<2?4:3)
+    assert.equal(stats.exchange,tier<2?1:0)
     if(cap!==undefined)assert.ok(stats.msaa<=cap)
     assert.equal(stats.hero,0)
     if(tier)assert.ok(Math.min(...stats.frames)<Math.max(...stats.frames))

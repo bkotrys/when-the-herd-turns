@@ -151,7 +151,7 @@ export class Velocity {
       }
       shader.fragmentShader=surfaceHeader+varying+'layout(location=1) out highp vec4 flowOutput;\n'+
         shader.fragmentShader.replace(/void\s+main\s*\(\s*(void)?\s*\)/,'void drawSurface()')+
-        '\nvoid main(){ surfaceOutput=vec4(0.); drawSurface(); flowOutput=vec4('+shift+','+alpha+'); }\n'
+        '\nvoid main(){ surfaceOutput=vec4(0.); diffuseOutput=vec4(0.); drawSurface(); flowOutput=vec4('+shift+','+alpha+'); }\n'
     }
     m.needsUpdate=true
   }

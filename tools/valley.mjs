@@ -136,6 +136,7 @@ await desktop(async ({page,shot})=>{
       },tick)
       console.log(tick,samples.slice(-5))
     }
+  if(process.env.NO_BOUNCE)await page.evaluate(()=>{window.game.terrain.frame.exchange.value=0})
   for(const time of clocks.split(',')){
     if(Number(time)!==0)await page.evaluate(t=>{
       const g=window.game
