@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {smooth,sq} from '../math.ts'
 import type {Habitat} from '../sim/habitat.ts'
-import {patchData,size,type Patch,type Section} from './landform.ts'
+import {patchData,size,subdivisions,tileDistance,type Patch,type Section} from './landform.ts'
+import {linkParent,TerrainMorph} from './terrain-morph.ts'
 import { Sky, skyParams } from './sky.ts'
 import { fadeShadows } from './lighting.ts'
 import { Prints } from './prints.ts'
@@ -314,7 +315,7 @@ function canopyMap(habitat:Habitat){
 }
 
 type Tile={x:number;z:number;mesh:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;steps:number;distance:number;level:number}
-const indexCache=new Map<number,T.BufferAttribute>()
+const indexCache=new Map<number,Uint16Array>()
 
 function initialTiles(){
   return new Promise<Section[]>((resolve,reject)=>{
@@ -344,19 +345,23 @@ function patch(n:number,bed:Patch){
         indices.push(a,b,c,c,b,c+1)
       }
     }
-    index=new T.Uint16BufferAttribute(indices,1)
+    index=new Uint16Array(indices)
     indexCache.set(n,index)
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',pos)
   g.setAttribute('normal',normal)
   g.setAttribute('bed',data)
-  g.setIndex(index)
+  // Share the CPU storage. Each GPU binding must survive the disposal of
+  // an unrelated neighbour that happens to have the same subdivision.
+  g.setIndex(new T.BufferAttribute(index,1))
+  linkParent(g,bed.parent)
   g.computeBoundingSphere()
   return g
 }
 
 export class Soil {
+  morph=new TerrainMorph()
   prints=new Prints()
   contacts=new ContactField()
   terrain:T.MeshStandardMaterial
@@ -373,7 +378,9 @@ export class Soil {
     const ring=this.ring=new T.Group()
     ring.name='Watershed'
     scene.add(ring)
-    ring.add(columns(habitat,material))
+    const basalt=columns(habitat,material)
+    linkParent(basalt.geometry,null)
+    ring.add(basalt)
     const maps=terrainMaps().then(([earth,relief])=>{
       material.customProgramCacheKey=()=> 'bank'
       material.onBeforeCompile=shader=>{
@@ -384,12 +391,7 @@ export class Soil {
         shader.vertexShader='attribute vec4 bed;\n'+varying+shader.vertexShader
           .replace('#include <shadowmap_vertex>',T.ShaderChunk.shadowmap_vertex
             .replace('shadowWorldNormal * directionalLightShadows','shadowWorldNormal * .21 * directionalLightShadows'))
-          .replace('#include <project_vertex>',`
-            #include <project_vertex>
-            vGround=position;
-            vUpright=normal;
-            vField=bed;
-          `)
+        this.morph.surface(shader)
         shader.fragmentShader=textures+fadeShadows(shader.fragmentShader,'vGround')
           .replace('#include <color_fragment>','#include <color_fragment>\n'+paint)
           .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+finish)
@@ -415,6 +417,7 @@ export class Soil {
       for(const {x,z,steps,distance,bed} of sections){
         const mesh=new T.Mesh(patch(steps,bed),material)
         mesh.receiveShadow=Number.isFinite(distance)
+        if(mesh.receiveShadow)mesh.customDepthMaterial=this.morph.depth
         mesh.castShadow=distance<102
         ring.add(mesh)
         if(mesh.receiveShadow)this.tiles.push({x,z,mesh,steps,distance,level:steps})
@@ -449,10 +452,10 @@ export class Soil {
       this.lastZ=p.z
       this.pending.length=0
       for(const tile of this.tiles){
-        const d=tile.distance=Math.hypot(tile.x+size*.5-p.x,tile.z+size*.5-p.z)
+        const d=tile.distance=tileDistance(tile.x,tile.z,p.x,p.z)
         const last=tile.steps
-        tile.mesh.castShadow=d<174
-        tile.level=d<(last===96?86:76)?96:d<(last>=48?156:142)?48:d<(last>=24?249:232)?24:12
+        tile.mesh.castShadow=sq(tile.x+size*.5-p.x)+sq(tile.z+size*.5-p.z)<sq(174)
+        tile.level=subdivisions(d,last)
         if(tile.level!==last)this.pending.push(tile)
       }
       this.pending.sort((a,b)=>b.distance-a.distance)

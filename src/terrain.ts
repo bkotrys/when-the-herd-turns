@@ -108,6 +108,7 @@ export function ground(x:number,z:number) {
   const i=Math.floor(u),j=Math.floor(v)
   if(i<0||i>=cols-1||j<0||j>=rows-1)return elevation(x,z)
   const fx=u-i, fz=v-j
+  if(fx===0&&fz===0)return sample(i,j)
   if (fx+fz<=1) return sample(i,j)*(1-fx-fz)+sample(i+1,j)*fx+sample(i,j+1)*fz
   return sample(i+1,j+1)*(fx+fz-1)+sample(i+1,j)*(1-fz)+sample(i,j+1)*(1-fx)
 }

@@ -98,7 +98,7 @@ node tools/follow.mjs sideview 123456789
 Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
 
 ```sh
-for test in surfaces dermis transmission rays bounce bark relief water photometry penumbra insolation skylight velocity fragments brush shutter stability treeline meadow visibility quality
+for test in surfaces dermis transmission rays bounce bark relief water photometry penumbra insolation skylight velocity fragments brush shutter stability treeline meadow visibility terraces quality
 do
   node "tools/$test.mjs" optics || break
 done
@@ -119,6 +119,7 @@ node tools/quality.mjs optics0 --no-msaa
 | `velocity`, `fragments`, `brush` | Przesunięcia szkieletu i skóry, odłamków skorupy, pędów oraz liści przygniecionych krokiem zwierzęcia. Przy nieruchomym obiekcie w nieruchomym powietrzu wynik powinien być bliski zeru |
 | `shutter`, `stability` | Ruch kamery i odbicia, wyłączenie rozmycia przy cięciu i ograniczeniu ruchu, zmienność krawędzi podczas przesunięć o ułamek piksela |
 | `treeline`, `meadow`, `visibility` | Zmianę sylwetki drzew i 13 rodzajów roślin podszytu między poziomami szczegółów. Obraz HDR sceny, odbicia i mapę cieni porównuje się z rysowaniem wszystkich grup obiektów w zasięgu |
+| `terraces` | Porównanie 18 par kadrów przy zmianie siatki gruntu. Przy zablokowanej kamerze sprawdza widok HDR, aktywne odbicia i najbliższą mapę cieni |
 | `quality` | Wielokrotne przejście przez pięć poziomów jakości, dostępne tryby MSAA, stabilność liczby tekstur i szczegółowość ciała gracza. Dwa ostatnie polecenia ograniczają raportowane możliwości WebGL w próbnej przeglądarce |
 
 Przy porównywaniu dwóch wersji wybierz różne prefiksy zamiast `optics`. W długiej sesji użyj `node tools/benchmark.mjs profile --profile` do osobnego zapisu profilu CPU. Domyślna trasa trwa 60 s. Zmienna `SECONDS_TO_TEST` wydłuża pomiar po ostatnim poleceniu ruchu. Powtórz go bez profilera przed podaniem wyniku.

@@ -316,7 +316,9 @@ export class Game {
     this.terrain.frame.temporal.reduced=this.lens.reduced||this.lens.transition>0
     this.terrain.soil.prints.render(this.renderer,this.lens.camera)
     this.terrain.soil.contacts.render(this.renderer,this.lens.camera,this.bodies,this.world)
+    this.terrain.soil.morph.begin(this.lens.camera.position)
     this.terrain.frame.render(this.renderer,this.scene,this.lens.camera)
+    this.terrain.soil.morph.remember()
     this.terrain.leaves.remember()
   }
 }

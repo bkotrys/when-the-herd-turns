@@ -1,9 +1,31 @@
 import {clamp,mix,noise,smooth} from '../math.ts'
-import {ground,riverZ,volcano} from '../terrain.ts'
+import {fallsX,ground,riverZ,volcano} from '../terrain.ts'
 import {beaten} from '../sim/pass.ts'
 import {cover} from '../sim/habitat.ts'
 
 export const size=48
+
+// The nearest point in each 48 m square decides when a mesh is needed.
+// Adjacent transition bands leave room for the entire diagonal plus a
+// buffer for camera travel. No vertex can be two levels out of date.
+export const levels=[
+  {steps:96,near:39,far:58},
+  {steps:48,near:140,far:159},
+  {steps:24,near:241,far:265}
+]
+// Hold the skyline directly behind the waterfall at full resolution,
+// even from the far side of the valley.
+export const lip={x:fallsX,z:7,distance:23}
+export function tileDistance(x:number,z:number,eyeX:number,eyeZ:number){
+  const u=x+size*.5,v=z+size*.5
+  const dx=Math.max(0,Math.abs(eyeX-u)-size*.5),dz=Math.max(0,Math.abs(eyeZ-v)-size*.5)
+  const a=Math.max(0,Math.abs(lip.x-u)-size*.5),b=Math.max(0,Math.abs(lip.z-v)-size*.5)
+  return Math.min(Math.sqrt(dx*dx+dz*dz),lip.distance+Math.sqrt(a*a+b*b))
+}
+export function subdivisions(distance:number,last=0){
+  for(const band of levels)if(distance<band.far+(last>=band.steps?11:6))return band.steps
+  return 12
+}
 
 // Broad paths persist between weather events. The local track layer is separate.
 export function trail(x:number,z:number){
@@ -36,15 +58,17 @@ function beyond(x:number,z:number){
  * between levels. The outer edge of the player area blends into distant rock. */
 export function patchData(x:number,z:number,width:number,n:number,depth=width){
   const step=width/n,stride=depth/n,l=n+1,rows=l*l,vertices=rows+4*l
+  const band=width===size?levels.find(level=>n===level.steps):undefined
+  const parent=band?new Float32Array(vertices*8):null
   const pos=new Float32Array(vertices*3)
   const normal=new Float32Array(vertices*3)
   const data=new Float32Array(vertices*4)
-  const h=new Float32Array((l+2)*(l+2))
-  const length=l+2
-  for(let j=-1;j<=l;j++)for(let i=-1;i<=l;i++)h[(j+1)*length+i+1]=beyond(x+i*step,z+j*stride)
+  const border=band?2:1,length=l+border*2
+  const h=new Float32Array(length*length)
+  for(let j=-border;j<l+border;j++)for(let i=-border;i<l+border;i++)h[(j+border)*length+i+border]=beyond(x+i*step,z+j*stride)
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
     const u=x+i*step,v=z+j*stride
-    const k=j*l+i,m=(j+1)*length+i+1
+    const k=j*l+i,m=(j+border)*length+i+border
     const y=h[m]
     const dx=h[m-1]-h[m+1],dz=h[m-length]-h[m+length]
     const ny=2*step,inv=1/Math.sqrt(dx*dx+dz*dz+ny*ny)
@@ -60,6 +84,28 @@ export function patchData(x:number,z:number,width:number,n:number,depth=width){
     data[k*4]=far?.56:cover(u,v)
     data[k*4+1]=far?0:trail(u,v)
     data[k*4+2]=occlusion
+    if(parent&&band&&((j|i)&1)===0){
+      // The coarser normals and curvature use a twice as wide stencil.
+      // Simply keeping the fine normals produces a flash on every ridge.
+      const ax=h[m-2],bx=h[m+2],az=h[m-2*length],bz=h[m+2*length]
+      const nx=ax-bx,nz=az-bz,ny=4*step,inv=1/Math.sqrt(nx*nx+ny*ny+nz*nz)
+      const a=k*8
+      parent[a]=nx*inv
+      parent[a+1]=ny*inv
+      parent[a+2]=nz*inv
+      parent[a+3]=y
+      parent[a+4]=data[k*4]
+      parent[a+5]=data[k*4+1]
+      parent[a+6]=clamp(.884-(ax+bx+az+bz-4*y)*.13/step)
+      parent[a+7]=step
+    }
+  }
+  // Contract edges to the left along x and forward along z. Odd/odd
+  // samples thus stay on their parent diagonal. At full contraction only
+  // the two identical coarse triangles survive in each four-cell square.
+  if(parent)for(let j=0;j<=n;j++)for(let i=1-(j&1);i<=n;i+=(j&1)?1:2){
+    const a=8*(j*l+i),b=a+8*((j&1)*l-(i&1))
+    parent.copyWithin(a,b,b+8)
   }
   const sink=Math.min(9,.065+step*.67)
   for(let i=0;i<=n;i++){
@@ -70,9 +116,13 @@ export function patchData(x:number,z:number,width:number,n:number,depth=width){
       normal.copyWithin(to*3,from*3,from*3+3)
       data.copyWithin(to*4,from*4,from*4+4)
       pos[to*3+1]-=sink
+      if(parent){
+        parent.copyWithin(to*8,from*8,from*8+8)
+        parent[to*8+3]-=Math.min(9,.065+step*1.34)
+      }
     }
   }
-  return {pos,normal,data}
+  return {pos,normal,data,parent}
 }
 
 export type Patch=ReturnType<typeof patchData>
@@ -82,8 +132,8 @@ export function initialTerrain(){
   const tiles:Section[]=[]
   for(let j=-7;j<7;j++)for(let i=-8;i<8;i++){
     const x=i*size,z=j*size
-    const d=Math.hypot(x+size*.5,z+size*.5-18)
-    const steps=d<67?96:d<135?48:d<244?24:12
+    const d=tileDistance(x,z,0,18)
+    const steps=subdivisions(d)
     tiles.push({x,z,steps,distance:d,bed:patchData(x,z,size,steps)})
   }
   // The perimeter stays at a fixed resolution, beyond the playable area.
