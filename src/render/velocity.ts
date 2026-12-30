@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Insolation } from './insolation.ts'
+import type { Sky } from './sky.ts'
 import { standardSurface, surfaceHeader } from './surfaces.ts'
 
 // One texture upload for all previously visible skeletons. A body, its eyes,
@@ -101,9 +101,9 @@ export class Velocity {
   private epoch=0
   private lastTime=-1
   private interval={value:0}
-  private sunlight:Insolation
-  constructor(sunlight:Insolation){
-    this.sunlight=sunlight
+  private sky:Sky
+  constructor(sky:Sky){
+    this.sky=sky
     this.atlas.needsUpdate=true
   }
   private attach(m:T.Material,pose?:Pose,shape?:Deformation,piece?:RigidPiece){
@@ -143,9 +143,10 @@ export class Velocity {
       // Blended dust and spray inherit the coverage of the coloured layer.
       // Solid alpha in this attachment marks a skeleton for diagnostic reads.
       const alpha=m.transparent?'gl_FragColor.a':pose?'1.':moving?'.5':'0.'
-      if(m instanceof T.MeshStandardMaterial)this.sunlight.standard(shader)
-      if(m instanceof T.MeshStandardMaterial&&!m.transparent){
-        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',standardSurface)
+      if(m instanceof T.MeshStandardMaterial){
+        this.sky.insolation.standard(shader)
+        this.sky.penumbra.standard(shader)
+        if(!m.transparent)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',standardSurface)
       }
       shader.fragmentShader=surfaceHeader+varying+'layout(location=1) out highp vec4 flowOutput;\n'+
         shader.fragmentShader.replace(/void\s+main\s*\(\s*(void)?\s*\)/,'void drawSurface()')+
@@ -155,6 +156,7 @@ export class Velocity {
   }
   private collect=(o:T.Object3D)=>{
     if(!(o instanceof T.Mesh))return
+    if(o.castShadow&&!o.customDepthMaterial)o.customDepthMaterial=this.sky.penumbra.depth
     if(o instanceof RigidPiece){
       if(this.epoch>0){
         if(o.frame!==this.epoch-1)o.previous.elements[15]=0

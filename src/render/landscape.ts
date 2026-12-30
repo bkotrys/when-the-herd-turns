@@ -40,7 +40,7 @@ export class Landscape {
     this.sky=new Sky(scene,renderer)
     scene.add(vent(this.sky))
     this.soil=new Soil(scene,this.sky,world.habitat)
-    this.frame=new Frame(this.sky,this.soil.contacts)
+    this.frame=new Frame(this.sky,this.soil)
     this.rapids=new Whitewater(scene,this.sky)
     this.storm=new Discharge(scene)
     this.particles=new Airborne(this.frame.composite,this.sky,this.soil.shelter,
@@ -48,6 +48,9 @@ export class Landscape {
     this.silver=new Silver(scene,world.shoals.fish.length)
     this.small=new SmallGame(scene)
     this.nursery=new Nursery(scene,world,this.sky.params.worldNoise.value)
+    const near=this.nursery.nests[0]
+    this.frame.prime(...this.rapids.group.children)
+    if(near?.pieces.length)this.frame.prime(near.group.children[0],near.pieces[0].lower)
     this.spray=new Spray(scene,this.sky)
     this.debris=new Driftwood(scene,this.sky,world.habitat)
     this.leaves=new Leaves(this.sky,this.soil.prints)

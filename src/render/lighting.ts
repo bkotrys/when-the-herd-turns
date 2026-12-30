@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { footprint } from './penumbra.ts'
 import type { Sky } from './sky.ts'
 
 /** Fade the moving shadow window into distant baked shade. */
@@ -26,7 +27,7 @@ export const depthSource=`
     return world.xyz/world.w;
   }
 `
-export const sunSource=`
+export const sunSource=footprint+`
   uniform highp sampler2DShadow canopyShadow;
   uniform mat4 sunCamera;
   float softShadow(vec3 p,float distanceToEye,float column){
@@ -40,7 +41,8 @@ export const sunSource=`
     // A submerged column scatters a broader footprint of incident light.
     // Keep fine shadows at the shoreline, under feet and under a floating log.
     float spread=smoothstep(.22,2.6,column);
-    float stepSize=.00079+.0084*range+.0046*spread;
+    float radius=lightFootprint.w>.5?penumbra(q,vec2(.0)):lightFootprint.x*1.632;
+    float stepSize=radius+.00171*range+.0046*spread;
     vec2 axis=vec2(1.,0.);
     for(int i=1;i<=8;i++){
       axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;

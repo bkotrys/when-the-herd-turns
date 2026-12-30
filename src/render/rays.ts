@@ -97,13 +97,13 @@ export const localRays=probe+surfaceRead+`
     }
     return 1.-(1.-visibility)*energy*.391;
   }
-  vec3 localLight(vec3 c,vec3 ray,float z,float jitter,float solid){
+  vec3 localLight(vec3 c,vec3 p,vec3 ray,float z,float jitter,float solid){
     if(z>29.||solid<.99)return c;
     vec4 m=texture2D(geometryBuffer,screen);
     if(m.a<.535)return c;
     vec3 n=unfold(m.xy);
     vec3 origin=vec3((screen*2.-1.)*z,z);
-    c*=sunContact(origin,n,jitter);
+    c*=mix(1.,sunContact(origin,n,jitter),cloudSun(p));
     return surfaceReflection(c,origin,ray,n,m.b,reflectance(m.a));
   }
 `

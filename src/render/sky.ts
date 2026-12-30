@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Penumbra } from './penumbra.ts'
 import { cloudLookup, Insolation } from './insolation.ts'
 import { density, clouds } from './clouds.ts'
 import { Range, rangeShader } from './range.ts'
@@ -130,6 +131,7 @@ const stormy=new T.Color(.193,.233,.267),gloom=new T.Color(.064,.102,.164)
 
 export class Sky {
   sun=new T.DirectionalLight()
+  penumbra=new Penumbra(this.sun)
   fill=new T.HemisphereLight('#d1e6ff','#c6ab86',1.05)
   scene:T.Scene
   range=new Range()
@@ -138,6 +140,7 @@ export class Sky {
   params={
     ...this.radiance.params,
     ...this.insolation.params,
+    ...this.penumbra.params,
     ...this.range.uniforms,
     worldNoise:{value:turbulence()},
     densityVolume:{value:density()},
@@ -200,6 +203,7 @@ export class Sky {
     this.fill.intensity=(1.11+.13*high)*(.248+.752*light)*(1-.323*storm)+c.flash*1.96
     this.radiance.update(this.scene,angle,this.fill)
     this.exposure=mix(2.42,1.138,light)*(.99+.12*storm)
+    this.penumbra.update()
     this.center(camera,s)
   }
 

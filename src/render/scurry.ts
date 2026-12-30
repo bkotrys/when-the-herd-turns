@@ -118,19 +118,35 @@ class Runner {
 
 export class SmallGame {
   coat=fur()
-  pool:Runner[]=[]
   scene:T.Scene
-  constructor(scene:T.Scene){this.scene=scene}
+  private active=new Map<Burrower,Runner>()
+  private free:Runner[]=[]
+  constructor(scene:T.Scene){
+    this.scene=scene
+    // Include a representative pelt when preparing the scene programs.
+    const first=new Runner(this.coat,scene)
+    first.mesh.visible=false
+    this.free.push(first)
+  }
   update(w:World,camera:T.PerspectiveCamera){
-    let n=0
+    for(const runner of this.active.values())runner.mesh.visible=false
     const p=camera.position
     for(const m of w.burrows.animals){
       if(m.burrow>.99||m.lost>=0&&m.meal?.amount===0&&w.time-m.meal.lastBite>.43)continue
       if(sq(p.x-m.x)+sq(p.z-m.z)+sq(p.y-m.y)>32*32)continue
-      const actor=this.pool[n]??=new Runner(this.coat,this.scene)
+      let actor=this.active.get(m)
+      if(!actor){
+        actor=this.free.pop()??new Runner(this.coat,this.scene)
+        this.active.set(m,actor)
+      }
       actor.pose(m,w.time)
-      n++
     }
-    for(;n<this.pool.length;n++)this.pool[n].mesh.visible=false
+    // Recycle only after posing this view. A reused skeleton must have
+    // a gap in its visibility history before it can represent a new body.
+    for(const [m,runner] of this.active){
+      if(runner.mesh.visible)continue
+      this.active.delete(m)
+      this.free.push(runner)
+    }
   }
 }

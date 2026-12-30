@@ -337,7 +337,11 @@ export class Soil {
       material.onBeforeCompile=shader=>{
         Object.assign(shader.uniforms,sky.params,this.prints.uniforms,this.contacts.uniforms,
           {earth:{value:earth},relief:{value:relief},shelter:{value:this.shelter}})
+        // On the sunlit bank the receiver plane filter already corrects
+        // for slope. A large normal offset would detach reeds from sand.
         shader.vertexShader='attribute vec4 bed;\n'+varying+shader.vertexShader
+          .replace('#include <shadowmap_vertex>',T.ShaderChunk.shadowmap_vertex
+            .replace('shadowWorldNormal * directionalLightShadows','shadowWorldNormal * .21 * directionalLightShadows'))
           .replace('#include <project_vertex>',`
             #include <project_vertex>
             vGround=position;

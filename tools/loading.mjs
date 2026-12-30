@@ -22,16 +22,51 @@ const before=async p=>p.addInitScript(trace=>{
   }
   if(trace){
     const gl=WebGL2RenderingContext.prototype
+    const deleted=new WeakSet()
+    const sources=new WeakMap(),stages=new WeakMap()
+    const source=gl.shaderSource,attach=gl.attachShader
+    gl.shaderSource=function(shader,code){
+      sources.set(shader,code)
+      return source.call(this,shader,code)
+    }
+    gl.attachShader=function(program,shader){
+      stages.set(program,(stages.get(program)??'')+sources.get(shader))
+      return attach.call(this,program,shader)
+    }
+    a.late=[]
+    a.programs={created:0,deleted:0,stale:0,queries:0}
+    const create=gl.createProgram,remove=gl.deleteProgram
+    gl.createProgram=function(){
+      a.programs.created++
+      return create.call(this)
+    }
+    gl.deleteProgram=function(program){
+      if(program)deleted.add(program)
+      a.programs.deleted++
+      return remove.call(this,program)
+    }
     for(const name of ['compileShader','linkProgram','getProgramParameter','getUniformLocation','checkFramebufferStatus',
-      'getActiveUniform','getShaderInfoLog','getShaderParameter','drawElements','drawArrays','texImage2D','texSubImage2D',
+      'getProgramInfoLog','getAttribLocation','getActiveAttrib','getActiveUniform','getShaderInfoLog','getShaderParameter','drawElements','drawArrays','texImage2D','texSubImage2D',
+      'drawElementsInstanced','drawArraysInstanced','useProgram','blitFramebuffer','bindFramebuffer','uniformMatrix4fv',
       'texSubImage3D','texStorage2D','generateMipmap','bufferData','readPixels','createTexture','getParameter']){
       const original=gl[name]
       gl[name]=function(...args){
         if(a.done)return original.apply(this,args)
+        if(name==='getProgramParameter'){
+          if(deleted.has(args[0]))a.programs.stale++
+          a.programs.queries++
+        }
         const start=performance.now()
         const result=original.apply(this,args)
         const t=performance.now()-start
         if(t>5)a.driver.push([Math.round(start),name,Math.round(t)])
+        if(name==='linkProgram'&&performance.getEntriesByName('valley.shaders').length){
+          const s=stages.get(args[0])||''
+          const flags=['USE_MAP','USE_INSTANCING','USE_MORPHTARGETS','USE_SKINNING','USE_SHADOWMAP',
+            'DOUBLE_SIDED','USE_ENVMAP','FLIP_SIDED','HAS_DEPTH','USE_COLOR','USE_NORMALMAP']
+          const id=s.match(/#define SHADER_TYPE (\w+)/)?.[1]
+          a.late.push([Math.round(start),id,s.length,flags.filter(f=>s.includes('#define '+f+'\n')).join(' ')])
+        }
         return result
       }
     }
@@ -48,10 +83,11 @@ await desktop(async ({page:p})=>{
     const parallel=!!gl.getExtension('KHR_parallel_shader_compile')
     const steps=a.paints.filter((v,i)=>!i||a.paints[i-1][2]!==v[2])
     return {parallel,marks,steps,paints:a.paints.length,slow:a.paints.filter(v=>v[1]>=50),
-      max:Math.max(...a.paints.map(v=>v[1])),tasks:a.tasks,driver:a.driver,gl:gl.getError()}
+      max:Math.max(...a.paints.map(v=>v[1])),tasks:a.tasks,driver:a.driver,programs:a.programs,late:a.late,gl:gl.getError()}
   })
   console.log(JSON.stringify(result))
   assert.equal(result.gl,0)
+  if(result.programs)assert.equal(result.programs.stale,0)
   assert.ok(result.marks.controls<result.marks.live&&result.paints>1)
   assert.ok(result.steps.some(([, ,v])=>v>0&&v<100))
 },{port:Number(process.env.PORT)||4192,release:true,width:1920,height:1080,before})

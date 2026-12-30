@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { footprint } from './penumbra.ts'
 import { random } from '../math.ts'
 import { flowSource } from './river.ts'
 import { probe,dielectric } from './radiance.ts'
@@ -48,7 +49,7 @@ const sheetVertex=fall+`
     gl_Position=projectionMatrix*viewMatrix*worldPosition;
   }
 `
-const sheetFragment=fall+probe+dielectric+`
+const sheetFragment=footprint+fall+probe+dielectric+`
   #include <common>
   #include <packing>
   #include <shadowmap_pars_fragment>
@@ -59,7 +60,7 @@ const sheetFragment=fall+probe+dielectric+`
       vec2 border=min(p.xy,1.-p.xy);
       if(min(border.x,border.y)<0.||p.z<0.||p.z>1.)return beyondLight(vPosition)*.8;
       p.z-=.000273;
-      return texture(directionalShadowMap[0],p);
+      return thinShadow(directionalShadowMap[0],p);
     #else
       return .56;
     #endif

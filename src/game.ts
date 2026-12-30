@@ -183,7 +183,7 @@ export class Game {
     if(new URLSearchParams(location.search).has('sample'))this.record=fieldNotes(this)
     performance.mark('valley.bodies')
     await releaseThread()
-    await this.terrain.frame.prepare(this.renderer,this.scene,this.lens.camera)
+    await this.terrain.frame.prepare(this.renderer,this.scene,this.lens.camera,t=>progress(.916+.056*t))
     performance.mark('valley.shaders')
     progress(.972)
     await releaseThread()
@@ -280,6 +280,6 @@ export class Game {
     this.terrain.frame.temporal.reduced=this.lens.reduced||this.lens.transition>0
     this.terrain.soil.prints.render(this.renderer,this.lens.camera)
     this.terrain.soil.contacts.render(this.renderer,this.lens.camera,this.bodies,this.world)
-    this.terrain.frame.render(this.renderer,this.scene,this.lens.camera,this.terrain.sky)
+    this.terrain.frame.render(this.renderer,this.scene,this.lens.camera)
   }
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { footprint } from './penumbra.ts'
 import { smooth } from '../math.ts'
 import { fadeShadows } from './lighting.ts'
 import { skyParams, type Sky } from './sky.ts'
@@ -179,7 +180,7 @@ const blades=wind+vary+`
     gl_Position=projectionMatrix*viewMatrix*worldPosition;
   }
 `
-const chlorophyll=skyParams+vary+probe+dielectric+`
+const chlorophyll=footprint+skyParams+vary+probe+dielectric+`
   #include <common>
   #include <packing>
   #include <shadowmap_pars_fragment>
@@ -199,7 +200,7 @@ const chlorophyll=skyParams+vary+probe+dielectric+`
       p.z-=.000273;
       float delta=min(border.x,border.y);
       float distanceShadow=delta>.113?1.:beyondLight(location)*.719;
-      return mix(distanceShadow,texture(directionalShadowMap[0],p),smoothstep(.0,.113,delta));
+      return mix(distanceShadow,thinShadow(directionalShadowMap[0],p),smoothstep(.0,.113,delta));
     #else
       return .536;
     #endif

@@ -56,7 +56,7 @@ export class ContactField {
   private bounds=stream()
   private weights=stream()
   private count=0
-  private mesh:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
+  readonly mesh:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
   constructor(){
     const g=new T.InstancedBufferGeometry()
     const plane=new T.PlaneGeometry(2,2)

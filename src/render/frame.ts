@@ -2,10 +2,11 @@ import * as T from 'three'
 import { dome, skyParams, type Sky } from './sky.ts'
 import { caustics } from './caustics.ts'
 import { River } from './river.ts'
-import type { ContactField } from './contact.ts'
+import type { Soil } from './soil.ts'
 import { depthSource, Sunlight, sunSource } from './lighting.ts'
 
 import {pass} from './fullscreen.ts'
+import {finishPrograms} from './preload.ts'
 import {Photometry} from './photometry.ts'
 import {TemporalAA} from './resolve.ts'
 import {Velocity} from './velocity.ts'
@@ -188,7 +189,7 @@ vec3 waterEdge(vec3 c,float z){
     vec3 ray=p-cameraPosition;
     float path=length(ray);
     ray/=max(.001,path);
-    c=localLight(c,ray,z,jitter,surface.a);
+    c=localLight(c,p,ray,z,jitter,surface.a);
     float airDot=clamp(dot(ray,sunDirection),0.,1.);
     // The thin veil down in the wet channel was integrated above. Build up
     // cool aerial perspective behind it instead of fogging the near bank twice.
@@ -263,6 +264,9 @@ const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatTy
 export class Frame {
   dry=hdr(4,3)
   motion:Velocity
+  private sky:Sky
+  private soil:Soil
+  private primed:T.Object3D[]=[]
   wet=hdr(0,2)
   air=soft()
   lighting=new Sunlight()
@@ -277,13 +281,15 @@ export class Frame {
   mirrorScale=.393
   rayQuality=new T.Vector2(1,1)
   glass=new T.Vector2(.073,.001321)
-  constructor(sky:Sky,contacts:ContactField){
-    this.motion=new Velocity(sky.insolation)
+  constructor(sky:Sky,soil:Soil){
+    this.motion=new Velocity(sky)
+    this.sky=sky
+    this.soil=soil
     const data=this.dry.textures[2]
     data.type=T.UnsignedByteType
     data.minFilter=data.magFilter=T.NearestFilter
     data.name='World normal, roughness, reflectance'
-    const river=this.water=new River(sky,this.lighting,contacts)
+    const river=this.water=new River(sky,this.lighting,soil.contacts)
     const uniforms={...sky.params,...this.lighting.params,glass:{value:this.glass},
       source:{value:this.wet.texture},cameraDepth:{value:this.wet.depthTexture},
       atmosphere:{value:this.air.texture},displacement:{value:this.dry.textures[1]},
@@ -303,25 +309,40 @@ export class Frame {
     this.display=pass(display,{...lens,...this.photometry.params})
     this.finish=pass(finish,uniforms)
   }
-  async prepare(r:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera){
+  async prepare(r:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,progress:(value:number)=>void){
     // Compile for the same linear HDR targets as play, without holding the
     // input thread while a parallel shader compiler finishes linking.
     this.motion.prepare(scene)
     const target=r.getRenderTarget()
-    const programs=[]
     try{
       r.setRenderTarget(this.dry)
-      programs.push(r.compileAsync(scene,c))
+      r.compile(scene,c)
       r.setRenderTarget(this.wet)
-      programs.push(r.compileAsync(this.composite,c))
+      r.compile(this.composite,c)
       r.setRenderTarget(this.air)
-      for(const quad of [this.mist,this.finish])programs.push(r.compileAsync(quad,c))
+      const {insolation,penumbra,range}=this.sky
+      for(const quad of [this.mist,this.finish,insolation.quad,this.soil.prints.mesh,this.soil.contacts.mesh,this.water.wakes.quads])r.compile(quad,c)
+      this.temporal.prepare(r,c)
+      this.photometry.prepare(r,c)
+      r.compile(range.scene,range.camera)
+      penumbra.prepare(r,c,scene)
       r.setRenderTarget(null)
-      programs.push(r.compileAsync(this.display,c))
+      r.compile(this.display,c)
     }finally{r.setRenderTarget(target)}
-    await Promise.all(programs)
+    await finishPrograms(r,progress)
   }
-  render(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,sky:Sky){
+  // Metal can still specialise a linked program the first time a draw
+  // uses that particular framebuffer layout. Submit one example of a
+  // normally off-camera surface in the first main and reflected views.
+  // Geometry remains in its natural position, clipped by the GPU.
+  prime(...objects:T.Object3D[]){
+    for(const o of objects)if(o.frustumCulled){
+      this.primed.push(o)
+      o.frustumCulled=false
+    }
+  }
+  render(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera){
+    const sky=this.sky
     const {width:w,height:h}=renderer.domElement
     this.dry.setSize(w,h)
     this.wet.setSize(w,h)
@@ -339,6 +360,10 @@ export class Frame {
     this.lighting.update(c,sky,w,h)
     sky.params.sampleCount.value=0
     this.water.reflect(renderer,scene,c,this.mirrorScale)
+    if(this.primed.length){
+      for(const o of this.primed)o.frustumCulled=true
+      this.primed.length=0
+    }
     renderer.setRenderTarget(this.wet)
     renderer.render(this.composite,c)
     renderer.setRenderTarget(this.air)
