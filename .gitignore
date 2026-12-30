@@ -1,0 +1,27 @@
+# Private configuration and local state
+.DS_Store
+.env
+.env.*
+!.env.example
+.npmrc
+*.key
+*.pem
+*.log
+.cache/
+.local/
+.vscode/
+.idea/
+
+# Dependencies, builds and editor backups
+node_modules/
+dist/
+coverage/
+.vite/
+*.blend[0-9]*
+
+# Local production notes and unreviewed captures
+PROGRESS.md
+REVIEW.md
+captures/
+playwright-report/
+test-results/
