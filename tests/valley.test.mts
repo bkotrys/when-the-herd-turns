@@ -4,6 +4,14 @@ import {World} from '../src/sim/world.ts'
 import {Animal,neutral} from '../src/sim/animal.ts'
 import {ground,surface} from '../src/terrain.ts'
 
+test('a fresh terrain cell and a revisited cell give identical contact heights',()=>{
+  for(let z=-204;z<=202;z+=13.125)for(let x=-270;x<=278;x+=11.75){
+    const height=ground(x,z)
+    assert.equal(height,ground(x,z))
+    assert.equal(ground(x+.21,z-.37),ground(x+.21,z-.37))
+  }
+})
+
 test('the spillway conserves the approach, falls under gravity and rejoins the current',()=>{
   for(const peaceful of [true,false]){
     const w=new World()

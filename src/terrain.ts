@@ -97,7 +97,10 @@ const data=new Float32Array(cols*rows)
 const gridOriginX=768,gridOriginZ=640
 function sample(i:number,j:number) {
   const k=j*cols+i
-  return data[k] || (data[k]=elevation((i-gridOriginX)*.5,(j-gridOriginZ)*.5))
+  // The value of an assignment expression is still the original double.
+  // Always read back the stored height, including on the very first visit.
+  if(!data[k])data[k]=elevation((i-gridOriginX)*.5,(j-gridOriginZ)*.5)
+  return data[k]
 }
 
 export function ground(x:number,z:number) {
