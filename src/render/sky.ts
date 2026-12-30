@@ -48,7 +48,7 @@ uniform vec2 windTravel;
 uniform vec4 moisture;
 `
 
-export const heavens=clouds+`
+export const dome=`
 vec3 skyDome(vec3 dir){
   float up=max(.0,dir.y);
   float mu=dot(dir,sunDirection);
@@ -60,6 +60,8 @@ vec3 skyDome(vec3 dir){
   vec3 amber=sunPower*(.052*glow+.153*pow(nearSun,92.));
   return gradient+amber*(1.-storm*.83)+vec3(.113,.172,.252)*light*pow(1.-up,4.);
 }
+`
+export const heavens=clouds+dome+`
 vec3 skyView(vec3 dir){
   vec3 colour=skyDome(dir);
   float time=airClock.x;
