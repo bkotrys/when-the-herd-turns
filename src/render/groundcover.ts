@@ -184,7 +184,29 @@ function plantBounds(o:Clump,box:T.Box3){
   box.max.set(o.x+r,o.y+r,o.z+r)
   return beds[o.plant][2]*(.894+.23*o.shape)+.71
 }
-type PlantPose={height:number;colour:T.Color;upright:T.Quaternion;lean?:T.Quaternion}
+type PlantPose={
+  height:number;colour:T.Color;upright:T.Quaternion;lean?:T.Quaternion
+  detail:ReturnType<typeof detail>
+}
+function castsMiddle(plant:Plant){
+  return plant!=='weed'&&plant!=='rush'&&beds[plant][2]>34
+}
+// Detail distances depend only on a rooted clump and the selected
+// quality. At the far edge a shadow-only batch often has no work.
+function detail(o:Clump,reach:number,plots:Batches[]){
+  const limits=beds[o.plant],micro=limits[2]<30
+  const far=(Math.min(14,limits[2])+Math.max(0,limits[2]-14)*reach)*(.894+.23*o.shape)
+  const bias=1/(1.09-.193*o.shape)
+  const first=limits[0]*bias
+  const near=Math.min(8,first)+Math.max(0,first-8)*reach
+  const middle=8+(limits[1]*bias-8)*reach
+  const room=Math.max(.31,.5*(middle-near)-.72)
+  const fade=Math.min(room,micro?1.32:Math.min(2.74,.35+.087*near))
+  const distant=Math.min(room,micro?1.49:Math.min(3.92,.56+.064*middle))
+  const shadow=castsMiddle(o.plant)?middle+distant+.71:near+fade+.71
+  const visible=beds[o.plant][2]>29?3:1
+  return {plots,reach,far,near,middle,fade,distant,micro,visible,limit:(far+.71)*(far+.71),shadow:shadow*shadow}
+}
 const yRotation=V(0,1,0)
 const q=new T.Quaternion(),tilt=new T.Quaternion(),slope=V(),place=V()
 const tileSize=13
@@ -386,7 +408,7 @@ export class Groundcover {
         plots.push(set)
       }
       for(const [tier,plot] of plots.entries()){
-        const cast=tier===0||tier===1&&key!=='weed'&&key!=='rush'&&beds[key][2]>34
+        const cast=tier===0||tier===1&&castsMiddle(key)
         const mirror=beds[key][2]>29?plots[Math.max(1,tier)]:undefined
         plot.split(mirror,cast,leaves.groundShadow)
       }
@@ -415,7 +437,8 @@ export class Groundcover {
     const colour=new T.Color(light*temperature,light*(.922+.075*o.hue),light*(1.09-.371*o.hue))
     if(o.hue<.072)colour.multiplyScalar(.71)
     if(o.hue>.929)colour.multiply(amber)
-    return {height,colour,upright:new T.Quaternion().setFromAxisAngle(yRotation,o.rot)}
+    return {height,colour,upright:new T.Quaternion().setFromAxisAngle(yRotation,o.rot),
+      detail:detail(o,this.reach,this.sets[o.plant])}
   }
   update(c:T.PerspectiveCamera,time:number,views:Views){
     const p=c.position
@@ -429,19 +452,23 @@ export class Groundcover {
       if(!mask)return
       const x=o.x-p.x,z=o.z-p.z,dy=o.y-p.y
       const d2=x*x+z*z+dy*dy
-      const limits=beds[o.plant]
-      const far=(Math.min(14,limits[2])+Math.max(0,limits[2]-14)*this.reach)*(.894+.23*o.shape)
-      if(d2>(far+.71)*(far+.71))return
-      const d=Math.sqrt(d2)
-      if(o.pose===undefined)o.pose=this.root(o)
+      if(o.pose===undefined){
+        const range=beds[o.plant][2]*(.894+.23*o.shape)+.71
+        if(d2>range*range)return
+        o.pose=this.root(o)
+      }
       const pose=o.pose
       if(!pose)return
+      if(pose.detail.reach!==this.reach)pose.detail=detail(o,this.reach,pose.detail.plots)
+      const {plots,far,near,middle,fade,distant,micro,limit,shadow,visible}=pose.detail
+      if(d2>limit)return
+      if(!(mask&visible)&&(!(mask&4)||d2>shadow))return
+      const d=Math.sqrt(d2)
       let h=pose.height
       if(o.food)h*=.238+.762*o.food.amount/o.food.initial
       const width=h*(.814+.394*o.shape)
       const vanish=d>.79*far-.71?far:0
       const dx=o.x,dz=o.z
-      const micro=limits[2]<30
       scale.set(width,h,width*(.714+.48*o.hue))
       place.set(o.x,o.y-(micro?.004:.031*h+.015),o.z)
       let orientation=pose.upright
@@ -455,17 +482,9 @@ export class Groundcover {
         orientation=d<=31?pose.lean:q.slerpQuaternions(pose.lean,pose.upright,smooth(31,37,d))
       }
       mat.compose(place,orientation,scale)
-      const plots=this.sets[o.plant]
       // Express the quality-scaled breakpoints in metres. Only clumps
       // that could be blending before the next visibility update need
       // two representations. Their fragments use complementary masks.
-      const bias=1/(1.09-.193*o.shape)
-      const first=limits[0]*bias
-      const near=Math.min(8,first)+Math.max(0,first-8)*this.reach
-      const middle=8+(limits[1]*bias-8)*this.reach
-      const room=Math.max(.31,.5*(middle-near)-.72)
-      const fade=Math.min(room,micro?1.32:Math.min(2.74,.35+.087*near))
-      const distant=Math.min(room,micro?1.49:Math.min(3.92,.56+.064*middle))
       const centre=o.y-place.y
       if(Math.abs(d-near)<fade+.71){
         plots[0].select(mask,mat,pose.colour,centre,near,fade,vanish)
