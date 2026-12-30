@@ -195,7 +195,7 @@ export class Sky {
     const angle=.13-c.azimuth
     const s=p.sunDirection.value
     const azimuth=angle+(c.sun<-.05?Math.PI:0)
-    const pitch=c.sun<-.05?.21-c.sun*.66:Math.max(.034,c.sun-.062*(1-smooth(.22,.491,c.sun)))
+    const pitch=c.sun<-.05?.21-c.sun*.66:Math.max(.034,c.sun-.024*(1-smooth(.22,.491,c.sun)))
     const length=Math.sqrt(Math.max(.01,1-pitch*pitch))
     s.set(Math.sin(azimuth)*length,pitch,-Math.cos(azimuth)*length)
     this.scene.environmentIntensity=(.113+.149*light)*(.98-.61*storm)*(.411+.589*light)

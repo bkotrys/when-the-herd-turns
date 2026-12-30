@@ -320,7 +320,7 @@ export class Frame {
   release(r:T.WebGLRenderer,scene:T.Scene,decoded:Set<T.Texture>){
     const {temporal,sky,water}=this
     const buffers=[this.dry,this.wet,this.air,temporal.frame,temporal.a,temporal.b,
-      water.reflection,water.wakes.buffer,sky.insolation.field,...sky.range.shadows,
+      water.reflection,water.wakes.buffer,sky.insolation.field,sky.range.atlas,
       ...this.soil.prints.buffers,...this.photometry.buffers]
     if(sky.sun.shadow.map)buffers.push(sky.sun.shadow.map)
     releaseGraphics(r,[scene,this.composite,sky.range.scene,this.display,...this.passes],buffers,decoded)
