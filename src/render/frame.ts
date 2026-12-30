@@ -7,6 +7,7 @@ import { depthSource, Sunlight, sunSource } from './lighting.ts'
 
 import {pass} from './fullscreen.ts'
 import {finishPrograms} from './preload.ts'
+import {sampleModes} from './budget.ts'
 import {Photometry} from './photometry.ts'
 import {TemporalAA} from './resolve.ts'
 import {Velocity} from './velocity.ts'
@@ -262,7 +263,8 @@ const display=`
 
 const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
 export class Frame {
-  dry=hdr(4,3)
+  dry=hdr(0,3)
+  private modes:number[]=[]
   motion:Velocity
   private sky:Sky
   private soil:Soil
@@ -309,7 +311,15 @@ export class Frame {
     this.display=pass(display,{...lens,...this.photometry.params})
     this.finish=pass(finish,uniforms)
   }
+  multisample(requested:number){
+    const samples=this.modes.find(n=>n<=requested)??0
+    if(this.dry.samples===samples)return
+    this.dry.dispose()
+    this.dry.samples=samples
+  }
   async prepare(r:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,progress:(value:number)=>void){
+    this.modes=sampleModes(r.getContext() as WebGL2RenderingContext)
+    this.dry.samples=this.modes[0]??0
     // Compile for the same linear HDR targets as play, without holding the
     // input thread while a parallel shader compiler finishes linking.
     this.motion.prepare(scene)

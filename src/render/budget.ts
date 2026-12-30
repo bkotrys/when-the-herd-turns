@@ -13,6 +13,16 @@ export function pixelRatio(width:number,height:number,device:number,scale:number
   return scale*Math.min(device,1.35,Math.sqrt(2764800/area))
 }
 
+// MAX_SAMPLES is a device ceiling. A mixed-format framebuffer needs an
+// actual count supported by its HDR, material and depth renderbuffers.
+// Retain the temporal reconstruction even on devices without float MSAA.
+export function sampleModes(gl:WebGL2RenderingContext){
+  if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))return []
+  const support=[gl.RGBA16F,gl.RGBA8,gl.DEPTH_COMPONENT24].map(format=>
+    gl.getInternalformatParameter(gl.RENDERBUFFER,format,gl.SAMPLES) as Int32Array|null)
+  return [4,2].filter(n=>support.every(list=>list?.includes(n)))
+}
+
 export class Budget {
   level=0
   private samples:number[]=[]

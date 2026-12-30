@@ -1,9 +1,23 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Budget,grades,pixelRatio} from '../src/render/budget.ts'
+import {Budget,grades,pixelRatio,sampleModes} from '../src/render/budget.ts'
 import {readRig} from '../tools/measure-rigs.mjs'
 import {Rig} from '../src/render/pose.ts'
 import {Animal} from '../src/sim/animal.ts'
+
+test('multisampling requires an exact match for all three formats',()=>{
+  const support=([hdr,normal,depth]:number[][],ext=true)=>sampleModes({
+    RGBA16F:0,RGBA8:1,DEPTH_COMPONENT24:2,
+    getExtension:()=>ext,
+    getInternalformatParameter:(_:number,id:number)=>new Int32Array([hdr,normal,depth][id])
+  } as unknown as WebGL2RenderingContext)
+  assert.deepEqual(support([[2,8,4],[4,2],[8,4,2]]),[4,2])
+  assert.deepEqual(support([[2],[4,2],[2,4]]),[2])
+  assert.deepEqual(support([[4],[4,2],[4,2]]),[4])
+  assert.deepEqual(support([[4],[4,2],[2]]),[])
+  assert.deepEqual(support([[],[4,2],[2,4]]),[])
+  assert.deepEqual(support([[4],[4],[4]],false),[])
+})
 
 test('drop distant detail first, ignore isolated stalls, and restore slowly',()=>{
   const b=new Budget()

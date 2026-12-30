@@ -2,6 +2,18 @@ import {desktop} from './browser.mjs'
 import assert from 'node:assert/strict'
 
 const label=process.argv[2]||'quality'
+const cap=process.argv.includes('--no-msaa')?0:process.argv.includes('--two-samples')?2:undefined
+const before=async page=>{
+  if(cap===undefined)return
+  await page.addInitScript(limit=>{
+    const gl=WebGL2RenderingContext.prototype
+    const probe=gl.getInternalformatParameter
+    gl.getInternalformatParameter=function(target,format,query){
+      const modes=probe.call(this,target,format,query)
+      return format===this.RGBA16F&&query===this.SAMPLES?modes.filter(v=>v<=limit):modes
+    }
+  },cap)
+}
 await desktop(async ({page,shot})=>{
   let full,warm
   // First visits can populate cached skeleton textures of distant LODs.
@@ -27,6 +39,7 @@ await desktop(async ({page,shot})=>{
     if(!warm)console.log(stats)
     else console.log('repeat',tier,stats.textures.at(-1),stats.internal)
     assert.equal(stats.error,0)
+    if(cap!==undefined)assert.ok(stats.msaa<=cap)
     assert.equal(stats.hero,0)
     if(tier)assert.ok(Math.min(...stats.frames)<Math.max(...stats.frames))
     if(tier===0&&full){
@@ -42,4 +55,4 @@ await desktop(async ({page,shot})=>{
       if(!warm)await shot(label+'-'+tier)
     }
   }
-},{width:1920,height:1080})
+},{width:1920,height:1080,before})
