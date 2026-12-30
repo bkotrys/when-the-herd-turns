@@ -11,6 +11,9 @@ import type { World } from '../sim/world.ts'
 // free ends flutter in gusts. Low shoots part under bodies and planted feet.
 const wind=skyParams+`
   attribute vec2 flex;
+  #if defined(SURFACE_MOTION) && defined(CUTTINGS)
+    attribute mat4 oldStem;
+  #endif
   uniform vec4 eyeGuard;
   uniform vec4 aimGuard;
   uniform vec4 shoulderGuard;
@@ -51,6 +54,9 @@ const wind=skyParams+`
     }
     #ifdef SURFACE_MOTION
       vPreviousShift=drift*(-deltaFrame*speed*sqrt(scale2.y));
+      #ifdef CUTTINGS
+        if(deltaFrame>0.)vPreviousShift+=(modelMatrix*oldStem*vec4(local,1.)).xyz-world;
+      #endif
     #endif
     #ifdef GROUND_LAYER
       vec3 push=vec3(.0);
@@ -350,6 +356,8 @@ const cervical=['Neck1','Neck2','Neck3','Neck4','Neck5','Head']
 const girth=[.925,.761,.58,.448,.422,.518]
 export class Leaves {
   needles!:T.ShaderMaterial
+  cuttings!:T.ShaderMaterial
+  branch!:T.MeshStandardMaterial
   fronds!:T.ShaderMaterial
   wood=new T.MeshStandardMaterial({vertexColors:true,roughness:.846})
   woodShadow=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
@@ -371,6 +379,8 @@ export class Leaves {
       loadMap('bark-n.webp',false,true),loadMap('sprays-n.webp',false)]).then(([map,bark,bump,facets])=>{
       this.uniforms.bladeFacets={value:facets}
       this.needles=this.greens(map)
+      this.cuttings=this.greens(map)
+      this.cuttings.defines.CUTTINGS=1
       this.fronds=this.greens(map,true)
       this.wood.map=bark
       this.wood.normalMap=bump
@@ -411,6 +421,10 @@ export class Leaves {
             normal=normalize(tbn*vec3(grain,sqrt(max(.012,1.-dot(grain,grain)))));
           `)
       }
+      this.branch=this.wood.clone()
+      this.branch.defines={...this.wood.defines,CUTTINGS:1}
+      this.branch.onBeforeCompile=this.wood.onBeforeCompile
+      this.branch.customProgramCacheKey=()=> 'flexing bark'
       for(const depth of [this.shadow,this.groundShadow,this.woodShadow]){
         depth.customProgramCacheKey=()=>depth===this.groundShadow?'ground wind':'trunk wind'
         depth.onBeforeCompile=shader=>{

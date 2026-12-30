@@ -68,13 +68,50 @@ export class Instances {
   }
 }
 
+/** Stem batches compact when a grazer lets go or leaves the view. Match
+ * the previous transform by plant/animal, never by its transient slot. */
+export class Cuttings extends Instances {
+  private last=new WeakMap<object,{matrix:T.Matrix4;frame:number}>()
+  private frame=0
+  private history=new T.InstancedBufferAttribute(new Float32Array(this.max*16),16)
+    .setUsage(T.DynamicDrawUsage)
+  constructor(...args:ConstructorParameters<typeof Instances>){
+    super(...args)
+    this.mesh.geometry.setAttribute('oldStem',this.history)
+  }
+  override begin(){
+    super.begin()
+    this.frame++
+  }
+  place(identity:object,transform:T.Matrix4,tint=white){
+    if(this.mesh.count>=this.max)return
+    let prev=this.last.get(identity)
+    if(!prev){
+      prev={matrix:new T.Matrix4(),frame:-1}
+      this.last.set(identity,prev)
+    }
+    const old=prev.frame===this.frame-1?prev.matrix:transform
+    old.toArray(this.history.array,this.mesh.count*16)
+    prev.matrix.copy(transform)
+    prev.frame=this.frame
+    super.add(transform,tint)
+  }
+  override end(){
+    super.end()
+    if(!this.mesh.count)return
+    this.history.clearUpdateRanges()
+    this.history.addUpdateRange(0,this.mesh.count*16)
+    this.history.needsUpdate=true
+  }
+}
+
 function bough(parent:T.Object3D,leaf:Leaves){
   const u=random(11)
   const limb=new Branches()
   const origin=V(),target=V(0,0,3.126)
   const {chain,radii}=curved(origin,target,10,.119,.022,.211,.041)
   limb.limb(chain,radii,8,pigment(.96))
-  const clusters:Instances[]=[]
+  const clusters:Cuttings[]=[]
   for(let i=0;i<4;i++){
     const leaves=new Branches()
     const base=chain[i+5]
@@ -90,9 +127,9 @@ function bough(parent:T.Object3D,leaf:Leaves){
         leaves.frond(2,p,tip,.555+u()*.382,.17-.152*u(),sign*u()*.916,pigment(1.13),3,.14,.247,.00041,.094)
       }
     }
-    clusters.push(new Instances(parent,leaves.build(),leaf.needles,162,true,leaf.shadow))
+    clusters.push(new Cuttings(parent,leaves.build(),leaf.cuttings,162,true,leaf.shadow))
   }
-  const sticks=new Instances(parent,limb.build(),leaf.wood,162,true,leaf.woodShadow)
+  const sticks=new Cuttings(parent,limb.build(),leaf.branch,162,true,leaf.woodShadow)
   return {sticks,clusters}
 }
 
@@ -231,9 +268,9 @@ export class Forest {
       yAxis.crossVectors(axis,xAxis)
       axis.multiplyScalar(length/3.126)
       matrix.makeBasis(xAxis,yAxis,axis).setPosition(start)
-      sticks.add(matrix)
+      sticks.place(f,matrix)
       const number=clamp(Math.round(4*f.amount/f.initial),0,4)
-      for(let i=0;i<number;i++)clusters[i].add(matrix,deep)
+      for(let i=0;i<number;i++)clusters[i].place(f,matrix,deep)
     }
     sticks.end()
     for(const set of clusters)set.end()

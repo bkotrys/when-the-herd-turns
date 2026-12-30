@@ -5,7 +5,7 @@ import type {World} from '../sim/world.ts'
 import {Branches, pigment, V} from './botany.ts'
 import type {Leaves} from './leaves.ts'
 import type {Rig} from './pose.ts'
-import {Instances} from './stands.ts'
+import {Cuttings} from './stands.ts'
 
 function cutting(crown:boolean){
   const g=new Branches()
@@ -30,17 +30,17 @@ const rotation=new T.Quaternion(),matrix=new T.Matrix4()
  * to the animated jaws only when that animal actually consumed a unit. */
 export class Crops {
   grazers:Rig[]=[]
-  stalks:Instances
-  shoots:Instances
-  fronds:Instances
+  stalks:Cuttings
+  shoots:Cuttings
+  fronds:Cuttings
   constructor(scene:T.Scene,leaves:Leaves){
     const stalk=new Branches()
     for(const a of [-1.1,.38,1.97]){
       stalk.frond(4,V(),up,.424,.032,a,pigment(1.476,1.09,1,.71),6,.178,.43,0,.009)
     }
-    this.stalks=new Instances(scene,stalk.build(),leaves.needles,48,true,leaves.shadow)
-    this.shoots=new Instances(scene,cutting(true),leaves.needles,16,true,leaves.shadow)
-    this.fronds=new Instances(scene,cutting(false),leaves.needles,48,true,leaves.shadow)
+    this.stalks=new Cuttings(scene,stalk.build(),leaves.cuttings,48,true,leaves.shadow)
+    this.shoots=new Cuttings(scene,cutting(true),leaves.cuttings,16,true,leaves.shadow)
+    this.fronds=new Cuttings(scene,cutting(false),leaves.cuttings,48,true,leaves.shadow)
   }
   update(w:World,camera:T.PerspectiveCamera){
     this.stalks.begin()
@@ -74,7 +74,7 @@ export class Crops {
         if(height>.018){
           size.set(.84*scale,height,.84*scale)
           matrix.compose(root,rotation.setFromUnitVectors(up,axis.normalize()),size)
-          this.stalks.add(matrix)
+          this.stalks.place(rig,matrix)
         }
       }
       angle.set(.428*(1-grab)+.38*grab*(.47+Math.sin(39*t)),
@@ -83,7 +83,7 @@ export class Crops {
       size.set(visible,Math.sqrt(visible),visible).multiplyScalar(scale)
       matrix.compose(position,rotation.setFromEuler(angle),size)
       const batch=crown?this.shoots:this.fronds
-      batch.add(matrix)
+      batch.place(rig,matrix)
     }
     this.stalks.end()
     this.shoots.end()

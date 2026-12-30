@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { microstructure } from './microstructure.ts'
+import { RigidPiece } from './velocity.ts'
 import { Branches, V, polar } from './botany.ts'
 import type { World } from '../sim/world.ts'
 import type { Food } from '../sim/habitat.ts'
@@ -150,15 +151,14 @@ type Pieces={egg:Food; node:T.Group; lower:T.Mesh; cap:T.Mesh}
 export class Nursery {
   nests:{site:Clutch,group:T.Group,pieces:Pieces[]}[]=[]
   constructor(scene:T.Scene,w:World,noise:T.Texture){
-    const material=mineral()
     for(const n of w.broods.list){
       const group=new T.Group()
       group.name='Nest '+n.kind
       group.add(litter(n,noise))
       const pieces=n.eggshells.map(egg=>{
         const node=new T.Group()
-        const lower=new T.Mesh(half(n,egg,false),material)
-        const cap=new T.Mesh(half(n,egg,true),material)
+        const lower=new RigidPiece(half(n,egg,false),mineral())
+        const cap=new RigidPiece(half(n,egg,true),mineral())
         lower.castShadow=lower.receiveShadow=cap.castShadow=cap.receiveShadow=true
         node.add(lower,cap)
         node.scale.setScalar(n.shell)

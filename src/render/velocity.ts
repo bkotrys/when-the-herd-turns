@@ -58,6 +58,14 @@ interface Pose {
   index:number
   epoch:number
 }
+
+/** Individually tumbling fragments share a program, but each has its
+ * own material uniforms. Only commit the pose once both views are done. */
+export class RigidPiece extends T.Mesh<T.BufferGeometry,T.MeshStandardMaterial> {
+  readonly previous=new T.Matrix4()
+  frame=-1
+}
+
 class Deformation {
   weights:T.IUniform<Float32Array>
   base={value:1}
@@ -86,6 +94,7 @@ export class Velocity {
   private poses=new WeakMap<T.Bone,Pose>()
   private shapes=new WeakMap<T.SkinnedMesh,Deformation>()
   private blends:Deformation[]=[]
+  private pieces:RigidPiece[]=[]
   private hooked=new WeakSet<T.Material>()
   private active:T.Skeleton[]=[]
   private epoch=0
@@ -94,11 +103,11 @@ export class Velocity {
   constructor(){
     this.atlas.needsUpdate=true
   }
-  private attach(m:T.Material,pose?:Pose,shape?:Deformation){
+  private attach(m:T.Material,pose?:Pose,shape?:Deformation,piece?:RigidPiece){
     if(this.hooked.has(m))return
     this.hooked.add(m)
     const compile=m.onBeforeCompile
-    const key=m.customProgramCacheKey()+(pose?'|pose':'|world')
+    const key=m.customProgramCacheKey()+(pose?'|pose':piece?'|piece':'|world')
     m.customProgramCacheKey=()=>key
     m.onBeforeCompile=(shader,renderer)=>{
       compile.call(m,shader,renderer)
@@ -112,6 +121,14 @@ export class Velocity {
         shader.vertexShader=previousSkin+shader.vertexShader
           .replace('#include <morphtarget_vertex>',shapes)
           .replace('#include <skinning_vertex>',comparePose)
+      }else if(piece){
+        shader.uniforms.previousModel={value:piece.previous}
+        shader.vertexShader='uniform mat4 previousModel;\n'+shader.vertexShader
+          .replace('#include <project_vertex>',`
+            #include <project_vertex>
+            vPreviousShift=previousModel[3].w>.5
+              ?((previousModel-modelMatrix)*vec4(transformed,1.)).xyz:vec3(0.);
+          `)
       }
       const moving=shader.vertexShader.includes('vPreviousShift')
       const varying=moving?'varying vec3 vPreviousShift;\n':''
@@ -134,6 +151,15 @@ export class Velocity {
   }
   private collect=(o:T.Object3D)=>{
     if(!(o instanceof T.Mesh))return
+    if(o instanceof RigidPiece){
+      if(this.epoch>0){
+        if(o.frame!==this.epoch-1)o.previous.elements[15]=0
+        o.frame=this.epoch
+        this.pieces.push(o)
+      }
+      this.attach(o.material,undefined,undefined,o)
+      return
+    }
     let pose:Pose|undefined
     let shape:Deformation|undefined
     if(o instanceof T.SkinnedMesh){
@@ -176,9 +202,11 @@ export class Velocity {
     this.epoch++
     this.active.length=0
     this.blends.length=0
+    this.pieces.length=0
     scene.traverseVisible(this.collect)
   }
   end(){
+    for(const piece of this.pieces)piece.previous.copy(piece.matrixWorld)
     for(const shape of this.blends)shape.save()
     for(let i=0;i<this.active.length;i++){
       const s=this.active[i]
