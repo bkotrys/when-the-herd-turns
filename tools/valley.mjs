@@ -4,6 +4,7 @@ const label=process.argv[2]||'world'
 const cameras=process.argv[3]||'start,left,ford,south,mud,overview'
 const clocks=process.argv[4]||'0'
 const width=Number(process.env.WIDTH)||1312
+const animals=['rex','trike','raptor','brachio','ptera','anky','para','stego','spino']
 const named={
   profile:[1.49,4.14,16.3,-1.25,4.22,17.41,47],
   skull:[2.69,5.83,11.31,-.926,5.52,14.61,35],
@@ -169,13 +170,28 @@ await desktop(async ({page,shot})=>{
       Object.assign(weather,snapshot)
     },Number(time))
     for(const frame of cameras.split(',')){
-      if(frame!=='start'&&!named[frame])throw Error(frame)
-      const metrics=await page.evaluate(([pose,time])=>{
+      if(frame!=='start'&&!named[frame]&&!animals.includes(frame))throw Error(frame)
+      const metrics=await page.evaluate(([pose,time,body,study])=>{
         const g=window.game,c=g.lens.camera,w=g.world
         const camera=c.clone()
         const initial=w.time
         if(time!==0){
           w.time=time
+        }
+        if(body){
+          const a=w.animals.find(a=>a.kind===body)
+          const radius=a.species.radius,chest=a.species.chest
+          const eye=a.at(2.42*radius,chest+.61*radius,3.83*radius)
+          const point=a.at(.88*radius,chest)
+          pose=[eye.x,eye.y,eye.z,point.x,point.y,point.z,45]
+          const rig=g.rigs[a.id]
+          rig.silhouette.update(0,a.size)
+          rig.update(time,true,0,w.weather.light)
+        }
+        if(study)for(const rig of g.rigs){
+          if(!rig)continue
+          rig.skin.surface.x=w.weather.wet*(1-.63*rig.animal.shelter)
+          rig.skin.bankLight.x=w.weather.light
         }
         if(pose){
           c.position.fromArray(pose)
@@ -195,7 +211,7 @@ await desktop(async ({page,shot})=>{
         w.time=initial
         c.copy(camera)
         return [r.calls,r.triangles,(performance.now()-start).toFixed(1)]
-      },[named[frame]??null,Number(time)])
+      },[named[frame]??null,Number(time),animals.includes(frame)?frame:null,!!process.env.SKIN_LIGHT])
       console.log(time,frame,...metrics)
       await shot([label,frame,clocks.includes(',')?time:'',ticks?tick:0].filter(Boolean).join('-'))
     }

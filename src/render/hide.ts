@@ -315,8 +315,12 @@ const colour=`
   }
 `
 const tooth=`
-  roughnessFactor=clamp(mix(.493,.724,organic)-.24*clamp(wet,0.,1.)+
-    (.47-crest.g)*.213+friction+(.46-roughnessFactor)*.093-.242*beads,.166,.83);
+  // The glTF green channel encodes perceptual roughness. Centre the
+  // scanned values on dry skin and preserve the sign of their relief.
+  float pores=.47-crest.g;
+  float skinMap=(roughnessFactor-.67)*mix(.247,.624,organic);
+  roughnessFactor=clamp(mix(.497,.706,organic)+skinMap+pores*.184+friction-
+    .24*clamp(wet,0.,1.)-.242*beads,.166,.874);
 `
 const detail=`
   vec3 sx=dFdx(-vViewPosition);
@@ -420,6 +424,7 @@ export class Skin {
           vHeight=(modelMatrix*vec4(transformed,1.)).y;
         `)
         shader.fragmentShader=prelude+shader.fragmentShader
+          .replace('#include <metalnessmap_fragment>','float metalnessFactor=0.;')
           .replace('#include <color_fragment>','#include <color_fragment>\n'+colour)
           .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+tooth)
           .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+detail)
