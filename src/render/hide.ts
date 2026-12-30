@@ -332,7 +332,7 @@ const detail=`
 const scatter=`
   #if NUM_DIR_LIGHTS > 0
     vec3 toward=directionalLights[0].direction;
-    vec3 keyColour=directionalLights[0].color;
+    vec3 keyColour=directionalLights[0].color*sunTransmittance;
     vec3 toEye=normalize(vViewPosition);
     vec3 bulk=normalize(vNormal);
     float rim=pow(max(0.,dot(-toEye,toward)),4.);

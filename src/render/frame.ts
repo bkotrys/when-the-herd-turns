@@ -57,7 +57,7 @@ const atmosphere=skyParams+depthSource+sunSource+`
       float r=(float(i)+.21+.58*fract(jitter+.618*float(i)))/13.;
       float z=lengthHere*r*r;
       vec3 q=cameraPosition+ray*z;
-      float lit=visibility(q);
+      float lit=visibility(q)*cloudSun(q);
       float depth=r*(2./13.)*lengthHere;
       vec2 uv=q.xz*.0113-windTravel*.000991+q.y*vec2(.024,-.009);
       vec3 w=texture2D(worldNoise,uv).gab;
@@ -262,7 +262,7 @@ const display=`
 const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
 export class Frame {
   dry=hdr(4,3)
-  motion=new Velocity()
+  motion:Velocity
   wet=hdr(0,2)
   air=soft()
   lighting=new Sunlight()
@@ -278,6 +278,7 @@ export class Frame {
   rayQuality=new T.Vector2(1,1)
   glass=new T.Vector2(.073,.001321)
   constructor(sky:Sky,contacts:ContactField){
+    this.motion=new Velocity(sky.insolation)
     const data=this.dry.textures[2]
     data.type=T.UnsignedByteType
     data.minFilter=data.magFilter=T.NearestFilter
@@ -328,6 +329,7 @@ export class Frame {
     renderer.info.autoReset=false
     renderer.info.reset()
     renderer.toneMappingExposure=sky.exposure
+    sky.insolation.update(renderer,c,sky.params.sunDirection.value,sky.params.airClock.value)
     sky.range.refresh(renderer,c,sky.params.sunDirection.value,sky.params.airClock.value.x)
     this.temporal.begin(c,w,h,sky.params.airClock.value.x)
     renderer.setRenderTarget(this.dry)

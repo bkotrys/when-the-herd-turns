@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Insolation } from './insolation.ts'
 import { standardSurface, surfaceHeader } from './surfaces.ts'
 
 // One texture upload for all previously visible skeletons. A body, its eyes,
@@ -100,7 +101,9 @@ export class Velocity {
   private epoch=0
   private lastTime=-1
   private interval={value:0}
-  constructor(){
+  private sunlight:Insolation
+  constructor(sunlight:Insolation){
+    this.sunlight=sunlight
     this.atlas.needsUpdate=true
   }
   private attach(m:T.Material,pose?:Pose,shape?:Deformation,piece?:RigidPiece){
@@ -140,6 +143,7 @@ export class Velocity {
       // Blended dust and spray inherit the coverage of the coloured layer.
       // Solid alpha in this attachment marks a skeleton for diagnostic reads.
       const alpha=m.transparent?'gl_FragColor.a':pose?'1.':moving?'.5':'0.'
+      if(m instanceof T.MeshStandardMaterial)this.sunlight.standard(shader)
       if(m instanceof T.MeshStandardMaterial&&!m.transparent){
         shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',standardSurface)
       }

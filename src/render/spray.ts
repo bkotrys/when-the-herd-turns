@@ -14,6 +14,7 @@ const vertexShader=skyParams+`
   varying vec2 coord;
   varying vec4 typeLife;
   varying vec3 hue;
+  varying float cloud;
   void main(){
     float t=airClock.x-positionTime.w;
     float age=t/matter.w;
@@ -54,7 +55,8 @@ const vertexShader=skyParams+`
     float taper=leaf?.31+.28*abs(cos(spin*1.6)):1.;
     view.xy+=axis*position.x*radius*taper+dir*position.y*(radius+reach);
     float sun=pow(max(.0,dot(normalize(p-cameraPosition),sunDirection)),3.);
-    vec3 direct=sunPower*(.56+.71*sun)*(.61+seed*.78);
+    cloud=cloudSun(p);
+    vec3 direct=sunPower*cloud*(.56+.71*sun)*(.61+seed*.78);
     hue=water?(horizon*.346+zenith*.53+direct*.234):
       leaf?vec3(.11,.15,.043)*(.11+airClock.y*.676+.33*direct):
       mist?(horizon*.61+direct*.21):vec3(.146,.077,.037)*(.11+airClock.y*.55+.21*direct);
@@ -68,6 +70,7 @@ const fragmentShader=skyParams+probe+`
   varying vec2 coord;
   varying vec4 typeLife;
   varying vec3 hue;
+  varying float cloud;
   void main(){
     float r=dot(coord,coord);
     if(r>1.)discard;
@@ -82,7 +85,7 @@ const fragmentShader=skyParams+probe+`
       float lens=exp(-19.*g);
       vec3 reflected=radiance(reflect(vec3(.0,.0,-1.)*mat3(viewMatrix),normal),.174);
       c=mix(c*(.77+.47*r),reflected,.074+.38*r*r);
-      c+=sunPower*lens*(.113+.721*seed);
+      c+=sunPower*cloud*lens*(.113+.721*seed);
       alpha*=1.-smoothstep(.42,.99,r);
     }else if(kind>1.5&&kind<2.5){
       float puff=texture2D(worldNoise,coord*.096+seed*1.8).g;

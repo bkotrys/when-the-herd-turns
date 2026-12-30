@@ -72,7 +72,7 @@ const fall=skyParams+flowSource+probe+reprojection+`
       speed=vec3(lateral.x,climb+1.147*sin(t*3.1+grain.y*6.283),lateral.y);
       float twinkle=.23+.77*pow(.5+.5*cos(phi*1.7+t*4.),2.);
       float halo=pow(max(0.,dot(normalize(p-cameraPosition),sunDirection)),6.);
-      material=vec3(.633,.454,.249)*airClock.y+sunPower*(.226+halo*.471);
+      material=vec3(.633,.454,.249)*airClock.y+sunPower*cloudSun(p)*(.226+halo*.471);
       width=.0052+.012*grain.w;
       streak=.0032;
       opacity=(.273+.44*twinkle)*heat;
@@ -90,7 +90,7 @@ const fall=skyParams+flowSource+probe+reprojection+`
       float shine=pow(.5+.5*cos(k+t*(.74+grain.w*1.12)),3.);
       width=.0021+grain.w*grain.w*.0061;
       opacity=(.221+.289*shine)*smoothstep(.0,.32,below)*(1.-smoothstep(6.7,7.7,below));
-      material=vec3(.76,1.3,1.05)*(.092+.78*airClock.y)+sunPower*vec3(.49,.65,.607)*(.24+.87*shine)*exp(-.51*below);
+      material=vec3(.76,1.3,1.05)*(.092+.78*airClock.y)+sunPower*cloudSun(p)*vec3(.49,.65,.607)*(.24+.87*shine)*exp(-.51*below);
     }else if(drop){
       float rate=10.3+3.1*grain.w;
       float air=mod(grain.z*26.-t*rate,26.)-2.37;
@@ -115,7 +115,7 @@ const fall=skyParams+flowSource+probe+reprojection+`
         streak=.0041+.0081*grain.w;
         opacity=(.089+.192*grain.w)*smoothstep(.0,.83,26.-air);
       }
-      material=mix(zenith,horizon,.633)*1.76+sunPower*.039+vec3(.067,.093,.132)*airClock.y;
+      material=mix(zenith,horizon,.633)*1.76+sunPower*cloudSun(p)*.039+vec3(.067,.093,.132)*airClock.y;
       opacity*=rain*shade;
     }else if(ash){
       float height=mod(grain.z*22.-t*(1.72+grain.w*.91),22.);
@@ -141,7 +141,7 @@ const fall=skyParams+flowSource+probe+reprojection+`
       float halo=pow(max(0.,dot(line,sunDirection)),7.);
       float moor=.61+.34*sin(k+.37*grain.y);
       opacity=(.381+.43*halo)*moor*(1.-rain)*(1.-.86*moisture.w);
-      material=mix(zenith*.18,sunPower*(.291+.677*halo),.16+.84*grain.w)*shade;
+      material=mix(zenith*.18,sunPower*cloudSun(p)*(.291+.677*halo),.16+.84*grain.w)*shade;
       if(p.y<foot+.04)return;
     }
     vec4 projected=viewMatrix*vec4(p,1.);

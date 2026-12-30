@@ -81,7 +81,7 @@ const sheetFragment=fall+probe+dielectric+`
     float foam=clamp(.321*body.x+.312*tubes.y+.24*rip.y+.136*fine.z+.09*(fine.y-.5),0.,1.);
     float cloud=smoothstep(.283,.762,foam+(.19*disperse+.149*jet-.21)+.41*(drag-.5));
     float fibrous=tubes.y*.476+rip.x*.271+rip.z*.163+fine.y*.09;
-    float light=selfShade();
+    float light=selfShade()*cloudSun(vPosition);
     vec3 n=normalize(cross(dFdx(vPosition),dFdy(vPosition)));
     vec3 ray=normalize(cameraPosition-vPosition);
     // Break the specular lobe along stretched, falling filaments.
@@ -165,7 +165,7 @@ const mistFragment=fall+probe+`
     vec2 uv=2.*vDrop.xy-1.;
     float d=dot(uv,uv);
     if(d>.992)discard;
-    vec3 glint=mix(horizon,zenith,.47)*.351+sunPower*.021+
+    vec3 glint=mix(horizon,zenith,.47)*.351+sunPower*cloudSun(vPosition)*.021+
       indirectLight(normalize(cameraPosition-vPosition))*.237;
     glint*=1.+.892*(1.-vapor);
     vec3 turbulence=texture2D(worldNoise,vDrop.xy*.129+vPosition.xz*.066).gab;

@@ -51,8 +51,33 @@ export function density(){
   return volume
 }
 
-export const clouds=`
+// Both views of the deck integrate the same twelve altitude samples.
+// Including the smaller eddies here keeps a gap in a glowing edge from
+// casting a solid shadow over the ground.
+export const deck=`
   uniform highp sampler3D densityVolume;
+  const vec3 shape=vec3(.000587,.001094,.000587);
+  vec3 cloudBase(vec3 eye,vec3 ray,float h){
+    return eye+ray*((314.-eye.y)/h)-vec3(1.71,.0,.427)*airClock.x;
+  }
+  float cloudRange(float y){
+    return smoothstep(.018,.317,y)*.788+.212*smoothstep(.0,.081,y);
+  }
+  float cloudMass(vec3 p,float z,float threshold,out vec3 uv,out float edge){
+    float time=airClock.x;
+    uv=p*shape+vec3(.373,.185,.829);
+    vec4 base=texture(densityVolume,uv);
+    vec4 curl=texture(densityVolume,uv*3.07+vec3(.146,-time*.002238,.191)+(base.gba-.5)*.064);
+    float billow=.717*base.r+.136*base.g+.08*curl.g+.067*curl.a;
+    edge=(1.-smoothstep(.21,.98,z))*.158+smoothstep(.62,1.,z)*.037;
+    float load=(billow+edge-threshold)*smoothstep(.0,.13,z);
+    if(load<-.073)return .0;
+    vec3 grain=texture(densityVolume,uv*11.37+curl.agr*.122-vec3(time*.0041,.0,.0)).gab;
+    load+=.131*(grain.x-.5)+.108*(curl.z-.5)+.046*(grain.y-.529);
+    return clamp(load*6.21,.0,1.);
+  }
+`
+export const clouds=deck+`
   // A low deck of cumulus. Accumulate extinction and inscattered sky light
   // front to back along the actual ray. A second sample towards the key
   // makes the edges light up while the underside remains in shade.
@@ -60,14 +85,11 @@ export const clouds=`
     float y=dir.y;
     if(y<.016)return sky;
     float storm=airClock.z;
-    float time=airClock.x;
     float h=clamp(y,.064,1.);
     float cosine=max(dot(dir,sunDirection),0.);
     float forward=pow(cosine,5.)*.46+pow(cosine,32.)*2.7;
-    vec2 wind=vec2(1.71,.427)*time;
-    vec3 travel=vec3(wind.x,0.,wind.y);
-    vec3 bottom=cameraPosition+dir*((314.-cameraPosition.y)/h);
-    vec3 shape=vec3(.000587,.001094,.000587);
+    vec3 bottom=cloudBase(cameraPosition,dir,h);
+    float threshold=.693-.185*storm;
     vec3 stepCloud=dir*(14.4/h);
     vec3 scatter=vec3(.0);
     float transmit=1.;
@@ -75,19 +97,10 @@ export const clouds=`
     for(int i=0;i<12;i++){
       float f=float(i)+.5;
       float z=f/12.;
-      vec3 p=bottom+stepCloud*f-travel;
-      vec3 uv=p*shape+vec3(.373,.185,.829);
-      vec4 base=texture(densityVolume,uv);
-      vec4 curl=texture(densityVolume,uv*3.07+vec3(.146,-time*.002238,.191)+(base.gba-.5)*.064);
-      float billow=.717*base.r+.136*base.g+.08*curl.g+.067*curl.a;
-      float edge=(1.-smoothstep(.21,.98,z))*.158+smoothstep(.62,1.,z)*.037;
-      float baseBand=smoothstep(.0,.13,z);
-      float threshold=.693-.185*storm;
-      float load=(billow+edge-threshold)*baseBand;
-      if(load<-.073)continue;
-      vec3 grain=texture(densityVolume,uv*11.37+curl.agr*.122-vec3(time*.0041,.0,.0)).gab;
-      load+=.131*(grain.x-.5)+.108*(curl.z-.5)+.046*(grain.y-.529);
-      float mass=clamp(load*6.21,.0,1.);
+      vec3 uv;
+      float edge;
+      float mass=cloudMass(bottom+stepCloud*f,z,threshold,uv,edge);
+      if(mass<=.0)continue;
       float through=exp(-mass*path*.617);
       vec3 lightUV=uv+sunDirection*shape*93.;
       vec4 lit=texture(densityVolume,lightUV);
@@ -102,7 +115,7 @@ export const clouds=`
       transmit*=through;
       if(transmit<.019)break;
     }
-    float range=smoothstep(.018,.317,y)*.788+.212*smoothstep(.0,.081,y);
+    float range=cloudRange(y);
     vec3 radiance=scatter+transmit*sky;
     return mix(sky,radiance,range);
   }

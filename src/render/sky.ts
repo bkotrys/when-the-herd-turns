@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cloudLookup, Insolation } from './insolation.ts'
 import { density, clouds } from './clouds.ts'
 import { Range, rangeShader } from './range.ts'
 import { Radiance } from './radiance.ts'
@@ -35,7 +36,7 @@ function turbulence(){
   return map
 }
 
-export const skyParams=rangeShader+`
+export const skyParams=rangeShader+cloudLookup+`
 uniform sampler2D worldNoise;
 uniform vec3 sunDirection;
 uniform float sunDisk;
@@ -133,8 +134,10 @@ export class Sky {
   scene:T.Scene
   range=new Range()
   radiance=new Radiance()
+  insolation=new Insolation()
   params={
     ...this.radiance.params,
+    ...this.insolation.params,
     ...this.range.uniforms,
     worldNoise:{value:turbulence()},
     densityVolume:{value:density()},
@@ -154,6 +157,7 @@ export class Sky {
   extent=37
   constructor(scene:T.Scene,renderer:T.WebGLRenderer){
     this.scene=scene
+    this.insolation.bind(this.params)
     const lamp=this.sun
     lamp.castShadow=true
     lamp.shadow.mapSize.set(3072,3072)
