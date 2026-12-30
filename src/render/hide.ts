@@ -18,6 +18,7 @@ uniform sampler2D hideMap;
 uniform vec4 creature;
 uniform vec4 jointFrame;
 uniform vec4 skinTime;
+uniform vec2 bankLight;
 uniform vec4 wound[3];
 uniform vec2 remains;
 uniform float zone;
@@ -329,11 +330,46 @@ const detail=`
 
 const scatter=`
   #if NUM_DIR_LIGHTS > 0
+    vec3 toward=directionalLights[0].direction;
+    vec3 keyColour=directionalLights[0].color;
+    vec3 toEye=normalize(vViewPosition);
+    vec3 bulk=normalize(vNormal);
+    float rim=pow(max(0.,dot(-toEye,toward)),4.);
+    float upSkin=dot(bulk,viewMatrix[1].xyz);
+    float facing=clamp(dot(bulk,toEye),0.,1.);
+    // Wet skin receives a broad sky reflection, with a tighter band where
+    // the solar disc grazes the silhouette. Use the actual canopy shadow.
+    float grazes=pow(1.-facing,3.8)*organic;
+    float openSun=1.;
+    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0 && defined(SHADOWMAP_TYPE_PCF)
+      vec3 q=vDirectionalShadowCoord[0].xyz/vDirectionalShadowCoord[0].w;
+      if(all(greaterThan(q,vec3(.0)))&&all(lessThan(q,vec3(1.)))){
+        openSun=texture(directionalShadowMap[0],q-vec3(0.,0.,.00058));
+      }
+    #endif
+    float wrap=smoothstep(-.4,.15,dot(bulk,toward));
+    outgoingLight+=grazes*(.33+.36*wet)*(
+      keyColour*openSun*wrap*(.014+.103*rim)+
+      vec3(.041,.065,.092)*bankLight.x*smoothstep(-.61,.71,upSkin));
+    // A band of moving light reflected from the water onto the belly.
+    // Sample the surface at the animal's world position, never screen UV.
+    if(bankLight.y>.001){
+      vec3 pos=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+      float above=pos.y-skinTime.y;
+      float skyWindow=(1.-smoothstep(-.74,.61,upSkin))*bankLight.y*
+        (1.-smoothstep(.0,4.35,above))*smoothstep(-.31,.074,above);
+      vec2 uv=pos.xz+pos.y*vec2(.673,-.49);
+      vec3 pulse=vec3(dot(uv,vec2(.88,.51)),dot(uv,vec2(.34,-.77)),dot(uv,vec2(2.07,-.12)))-
+        jointFrame.w*vec3(1.9,1.44,3.1);
+      float sheen=abs(dot(sin(pulse),vec3(.55,.36,.25)));
+      float net=exp(-6.3*sheen);
+      float banding=(.57+.43*grain)*(.41+.59*net);
+      vec3 reflected=vec3(.066,.099,.168)*bankLight.x+keyColour*vec3(.017,.039,.096)*banding;
+      outgoingLight+=skyWindow*reflected*(.011+diffuseColor.rgb*.87);
+    }
     if(zone>2.5){
-      vec3 toward=directionalLights[0].direction;
       float thin=smoothstep(-.04,.8,-dot(normal,toward));
-      float rim=pow(max(0.,dot(-normalize(vViewPosition),toward)),4.);
-      outgoingLight+=directionalLights[0].color*vec3(.062,.025,.01)*thin*(.36+rim)*(.423+grain);
+      outgoingLight+=keyColour*vec3(.062,.025,.01)*thin*(.36+rim)*(.423+grain)*(.19+.81*openSun);
     }
   #endif
 `
@@ -343,6 +379,7 @@ export class Skin {
   gaze=new T.Vector4()
   profile=new T.Vector4()
   surface=new T.Vector4()
+  bankLight=new T.Vector2()
   remains=new T.Vector2()
   marks=[new T.Vector4(),new T.Vector4(),new T.Vector4()]
   constructor(a:Animal,meshes:Map<string,T.SkinnedMesh>){
@@ -367,6 +404,7 @@ export class Skin {
         shader.uniforms.creature={value:this.info}
         shader.uniforms.jointFrame={value:this.profile}
         shader.uniforms.skinTime={value:this.surface}
+        shader.uniforms.bankLight={value:this.bankLight}
         shader.uniforms.remains={value:this.remains}
         shader.uniforms.wound={value:this.marks}
         shader.uniforms.zone={value:zone}
@@ -463,6 +501,7 @@ export class Skin {
     this.gaze.set(yaw,pitch,.136*(1-daylight)+.024*a.alert,daylight)
     this.profile.w=time
     this.surface.set(a.rain,a.waterLine,a.wet,a.wound)
+    this.bankLight.set(daylight,1-smooth(-.32,.68,a.y-a.waterLine))
     if(!a.alive)this.remains.set(Math.min(1,a.elapsed/102),a.scavenged)
     if(a.wound>0)for(let i=0;i<3;i++){
       const cut=a.wounds[i]

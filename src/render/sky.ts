@@ -56,8 +56,8 @@ vec3 skyDome(vec3 dir){
   float light=airClock.y;
   float storm=airClock.z;
   vec3 gradient=mix(horizon,zenith,pow(smoothstep(-.014,.742,up),.35));
-  vec3 amber=sunPower*(.078*glow+.226*pow(nearSun,92.));
-  return gradient+amber*(1.-storm*.83)+vec3(.146,.21,.32)*light*pow(1.-up,4.);
+  vec3 amber=sunPower*(.052*glow+.153*pow(nearSun,92.));
+  return gradient+amber*(1.-storm*.83)+vec3(.113,.172,.252)*light*pow(1.-up,4.);
 }
 vec3 skyView(vec3 dir){
   vec3 colour=skyDome(dir);
@@ -118,10 +118,10 @@ function makeSky(sky:Sky){
 const temp=new T.Vector3(),forward=new T.Vector3()
 const base=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3()
 const upright=new T.Vector3(0,1,0)
-const morning=new T.Color('#ffd29b'),noon=new T.Color('#fff1d2'),moon=new T.Color('#98bafa')
+const morning=new T.Color('#ffbf79'),noon=new T.Color('#fff1d2'),moon=new T.Color('#98bafa')
 const noonSky=new T.Color(.146,.354,.648),nightSky=new T.Color(.003,.007,.019)
-const morningSky=new T.Color(.102,.216,.429)
-const morningHaze=new T.Color(.73,.741,.682),noonHaze=new T.Color(.71,.854,1.04),nightHaze=new T.Color(.013,.029,.061)
+const morningSky=new T.Color(.063,.188,.35)
+const morningHaze=new T.Color(.516,.599,.626),noonHaze=new T.Color(.71,.854,1.04),nightHaze=new T.Color(.013,.029,.061)
 const stormy=new T.Color(.193,.233,.267),gloom=new T.Color(.064,.102,.164)
 
 export class Sky {
@@ -191,10 +191,10 @@ export class Sky {
     this.scene.environmentIntensity=(.113+.149*light)*(.98-.61*storm)*(.411+.589*light)
     const key=this.sun
     key.color.copy(morning).lerp(noon,high).lerp(moon,1-day)
-    key.intensity=((4.36+high*.69)*day+.467*(1-light))*(1-.953*storm)
+    key.intensity=((5.56-high*.51)*day+.467*(1-light))*(1-.953*storm)
     p.sunPower.value.copy(key.color).multiplyScalar(key.intensity)
-    this.fill.color.set('#ccddfa').lerp(moon,(1-light)*.47)
-    this.fill.groundColor.set('#b89468').lerp(gloom,1-light)
+    this.fill.color.set('#bcdcf6').lerp(moon,(1-light)*.47)
+    this.fill.groundColor.set('#ac9870').lerp(gloom,1-light)
     this.fill.intensity=(1.11+.13*high)*(.248+.752*light)*(1-.323*storm)+c.flash*1.96
     this.exposure=mix(2.42,1.138,light)*(.99+.12*storm)
     this.center(camera,s)

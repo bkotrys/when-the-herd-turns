@@ -132,18 +132,20 @@ export class World {
         a.z=z+Math.cos(phase)*(n+1)*.52
       }
       a.y=ground(a.x,a.z)
-      if(kind==='spino'){
-        a.waterLine=surface(a.x,a.z,this.time,this.weather.flood)
-        const draft=a.species.wade*a.size
-        a.swim=clamp((a.waterLine-a.y-.84*draft)/(.17*draft))
-        a.y=Math.max(a.y,a.waterLine-draft)
-        a.wet=clamp((a.waterLine-a.y)/(a.species.chest*a.size))
-      }
       a.prevX=a.x;a.prevY=a.y;a.prevZ=a.z
       a.home={x:a.x,z:a.z}
       a.hunger=.29+.21*hash(a.id,111)
       a.thirst=.2+.33*hash(a.id,271)
     }
+    // The first rendered pose already stands in the river. Resolve its
+    // waterline before the first tick, including for the herd at the ford.
+    a.waterLine=surface(a.x,a.z,this.time,this.weather.flood)
+    if(kind==='spino'){
+      const draft=a.species.wade*a.size
+      a.swim=clamp((a.waterLine-a.y-.84*draft)/(.17*draft))
+      a.y=a.prevY=Math.max(a.y,a.waterLine-draft)
+    }
+    if(kind!=='ptera')a.wet=clamp((a.waterLine-a.y)/(a.species.chest*a.size))
     a.stride=hash(a.id,530)
     this.animals.push(a)
     return a

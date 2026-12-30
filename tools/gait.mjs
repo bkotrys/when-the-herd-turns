@@ -6,18 +6,18 @@ import {readRig} from './measure-rigs.mjs'
 const files={rex:'tyrannosaurus-rex',trike:'triceratops',raptor:'velociraptor',brachio:'brachiosaurus',ptera:'pteranodon',
   anky:'ankylosaurus',para:'parasaurolophus',stego:'stegosaurus',spino:'spinosaurus'}
 
-export async function make(kind){
+export async function make(kind,live){
   const gltf=await readRig(files[kind])
   const model={scene:gltf.scene,clips:new Map(gltf.animations.map(c=>[c.name,c])),speeds:new Map()}
-  const a=new Animal(0,kind,0,0,0)
-  a.x=a.y=a.z=a.yaw=0
+  const a=live??new Animal(0,kind,0,0,0)
+  if(!live)a.x=a.y=a.z=a.yaw=0
   const rig=new Rig(model,a)
-  rig.feet.elevation=()=>0
+  if(!live)rig.feet.elevation=()=>0
   return rig
 }
 
 /** Use the actual skinned pad of the foot as probe, not the IK anchor. */
-function probes(rig){
+export function probes(rig){
   const mesh=rig.meshes.get('Body')
   const p=mesh.geometry.attributes.position
   return rig.feet.legs.map(leg=>{

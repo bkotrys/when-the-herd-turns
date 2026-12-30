@@ -7,6 +7,7 @@ import { heavens, skyParams, type Sky } from './sky.ts'
 import { depthSource, sunSource, type Sunlight } from './lighting.ts'
 import { caustics } from './caustics.ts'
 import { Wakes } from './wakes.ts'
+import { contactSource,type ContactField } from './contact.ts'
 
 export const flowSource=`
   // Mirrors surface() and channelSpeed() used for swimming and wading.
@@ -64,7 +65,7 @@ const vertexShader=common+`
   }
 `
 
-const fragmentShader=common+heavens+depthSource+sunSource+caustics+`
+const fragmentShader=common+heavens+depthSource+sunSource+caustics+contactSource+`
   uniform sampler2D bottom;
   uniform sampler2D reflected;
   uniform mat4 mirrorClip;
@@ -123,6 +124,7 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+`
     vec3 noiseB=texture2D(worldNoise,p2).bag-.5;
     vec3 noiseC=texture2D(worldNoise,p.xz*vec2(.264,.41)+eddy*.013-vec2(.081,.014)*time).gab-.5;
     vec4 wake=disturbance(p.xz);
+    vec2 wading=contactAt(p.xz).gb;
     vec3 waves=swell(p.xz);
     float beach=smoothstep(170.,250.,p.x);
     vec2 slope=waves.yz*(1.-.78*smoothstep(26.,176.,dist));
@@ -134,6 +136,7 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+`
     float damp=1.-.81*smoothstep(26.,135.,dist);
     slope+=(noiseA.xy+.61*noiseB.yx+.351*noiseC.yz)*(.149+.061*flow+.094*beach)*windy*damp;
     slope+=wake.xy*.168;
+    slope+=wading.y*(noiseC.zy*.61+noiseB.xy*.53);
     if(moisture.y>.006 && dist<39.){
       slope+=.32*moisture.y*(raindrops(p.xz*2.7)+raindrops(p.zx*3.86+41.))*damp;
     }
@@ -218,6 +221,9 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+`
       float lather=clamp(.65*strand+.286*foam.b+.347*roll,0.,.93);
       froth=max(froth,beach*edge*lather);
     }
+    colour*=1.-.47*wading.x;
+    float collar=wading.y*(.46+.47*noiseB.z+.56*noiseC.y+.38*foam.g);
+    froth=clamp(froth+collar*(.41+.38*flow),0.,.89);
     colour=mix(colour,(.117*horizon+.21*sun*sunPower+.43*zenith)*(.914+.47*noiseB.x),froth);
     if(p.x< -185.){
       // A broken apron of bubbles forms under the falls, then fans out
@@ -288,10 +294,10 @@ export class River {
     bottom:{value:null as T.Texture|null},
     cameraDepth:{value:null as T.Texture|null}
   }
-  constructor(sky:Sky,lighting:Sunlight){
+  constructor(sky:Sky,lighting:Sunlight,contacts:ContactField){
     this.mirror.layers.enable(2)
     const wakes=this.wakes=new Wakes(sky)
-    const uniforms={...sky.params,...this.uniforms,...lighting.params,
+    const uniforms={...sky.params,...this.uniforms,...lighting.params,...contacts.uniforms,
       wakeTexture:{value:wakes.buffer.texture},field:{value:wakes.field}}
     const m=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,side:T.DoubleSide})
     this.mesh=new T.Mesh(sheet(),m)

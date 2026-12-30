@@ -39,7 +39,7 @@ export class Landscape {
     this.sky=new Sky(scene)
     scene.add(vent(this.sky))
     this.soil=new Soil(scene,this.sky,world.habitat)
-    this.frame=new Frame(this.sky)
+    this.frame=new Frame(this.sky,this.soil.contacts)
     this.rapids=new Whitewater(scene,this.sky)
     this.storm=new Discharge(scene)
     this.particles=new Airborne(this.frame.composite,this.sky,this.soil.shelter,this.frame.water.uniforms.diving)

@@ -6,6 +6,7 @@ import { cover, type Habitat } from '../sim/habitat.ts'
 import { Sky, skyParams } from './sky.ts'
 import { fadeShadows } from './lighting.ts'
 import { Prints } from './prints.ts'
+import { ContactField, contactSource } from './contact.ts'
 import { columns } from './basalt.ts'
 
 /** One atlas per material property on disk. Individual layers on the GPU
@@ -51,7 +52,7 @@ varying vec3 vGround;
 varying vec4 vField;
 varying vec3 vUpright;
 `
-const textures=skyParams+varying+`
+const textures=skyParams+contactSource+varying+`
 uniform highp sampler2DArray earth;
 uniform highp sampler2DArray relief;
 uniform sampler2D shelter;
@@ -334,6 +335,7 @@ function patch(x:number,z:number,width:number,n:number,depth=width){
 
 export class Soil {
   prints=new Prints()
+  contacts=new ContactField()
   terrain:T.MeshStandardMaterial
   tiles:Tile[]=[]
   ring:T.Group
@@ -353,7 +355,8 @@ export class Soil {
       const earth=layers(beds,true),relief=layers(facets,false)
       material.customProgramCacheKey=()=> 'bank'
       material.onBeforeCompile=shader=>{
-        Object.assign(shader.uniforms,sky.params,this.prints.uniforms,{earth:{value:earth},relief:{value:relief},shelter:{value:this.shelter}})
+        Object.assign(shader.uniforms,sky.params,this.prints.uniforms,this.contacts.uniforms,
+          {earth:{value:earth},relief:{value:relief},shelter:{value:this.shelter}})
         shader.vertexShader='attribute vec4 bed;\n'+varying+shader.vertexShader
           .replace('#include <project_vertex>',`
             #include <project_vertex>
@@ -365,6 +368,11 @@ export class Soil {
           .replace('#include <color_fragment>','#include <color_fragment>\n'+paint)
           .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+finish)
           .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+micro)
+          .replace('#include <opaque_fragment>',`
+            float contactShade=contactAt(flatPosition).r*(1.-vField.w);
+            outgoingLight*=1.-.84*contactShade;
+            #include <opaque_fragment>
+          `)
       }
       material.needsUpdate=true
     })

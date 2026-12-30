@@ -2,6 +2,7 @@ import * as T from 'three'
 import { skyParams, type Sky } from './sky.ts'
 import { caustics } from './caustics.ts'
 import { River } from './river.ts'
+import type { ContactField } from './contact.ts'
 import { depthSource, Sunlight, sunSource } from './lighting.ts'
 
 import {pass} from './fullscreen.ts'
@@ -30,25 +31,25 @@ const atmosphere=skyParams+depthSource+sunSource+`
     float jitter=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     float storm=airClock.z;
     float air=clamp(dot(ray,sunDirection),0.,1.);
-    float halo=.053+pow(air,5.)*.171+pow(air,37.)*.421;
+    float halo=.026+pow(air,6.)*.143+pow(air,46.)*.484;
     // The thin moving layer hugging wet soil is integrated only across
     // the nearest part of the view ray. It scatters the actual shadowed sun.
-    float lengthHere=min(path,under>.5?15.:67.);
+    float lengthHere=min(path,under>.5?15.:62.);
     float silver=0.;
     float bright=0.;
     float dapple=0.;
     float damp=(.18+.65*moisture.x+.35*storm);
-    for(int i=0;i<9;i++){
-      float r=(float(i)+.33+.34*fract(jitter+.618*float(i)))/9.;
+    for(int i=0;i<13;i++){
+      float r=(float(i)+.21+.58*fract(jitter+.618*float(i)))/13.;
       float z=lengthHere*r*r;
       vec3 q=cameraPosition+ray*z;
       float lit=visibility(q);
-      float depth=(r*.22222+.00061)*lengthHere;
+      float depth=r*(2./13.)*lengthHere;
       vec2 uv=q.xz*.0113-windTravel*.000991+q.y*vec2(.024,-.009);
       vec3 w=texture2D(worldNoise,uv).gab;
       float bank=max(.0,q.y-.19-(q.x< -213.?29.:0.)-.53*w.g);
       float filaments=smoothstep(.316,.716,w.x+.36*(w.y-.5)+.113*(w.z-.5));
-      float layer=(.19+1.71*filaments)*exp(-.665*bank*bank)*damp;
+      float layer=(.094+1.55*filaments)*exp(-.849*bank*bank)*damp;
       if(under>.5){
         vec2 prism=q.xz-q.y*sunDirection.xz*.853;
         vec2 ink=texture2D(worldNoise,prism*.044-airClock.x*.0031).ga;
@@ -64,7 +65,7 @@ const atmosphere=skyParams+depthSource+sunSource+`
       float amount=depth*layer;
       silver+=amount;
       bright+=lit*amount;
-      float dust=depth*(.51+w.y)*exp(-max(.0,q.y)*.019);
+      float dust=depth*(.25+1.48*w.y)*exp(-max(.0,q.y)*.065);
       dapple+=dust*lit;
     }
     if(under>.5){
@@ -73,11 +74,12 @@ const atmosphere=skyParams+depthSource+sunSource+`
       gl_FragColor=vec4((daylight*.087+sunPower*.017*rim)*dapple,1.);
       return;
     }
-    float riverFog=1.-exp(-silver*(.0091+storm*.0054));
+    float riverFog=1.-exp(-silver*(.0079+storm*.0073));
     float rim=bright/(silver+.01);
-    vec3 spray=mix(horizon*.467,zenith*.86,.438)*(.86+.14*rim)+sunPower*halo*rim*.69;
+    vec3 spray=mix(horizon*.481,zenith*.91,.438)*(.73+.27*rim)+sunPower*halo*rim*.72;
     vec3 haze=spray*riverFog;
-    haze+=sunPower*(.00031+storm*.00042)*halo*dapple;
+    float dawn=airClock.y*(1.-smoothstep(.19,.427,sunDirection.y));
+    haze+=sunPower*(.00042+.00083*dawn+storm*.00023)*halo*dapple;
     gl_FragColor=vec4(haze,1.-riverFog);
   }
 `
@@ -199,10 +201,12 @@ vec3 aperture(float z,float seed){
     ray/=max(.001,path);
     float airDot=clamp(dot(ray,sunDirection),0.,1.);
     float elevation=max(0.,(cameraPosition.y*1.14+min(p.y,150.))*.5);
-    float density=(.00207+airClock.z*.0046+moisture.w*.0011)*exp(-elevation*.0047);
+    // The thin veil down in the wet channel was integrated above. Build up
+    // cool aerial perspective behind it instead of fogging the near bank twice.
+    float density=(.00053+.00174*smoothstep(.0,76.,path)+airClock.z*.0046+moisture.w*.0011)*exp(-elevation*.0047);
     float fog=1.-exp(-density*max(.0,path-2.7));
     vec3 aerial=mix(horizon*.826,zenith,.52)*(1.+airClock.w*.42);
-    aerial+=sunPower*(.017*pow(airDot,4.)+.049*pow(airDot,34.));
+    aerial+=sunPower*(.009*pow(airDot,4.)+.041*pow(airDot,34.));
     float amount=smoothstep(.43,7.53,path);
     if(under<.5)c=mix(c,c*air.a+air.rgb,amount);
     c=mix(c,aerial,fog*(1.-smoothstep(.9999983,.99999998,d)));
@@ -227,12 +231,12 @@ vec3 aperture(float z,float seed){
     vec3 rods=mix(c,vec3(luma)*vec3(.72,.93,1.21),.367)*2.46+vec3(.00126,.00193,.00371);
     c=mix(c,rods,night*shade);
     vec3 bloom=texture2D(glow,screen).rgb;
-    c+=bloom*.129;
+    c+=bloom*.104;
     vec2 uv=(screen-.5)*vec2(1.,.823);
     float vignette=1.-smoothstep(.077,.468,dot(uv,uv))*.257;
     c*=vignette;
     // Small cool lift in shade, warm light and a soft photographic shoulder.
-    c=max(vec3(.0),c*vec3(1.052,1.015,.96)+vec3(.00039,.00072,.00123));
+    c=max(vec3(.0),c*vec3(1.019,1.022,.991)+vec3(.00032,.00073,.00121));
     gl_FragColor=sRGBTransferOETF(vec4(ACESFilmicToneMapping(c),1.));
     gl_FragColor.rgb+=vec3((jitter-.5)*.0061);
   }
@@ -258,8 +262,8 @@ export class Frame {
   blurSource={value:this.light.texture}
   mirrorScale=.393
   glass=new T.Vector2(.073,.001321)
-  constructor(sky:Sky){
-    const river=this.water=new River(sky,this.lighting)
+  constructor(sky:Sky,contacts:ContactField){
+    const river=this.water=new River(sky,this.lighting,contacts)
     const uniforms={...sky.params,...this.lighting.params,glass:{value:this.glass},
       source:{value:this.wet.texture},cameraDepth:{value:this.wet.depthTexture},
       atmosphere:{value:this.air.texture},glow:{value:this.light.texture},under:river.uniforms.diving}

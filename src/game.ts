@@ -241,6 +241,7 @@ export class Game {
     this.terrain.particles.mesh.material.uniforms.px.value=1/this.renderer.domElement.height
     this.terrain.frame.glass.set(dioptres,aperture*(1+actor.focus*.661))
     this.terrain.soil.prints.render(this.renderer,this.lens.camera)
+    this.terrain.soil.contacts.render(this.renderer,this.lens.camera,this.bodies,this.world)
     this.terrain.frame.render(this.renderer,this.scene,this.lens.camera,this.terrain.sky)
   }
 }
