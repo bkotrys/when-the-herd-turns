@@ -244,7 +244,8 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+contactSource
       colour=mix(colour,vec3(.041,.238,.218)*(.097+.903*airClock.y),.236*(1.-apron)*sqrt(aeration));
     }
     colour=mix(sand,colour,smoothstep(.0,.053,depth));
-    gl_FragColor=vec4(max(colour,vec3(.0)),1.);
+    // Alpha tags the water for temporal rejection. This is an opaque pass.
+    gl_FragColor=vec4(max(colour,vec3(.0)),0.);
   }
 `
 

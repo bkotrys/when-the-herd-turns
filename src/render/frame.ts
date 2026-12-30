@@ -7,10 +7,11 @@ import { depthSource, Sunlight, sunSource } from './lighting.ts'
 
 import {pass} from './fullscreen.ts'
 import {TemporalAA} from './resolve.ts'
+import {Velocity} from './velocity.ts'
 
-function hdr(samples=0){
+function hdr(samples=0,count=1){
   return new T.WebGLRenderTarget(1,1,{
-    type:T.HalfFloatType,samples,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)
+    type:T.HalfFloatType,samples,count,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)
   })
 }
 const copySource=`
@@ -18,7 +19,7 @@ const copySource=`
   uniform sampler2D bottom;
   void main(){
     gl_FragDepth=texture2D(cameraDepth,screen).x;
-    gl_FragColor=texture2D(bottom,screen);
+    gl_FragColor=vec4(texture2D(bottom,screen).rgb,1.);
   }
 `
 const atmosphere=skyParams+depthSource+sunSource+`
@@ -140,20 +141,10 @@ const blur=`
   }
 `
 const finish=skyParams+depthSource+ambient+caustics+`
-  #ifndef TONE_MAPPING
-    #include <tonemapping_pars_fragment>
-  #endif
   uniform sampler2D source;
-  uniform sampler2D glow;
   uniform sampler2D atmosphere;
   uniform float under;
 
-// A small circle of confusion around the focus plane. First-person views
-// have a smaller aperture to preserve the outline of a near beak or snout.
-uniform vec2 glass;
-float coc(float z){
-  return min(6.6,max(.0,abs(1./max(.11,z)-glass.x)-.048)*glass.y/texel.y);
-}
 // Submerged silhouettes can receive one MSAA sample of unobstructed sky
 // behind a fin. Restrict only these high-contrast edge pixels to local light.
 vec3 waterEdge(vec3 c,float z){
@@ -164,31 +155,13 @@ vec3 waterEdge(vec3 c,float z){
   around+=texture2D(source,screen+vec2(0.,texel.y)).rgb+texture2D(source,screen-vec2(0.,texel.y)).rgb;
   return mix(c,min(c,around*.223+.033),edge);
 }
-vec3 aperture(float z,float seed){
-  vec3 c=waterEdge(texture2D(source,screen).rgb,z);
-  float r=coc(z);
-  if(r<.412)return c;
-  float w=1.;
-  vec2 axis=vec2(cos(seed*6.28),sin(seed*6.28));
-  for(int i=0;i<11;i++){
-    float q=sqrt((float(i)+.81)/11.);
-    vec2 uv=screen+axis*(q*r)*texel;
-    float depth=perspectiveDepth(uv,texture2D(cameraDepth,uv).r);
-    // Keep an in-focus animal from bleeding into the blurred foreground.
-    float include=depth<z?smoothstep(q*r*.36,q*r,coc(depth)):1.;
-    c+=texture2D(source,uv).rgb*include;
-    w+=include;
-    axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;
-  }
-  return c/w;
-}
-
   void main(){
     float d=texture2D(cameraDepth,screen).r;
     vec3 p=fromDepth(screen,d);
     float z=perspectiveDepth(screen,d);
     float jitter=fract(52.982*.999*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-    vec3 c=aperture(z,jitter);
+    vec4 surface=texture2D(source,screen);
+    vec3 c=waterEdge(surface.rgb,z);
     float ao=contact(p,z,jitter);
     c*=ao;
     vec2 delta=texel*1.67;
@@ -230,6 +203,26 @@ vec3 aperture(float z,float seed){
     float shade=1.-smoothstep(.016,.174,luma);
     vec3 rods=mix(c,vec3(luma)*vec3(.72,.93,1.21),.367)*2.46+vec3(.00126,.00193,.00371);
     c=mix(c,rods,night*shade);
+    gl_FragColor=vec4(c,surface.a);
+  }
+`
+
+const display=`
+  #ifndef TONE_MAPPING
+    #include <tonemapping_pars_fragment>
+  #endif
+  uniform sampler2D source;
+  uniform sampler2D glow;
+  uniform vec2 texel;
+  void main(){
+    float jitter=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    vec3 c=texture2D(source,screen).rgb;
+    // A restrained, contrast-limited unsharp filter in linear light.
+    vec3 around=texture2D(source,screen+vec2(texel.x,0.)).rgb+texture2D(source,screen-vec2(texel.x,0.)).rgb;
+    around+=texture2D(source,screen+vec2(0.,texel.y)).rgb+texture2D(source,screen-vec2(0.,texel.y)).rgb;
+    vec3 detail=c-around*.25;
+    vec3 limit=.148*c+.0021;
+    c+=clamp(detail*.482,-limit,limit);
     vec3 bloom=texture2D(glow,screen).rgb;
     c+=bloom*.104;
     vec2 uv=(screen-.5)*vec2(1.,.823);
@@ -244,7 +237,9 @@ vec3 aperture(float z,float seed){
 
 const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
 export class Frame {
-  dry=hdr(4)
+  dry=hdr(4,2)
+  motion=new Velocity()
+  private cold=true
   wet=hdr()
   light=soft()
   scatter=soft()
@@ -256,6 +251,7 @@ export class Frame {
   extract:ReturnType<typeof pass>
   blur:ReturnType<typeof pass>
   finish:ReturnType<typeof pass>
+  display:ReturnType<typeof pass>
   temporal:TemporalAA
   composite=new T.Scene()
   scatterAxis=new T.Vector2()
@@ -266,16 +262,18 @@ export class Frame {
     const river=this.water=new River(sky,this.lighting,contacts)
     const uniforms={...sky.params,...this.lighting.params,glass:{value:this.glass},
       source:{value:this.wet.texture},cameraDepth:{value:this.wet.depthTexture},
-      atmosphere:{value:this.air.texture},glow:{value:this.light.texture},under:river.uniforms.diving}
+      atmosphere:{value:this.air.texture},displacement:{value:this.dry.textures[1]},under:river.uniforms.diving}
     river.uniforms.bottom.value=this.dry.texture
     river.uniforms.cameraDepth.value=this.dry.depthTexture
     this.copy=pass(copySource,river.uniforms,true)
     this.composite.add(this.copy,river.mesh)
     this.mist=pass(atmosphere,uniforms)
-    this.extract=pass(extract,uniforms)
+    this.temporal=new TemporalAA(uniforms)
+    const lens={source:{value:this.temporal.frame.texture},texel:this.lighting.params.texel}
+    this.extract=pass(extract,lens)
+    this.display=pass(display,{...lens,glow:{value:this.light.texture}})
     this.blur=pass(blur,{scatterAxis:{value:this.scatterAxis},light:this.blurSource})
     this.finish=pass(finish,uniforms)
-    this.temporal=new TemporalAA(uniforms)
   }
   render(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,sky:Sky){
     const {width:w,height:h}=renderer.domElement
@@ -288,8 +286,14 @@ export class Frame {
     renderer.info.reset()
     renderer.toneMappingExposure=sky.exposure
     sky.range.refresh(renderer,c,sky.params.sunDirection.value,sky.params.airClock.value.x)
-    this.temporal.begin(c,w,h)
+    this.temporal.begin(c,w,h,sky.params.airClock.value.x)
     renderer.setRenderTarget(this.dry)
+    if(this.cold){
+      this.motion.prepare(scene)
+      renderer.compile(scene,c)
+      this.cold=false
+    }
+    this.motion.begin(scene,sky.params.airClock.value.x)
     renderer.render(scene,c)
     this.lighting.update(c,sky,w,h)
     this.water.reflect(renderer,scene,c,this.mirrorScale)
@@ -297,6 +301,9 @@ export class Frame {
     renderer.render(this.composite,c)
     renderer.setRenderTarget(this.air)
     renderer.render(this.mist,c)
+    renderer.setRenderTarget(this.temporal.frame)
+    renderer.render(this.finish,c)
+    this.temporal.end(renderer,c)
     renderer.setRenderTarget(this.light)
     renderer.render(this.extract,c)
     this.scatterAxis.set(1/this.light.width,0)
@@ -307,8 +314,8 @@ export class Frame {
     this.blurSource.value=this.scatter.texture
     renderer.setRenderTarget(this.light)
     renderer.render(this.blur,c)
-    renderer.setRenderTarget(this.temporal.frame)
-    renderer.render(this.finish,c)
-    this.temporal.end(renderer,c)
+    renderer.setRenderTarget(null)
+    renderer.render(this.display,c)
+    this.motion.end()
   }
 }

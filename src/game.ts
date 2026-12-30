@@ -126,7 +126,20 @@ export class Game {
       progress(.25+.55*++loaded/(this.models.length+2))
       return asset
     }
-    const models=Promise.all(this.models.map(model=>model.then(ready))).then(entries=>{
+    const models=Promise.all(this.models.map(async model=>{
+      const pair=await model
+      // Upload decoded skins while the rest of the valley is loading.
+      // Waiting until an animal first appears in a reflection can stall a
+      // handoff for several frames. Mesh clones reuse these exact textures.
+      const maps=new Set<T.Texture>()
+      pair[1].scene.traverse(o=>{
+        if(!(o instanceof T.Mesh)||!(o.material instanceof T.MeshStandardMaterial))return
+        const m=o.material
+        for(const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap,m.aoMap])if(t)maps.add(t)
+      })
+      for(const map of maps)this.renderer.initTexture(map)
+      return ready(pair)
+    })).then(entries=>{
       performance.mark('valley.models')
       return new Map(entries)
     })
@@ -240,6 +253,7 @@ export class Game {
     const aperture=close?.000677:this.world.observer?.00118:.00151
     this.terrain.particles.mesh.material.uniforms.px.value=1/this.renderer.domElement.height
     this.terrain.frame.glass.set(dioptres,aperture*(1+actor.focus*.661))
+    this.terrain.frame.temporal.reduced=this.lens.reduced||this.lens.transition>0
     this.terrain.soil.prints.render(this.renderer,this.lens.camera)
     this.terrain.soil.contacts.render(this.renderer,this.lens.camera,this.bodies,this.world)
     this.terrain.frame.render(this.renderer,this.scene,this.lens.camera,this.terrain.sky)

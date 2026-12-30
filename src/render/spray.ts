@@ -33,6 +33,14 @@ const vertexShader=skyParams+`
     float drift=mist?.61:leaf?.83:water?.081:.019;
     p.xz+=windFlux.xy*windFlux.z*(drift*t*t);
     if(leaf)p.xz+=.18*vec2(sin(9.*t+seed*31.),cos(t*6.+seed*11.))*t;
+    #ifdef SURFACE_MOTION
+      float dt=min(deltaFrame,t);
+      vPreviousShift=-dt*speed;
+      vPreviousShift.y-=.5*g*dt*dt;
+      vPreviousShift.xz-=windFlux.xy*windFlux.z*(drift*dt*(2.*t-dt));
+      if(leaf)vPreviousShift.xz+=.18*((t-dt)*vec2(sin(9.*(t-dt)+seed*31.),cos((t-dt)*6.+seed*11.))-
+        t*vec2(sin(9.*t+seed*31.),cos(t*6.+seed*11.)));
+    #endif
     vec4 view=viewMatrix*vec4(p,1.);
     vec3 move=mat3(viewMatrix)*speed;
     vec2 dir=normalize(move.xy+vec2(.0001));

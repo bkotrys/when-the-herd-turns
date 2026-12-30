@@ -79,9 +79,12 @@ function fry(){
 
 const bend=`
   attribute vec4 movement;
-  float curve(float t){
+  float swimStroke(float t,vec2 stroke){
     float caudal=clamp(.364-t,0.,1.);
-    return sin(movement.x+6.6*t)*caudal*caudal*movement.y+.013*movement.y*sin(movement.x*2.+t);
+    return sin(stroke.x+6.6*t)*caudal*caudal*stroke.y+.013*stroke.y*sin(stroke.x*2.+t);
+  }
+  float curve(float t){
+    return swimStroke(t,movement.xy);
   }
 `
 const offset=`
@@ -94,6 +97,8 @@ function material(){
   m.onBeforeCompile=shader=>{
     shader.vertexShader=bend+`
       attribute float part;
+      attribute mat4 previousFish;
+      attribute vec2 previousStroke;
       varying vec4 vFlank;
       varying vec2 vMetal;
     `+shader.vertexShader
@@ -104,6 +109,11 @@ function material(){
       .replace('#include <begin_vertex>',offset+`
         vFlank=vec4(position,part);
         vMetal=movement.zw;
+        #ifdef SURFACE_MOTION
+          vec3 oldFish=position;
+          oldFish.x+=swimStroke(position.z,previousStroke);
+          vPreviousShift=deltaFrame>.0?(previousFish*vec4(oldFish,1.)-instanceMatrix*vec4(transformed,1.)).xyz:vec3(0.);
+        #endif
       `)
     shader.fragmentShader='varying vec4 vFlank; varying vec2 vMetal;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
@@ -151,11 +161,19 @@ export class Silver{
   school:Instances
   carriers:Rig[]=[]
   stroke:T.InstancedBufferAttribute
+  private lastStroke:T.InstancedBufferAttribute
+  private lastTransform:T.InstancedBufferAttribute
+  private history=new WeakMap<Fish,{matrix:T.Matrix4;phase:number;power:number;seen:number}>()
+  private epoch=0
   constructor(scene:T.Scene,capacity:number){
     const geometry=fry()
     const {m,depth}=material()
     this.stroke=new T.InstancedBufferAttribute(new Float32Array(4*capacity),4).setUsage(T.DynamicDrawUsage)
+    this.lastStroke=new T.InstancedBufferAttribute(new Float32Array(2*capacity),2).setUsage(T.DynamicDrawUsage)
+    this.lastTransform=new T.InstancedBufferAttribute(new Float32Array(16*capacity),16).setUsage(T.DynamicDrawUsage)
     geometry.setAttribute('movement',this.stroke)
+    geometry.setAttribute('previousFish',this.lastTransform)
+    geometry.setAttribute('previousStroke',this.lastStroke)
     this.school=new Instances(scene,geometry,m,capacity,true,depth)
   }
 
@@ -167,11 +185,26 @@ export class Silver{
     matrix.setPosition(x,y,z)
     const hue=hash(f.id,6207)
     const index=this.school.mesh.count
+    // School slots change when the camera moves. Match individuals even
+    // when a catch transfers one from the shoal to a moving bill.
+    let old=this.history.get(f)
+    if(!old){
+      old={matrix:new T.Matrix4(),phase,power,seen:-1}
+      this.history.set(f,old)
+    }
+    const adjacent=old.seen===this.epoch-1
+    this.lastStroke.setXY(index,adjacent?old.phase:phase,adjacent?old.power:power)
+    this.lastTransform.set((adjacent?old.matrix:matrix).elements,index*16)
+    old.matrix.copy(matrix)
+    old.phase=phase
+    old.power=power
+    old.seen=this.epoch
     this.stroke.setXYZW(index,phase,power,light,hue)
     this.school.add(matrix,tint.setScalar(.938+.23*hue))
   }
 
   update(w:World,camera:T.PerspectiveCamera){
+    this.epoch++
     this.school.begin()
     const eye=camera.position
     for(const f of w.shoals.fish){
@@ -200,6 +233,6 @@ export class Silver{
         (twist-.224)*(1-flip)-.21*flip,.722+twist,t*32.1,.19*(1-flip),scale)
     }
     this.school.end()
-    this.stroke.needsUpdate=true
+    this.stroke.needsUpdate=this.lastStroke.needsUpdate=this.lastTransform.needsUpdate=true
   }
 }

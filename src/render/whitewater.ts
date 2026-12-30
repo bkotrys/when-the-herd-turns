@@ -36,6 +36,9 @@ const sheetVertex=fall+`
     float z=-8.63+30.21*uv.x;
     float t=uv.y*2.516;
     vec3 p=cascade(z,t,layer);
+    #ifdef SURFACE_MOTION
+      vPreviousShift=cascade(z,max(0.,t-deltaFrame),layer)-p;
+    #endif
     vDrop=vec3(z,t,course(z));
     vPosition=p;
     vec4 worldPosition=vec4(p,1.);
@@ -132,6 +135,12 @@ const mistVertex=fall+`
       alpha=(1.-smoothstep(.134,1.,age))*.059*(.58+course(z)*.67);
     }
     vapor=spray?0.:1.;
+    #ifdef SURFACE_MOTION
+      float span=duration*age;
+      float dt=min(deltaFrame,span);
+      vPreviousShift=spray?cascade(z,span-dt,.26+1.49*grain.w)-cascade(z,span,.26+1.49*grain.w):
+        -vec3(3.38+windFlux.x*1.071,2.4,1.316*sin(grain.z*321.1)+windFlux.y*1.31)*(dt/duration);
+    #endif
     vec4 view=viewMatrix*vec4(p,1.);
     vec2 size=width*vec2(1.,spray?1.896:1.);
     view.xy+=size*position.xy;

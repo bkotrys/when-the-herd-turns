@@ -33,12 +33,24 @@ const wind=skyParams+`
     vec3 pulse=textureLod(worldNoise,uv,1.3).gab;
     float sway=(.537+pulse.x*1.17+.24*sin(t*1.68+world.y*.18))*speed;
     vec3 motion=vec3(breeze.x,0.,breeze.y)*flex.x*sway;
+    #ifdef SURFACE_MOTION
+      // Linearise the two oscillators over this frame. Multiplying by
+      // the instance scale below converts the bend into world metres.
+      vec3 drift=vec3(breeze.x,0.,breeze.y)*flex.x*(.24*1.68*cos(t*1.68+world.y*.18));
+    #endif
     if(flex.y>.0){
       float pitch=t*3.71+dot(world.xz,vec2(.21,.721))+world.y*.618;
       float flutter=.36*sin(pitch+3.1*pulse.y)+.41*sin(pitch*1.73)+.84*(pulse.z-.3);
       motion.xz+=breeze*flex.y*(.57+flutter)*speed;
       motion.y+=flex.y*flutter*speed*.89;
+      #ifdef SURFACE_MOTION
+        drift+=vec3(breeze.x,.89,breeze.y)*flex.y*3.71*
+          (.36*cos(pitch+3.1*pulse.y)+.41*1.73*cos(pitch*1.73));
+      #endif
     }
+    #ifdef SURFACE_MOTION
+      vPreviousShift=drift*(-deltaFrame*speed*sqrt(scale2.y));
+    #endif
     #ifdef GROUND_LAYER
       vec3 push=vec3(.0);
       float press=.0;

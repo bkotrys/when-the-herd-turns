@@ -48,7 +48,12 @@ class Runner {
   mesh:T.SkinnedMesh
   joints:T.Bone[]=[]
   constructor(coat:Fur,scene:T.Scene){
-    const skin=this.mesh=new T.SkinnedMesh(coat.geometry,coat.material)
+    // The geometry and shader program can be shared. The previous bone
+    // palette row is a per-animal uniform.
+    const material=coat.material.clone()
+    material.customProgramCacheKey=coat.material.customProgramCacheKey
+    material.onBeforeCompile=coat.material.onBeforeCompile
+    const skin=this.mesh=new T.SkinnedMesh(coat.geometry,material)
     skin.name='Burrower'
     skin.castShadow=skin.receiveShadow=true
     skin.frustumCulled=false

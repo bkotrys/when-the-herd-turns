@@ -1,15 +1,13 @@
 import * as T from 'three'
-import {depthSource} from './lighting.ts'
+import {optics,shutter} from './shutter.ts'
 import {pass} from './fullscreen.ts'
 
-// Resolve in display space so that a single tiny highlight on the river
-// cannot pull a dark leaf or the edge of a wing into a long luminous trail.
-const resolve=depthSource+`
+// Temporal reconstruction occurs in a reversible HDR working space.
+const resolve=optics+`
   uniform sampler2D present;
   uniform sampler2D previous;
-  uniform mat4 previousFromHere;
-  uniform float enableHistory;
-  vec3 colour(vec2 d){return texture2D(present,screen+d*texel).rgb;}
+  uniform vec2 jitterShift;
+  vec3 colour(vec2 d){return compressLight(texture2D(present,screen+d*texel).rgb);}
   // Bicubic reconstruction of history with the four tiny outer corners
   // omitted. Plain bilinear samples blur the scales on a turning shoulder.
   vec4 reconstruct(vec2 uv){
@@ -36,8 +34,9 @@ const resolve=depthSource+`
   void main(){
     float d=texture2D(cameraDepth,screen).r;
     float z=perspectiveDepth(screen,d);
-    vec3 c=colour(vec2(0.));
-    vec4 old=previousFromHere*vec4(screen*2.-1.,d*2.-1.,1.);
+    vec4 sampleNow=texture2D(present,screen);
+    vec3 c=compressLight(sampleNow.rgb);
+    vec4 old=previousPoint(d,z,sampleNow.a);
     vec2 uv=old.xy/max(.0001,old.w)*.5+.5;
     vec2 edge=min(uv,1.-uv);
     if(enableHistory<.5||old.w<=.0||min(edge.x,edge.y)<.001){
@@ -54,81 +53,117 @@ const resolve=depthSource+`
     vec3 hi=max(c,max(max(left,right),max(up,down)));
     vec3 mean=(c+left+right+up+down)*.2;
     vec3 variance=(c*c+left*left+right*right+up*up+down*down)*.2-mean*mean;
-    vec3 radius=1.36*sqrt(max(vec3(.000001),variance))+.004;
+    float quiet=1.-smoothstep(.56,4.2,velocity);
+    vec3 radius=(1.34+.76*quiet)*sqrt(max(vec3(.000001),variance))+.004;
     lo=max(lo-.003,mean-radius);
     hi=min(hi+.003,mean+radius);
-    vec3 carried=clamp(history.rgb,lo,hi);
+    // Estimate the sample at pixel centre. Reprojection uses a stable
+    // display grid, rather than following the subpixel camera offset.
+    vec2 j=jitterShift;
+    vec3 centered=c+.5*(j.x*(left-right)+j.y*(down-up));
+    centered+=.5*(j.x*j.x*(left+right-2.*c)+j.y*j.y*(up+down-2.*c));
+    c=clamp(centered,lo,hi);
     vec3 luma=vec3(.236,.686,.078);
+    // Alternate coverage of a twig and the distant sky is expected near
+    // a subpixel edge, even though their depths disagree completely.
+    float edgeRange=dot(hi-lo,luma);
+    float allowance=quiet*(.003+.136*edgeRange);
+    vec3 carried=clamp(history.rgb,max(vec3(.0),lo-allowance),min(vec3(.996),hi+allowance));
     float difference=abs(dot(history.rgb-c,luma));
     float jump=difference/(.069+dot(hi-lo,luma));
     // The projected depth of the moving wing and the point formerly behind
     // it will disagree. Do not retain the old outline on newly exposed sky.
-    float accept=mix(.28,1.,depthOK)*(1.-.86*smoothstep(.43,1.08,jump));
-    float preserve=(1.-smoothstep(6.,16.,z))*(1.-smoothstep(.043,.185,dot(hi-lo,luma)));
-    float weight=(.715-.242*smoothstep(2.,40.,velocity))*(1.-.52*preserve)*accept;
+    float accept=mix(.274+.72*quiet,1.,depthOK)*(1.-.92*smoothstep(.43+.49*quiet,1.13+.39*quiet,jump));
+    float preserve=(1.-smoothstep(6.,16.,z))*(1.-smoothstep(.043,.185,edgeRange));
+    float weight=(.826+.078*quiet-.214*smoothstep(3.,40.,velocity))*(1.-.164*preserve)*accept;
+    weight*=mix(.76+.198*quiet,1.,sampleNow.a);
     gl_FragColor=vec4(mix(c,carried,weight),z);
   }
 `
-const display=`
-  uniform sampler2D image;
-  uniform vec2 texel;
-  void main(){
-    vec3 c=texture2D(image,screen).rgb;
-    vec3 a=texture2D(image,screen+vec2(texel.x,0.)).rgb;
-    vec3 b=texture2D(image,screen-vec2(texel.x,0.)).rgb;
-    vec3 e=texture2D(image,screen+vec2(0.,texel.y)).rgb;
-    vec3 f=texture2D(image,screen-vec2(0.,texel.y)).rgb;
-    vec3 detail=c-(a+b+e+f)*.25;
-    float soft=1.-smoothstep(.056,.256,length(detail));
-    gl_FragColor=vec4(c+.266*clamp(detail,vec3(-.044),vec3(.044))*soft,1.);
-  }
-`
-
 const plane=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
+const sequence=[
+  [.31,.128],[.128,.31],[-.128,.31],[-.31,.128],
+  [-.31,-.128],[-.128,-.31],[.128,-.31],[.31,-.128]
+]
 
-/** Camera reprojection, local colour clipping and depth rejection. Keep the
- * projection still for close inspections and for input and camera tests. */
+/** Subpixel sampling is confined to the scene pass. Input picking, shadow
+ * stabilisation, audio and the next frame see the original camera. */
 export class TemporalAA {
-  frame=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
+  frame=plane()
   a=plane()
   b=plane()
   private index=0
+  private lastTime=-1
   private previous=new T.Matrix4()
   private lastEye=new T.Vector3()
   private orientation=new T.Quaternion()
   private oldFromNew=new T.Matrix4()
+  private lastClip=new T.Matrix4()
+  private projection=new T.Matrix4()
+  private inverse=new T.Matrix4()
+  private shift=new T.Vector2()
+  private amplitude=.79
   private history={value:this.a.texture}
   private current={value:this.b.texture}
   private blend={value:0}
+  private exposure={value:0}
   private resolve:ReturnType<typeof pass>
-  private display:ReturnType<typeof pass>
+  private lens:ReturnType<typeof pass>
+  reduced=false
   constructor(inputs:Record<string,T.IUniform>){
-    this.resolve=pass(resolve,{texel:inputs.texel,worldFromClip:inputs.worldFromClip,
+    const uniforms={texel:inputs.texel,worldFromClip:inputs.worldFromClip,
       cameraDepth:inputs.cameraDepth,previousFromHere:{value:this.oldFromNew},
-      enableHistory:this.blend,previous:this.history,present:{value:this.frame.texture}})
-    this.display=pass(display,{texel:inputs.texel,image:this.current})
+      previousFromWorld:{value:this.lastClip},enableHistory:this.blend,
+      displacement:inputs.displacement}
+    this.resolve=pass(resolve,{...uniforms,previous:this.history,present:{value:this.frame.texture},
+      jitterShift:{value:this.shift}})
+    this.lens=pass(shutter,{...uniforms,resolved:this.current,exposureFraction:this.exposure,
+      surfaces:inputs.source,glass:inputs.glass})
   }
-  begin(c:T.PerspectiveCamera,w:number,h:number){
+  begin(c:T.PerspectiveCamera,w:number,h:number,time:number){
     const resize=this.frame.width!==w||this.frame.height!==h
     this.frame.setSize(w,h)
     this.a.setSize(w,h)
     this.b.setSize(w,h)
+    const dt=time-this.lastTime
+    this.lastTime=time
+    this.lastClip.copy(this.previous)
     this.oldFromNew.multiplyMatrices(this.previous,c.matrixWorld).multiply(c.projectionMatrixInverse)
-    const cut=resize||this.index===0||c.position.distanceToSquared(this.lastEye)>1.21||
-      Math.abs(c.quaternion.dot(this.orientation))<.9926
+    const travel=c.position.distanceToSquared(this.lastEye)
+    const turn=Math.min(1,Math.abs(c.quaternion.dot(this.orientation)))
+    const cut=resize||this.index===0||dt<0||dt>.11||travel>1.21||turn<.9926
     this.blend.value=cut?0:1
+    this.exposure.value=this.reduced||cut||dt<=0?0:Math.min(.71,1/(145*dt))
     this.previous.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     this.lastEye.copy(c.position)
     this.orientation.copy(c.quaternion)
+    // Let the sampling disc settle as a still camera comes to rest.
+    // Include lens zoom and off-centre projections as well as rotation.
+    const prev=this.projection.elements,now=c.projectionMatrix.elements
+    const aperture=.5*(w*Math.abs(now[8]-prev[8])+h*Math.abs(now[9]-prev[9])+
+      h*Math.abs(now[5]-prev[5])/now[5])
+    const shift=aperture+h*now[5]*(Math.sqrt(1-turn*turn)+Math.sqrt(travel)*.07)
+    const target=.79*Math.min(1,shift*6.4)
+    this.amplitude=cut?.79:Math.max(target,this.amplitude*.702)
+    if(this.amplitude<.003)this.amplitude=0
+    this.projection.copy(c.projectionMatrix)
+    this.inverse.copy(c.projectionMatrixInverse)
+    const [dx,dy]=sequence[this.index%sequence.length]
+    this.shift.set(dx,dy).multiplyScalar(cut?0:this.amplitude)
+    c.projectionMatrix.elements[8]+=2*this.shift.x/w
+    c.projectionMatrix.elements[9]+=2*this.shift.y/h
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
     this.index++
   }
   end(r:T.WebGLRenderer,c:T.PerspectiveCamera){
+    c.projectionMatrix.copy(this.projection)
+    c.projectionMatrixInverse.copy(this.inverse)
     this.history.value=this.a.texture
     this.current.value=this.b.texture
     r.setRenderTarget(this.b)
     r.render(this.resolve,c)
-    r.setRenderTarget(null)
-    r.render(this.display,c)
+    r.setRenderTarget(this.frame)
+    r.render(this.lens,c)
     const temp=this.a
     this.a=this.b
     this.b=temp
