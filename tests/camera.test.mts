@@ -142,3 +142,57 @@ test('the arch of a browsing neck and the bite stay in frame at three follow dis
   assert.equal(bites,1)
   assert.ok(maxX<.9&&maxY<.85,JSON.stringify({maxX,maxY}))
 })
+
+test('a crossing predator stays in the foreground without engulfing the shoulder camera',async()=>{
+  const w=new World(),lens=new CameraRig()
+  lens.resize(1920,1080)
+  const stego=w.animals.find(b=>b.kind==='stego'&&!b.calf)!
+  const rex=w.animals.find(b=>b.kind==='rex'&&b.id>12&&!b.calf)!
+  w.possess(stego.id)
+  const rigs=await Promise.all([stego,rex].map(async a=>{
+    const model=await readRig(a===rex?'tyrannosaurus-rex':'stegosaurus')
+    return new Rig({scene:model.scene,clips:new Map(model.animations.map(c=>[c.name,c])),speeds:new Map()},a)
+  }))
+  lens.rigs=rigs
+  // Isolate the same forest bend as the long keyboard route. Drive only
+  // the two poses to keep this regression independent of other herds.
+  Object.assign(stego,{x:-49.07,z:36.143,yaw:-2.36})
+  stego.y=ground(stego.x,stego.z)
+  const chest=new Vector3(stego.x,stego.y+stego.species.chest*stego.size,stego.z)
+  const last=new Vector3(),line=new Vector3(),to=new Vector3()
+  let occluded=0,peak=0,largest=0,offscreen=0
+  for(let i=0;i<60*15;i++){
+    const t=i*step
+    rex.x=stego.x+9.85-1.81*t
+    rex.z=stego.z+.77+.829*t
+    rex.y=ground(rex.x,rex.z)
+    rex.yaw=Math.atan2(-1.81,.829)
+    rex.walk=1
+    rex.stride=t*.58
+    w.time=t
+    for(const rig of rigs)rig.update(t)
+    lens.update(w,rigs[0],step)
+    const p=lens.camera.position
+    if(i>10)peak=Math.max(peak,last.distanceTo(p))
+    last.copy(p)
+    largest=Math.max(largest,lens.crossing)
+    line.subVectors(chest,p)
+    const span=line.length()
+    line.normalize()
+    to.copy(chest).project(lens.camera)
+    if(Math.max(Math.abs(to.x),Math.abs(to.y))>1)offscreen++
+    for(let j=0;j<lens.bodies.count;j++){
+      const s=lens.bodies.shells[j]
+      if(s.owner!==rex.id)continue
+      to.set(s.x,s.y,s.z).sub(p)
+      const u=to.dot(line)
+      if(u>0&&u<span&&to.addScaledVector(line,-u).length()<s.r){
+        occluded++
+        break
+      }
+    }
+  }
+  const metrics={occluded,peak,largest,offscreen,rest:lens.crossing}
+  assert.ok(occluded<18&&peak<.25&&offscreen===0,JSON.stringify(metrics))
+  assert.ok(largest>1&&lens.crossing<.02,JSON.stringify(metrics))
+})

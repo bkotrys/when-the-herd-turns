@@ -119,6 +119,46 @@ export class Bodies {
     }
   }
 
+  /** Height needed for a clear, inclined line from the shoulder to the
+   * tracking camera. A crossing body can cover the whole frame even when
+   * the camera itself is well outside it. Use the upper tangent of each
+   * projected section, with a soft approach on both sides of the ray. */
+  crossingRise(from:Vector3,to:Vector3,subject:number){
+    const dx=to.x-from.x,dz=to.z-from.z,length=Math.hypot(dx,dz)
+    if(length<.45)return 0
+    const headingX=dx/length,headingZ=dz/length
+    const height=to.y-from.y
+    const limit=Math.min(5.36,length*.714)
+    let lift=0
+    for(let i=0;i<this.count;i++){
+      const b=this.shells[i]
+      if(b.owner===subject||b.r<.137)continue
+      const x=b.x-from.x,z=b.z-from.z
+      const along=x*headingX+z*headingZ
+      const r=b.r+.247+Math.min(.26,.044*length)
+      const soft=.563+.38*r
+      if(along<.097*length||along>length+r+soft)continue
+      const across=Math.abs(x*headingZ-z*headingX)
+      if(across>=r+soft)continue
+      const t=clamp(along/length)
+      const y=b.y-from.y
+      const gap=y-t*height
+      if(gap< -r*1.65||gap>r+soft)continue
+      const edge=1-smooth(r*.747,r+soft,across)
+      const scope=smooth(.103,.322,t)*(1-smooth(length+r*.16,length+r+soft,along))
+      // The tip of a sweeping tail should not pull the whole camera up
+      // after the heaviest part of the animal has already passed.
+      const girth=smooth(.11,.346,b.r)
+      const fraction=scope*edge*girth*(1-smooth(.62*r,r+soft,gap))
+      const reach=Math.min(length,along)
+      const aperture=Math.sqrt(Math.max(.0,r*r-sq(Math.min(.816*r,across))))
+      const angle=Math.atan2(y,reach)+Math.asin(Math.min(.986,aperture/Math.hypot(reach,y)))
+      const tangent=length*Math.tan(clamp(angle,-1.34,1.34))
+      lift=Math.max(lift,fraction*clamp(tangent-height,0,limit))
+    }
+    return lift
+  }
+
   arm(from:Vector3,to:Vector3,subject:number){
     const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z
     const l2=dx*dx+dy*dy+dz*dz

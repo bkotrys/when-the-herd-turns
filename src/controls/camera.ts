@@ -66,6 +66,7 @@ export class CameraRig {
   lastShoulder=1
   over=0
   canopy=0
+  crossing=0
   crowd=1
   blendFov=51
   eyeLive=false
@@ -160,6 +161,7 @@ export class CameraRig {
       this.lastShoulder=1
       this.over=0
       this.canopy=0
+      this.crossing=0
       this.crowd=1
       // O and V can arrive in the same display frame. The second input
       // still means "follow" even before the first observer frame is drawn.
@@ -393,12 +395,22 @@ export class CameraRig {
       }
       this.canopy=damp(this.canopy,crown,crown>this.canopy?6.26:3.34,dt)
       desired.y+=this.canopy
+      const above=a.air?0:this.bodies.crossingRise(socket,desired,a.id)
+      const rate=above>this.crossing?7.46:1.84
+      const travel=(above>this.crossing?6.53:1.86)*dt
+      const nextHeight=damp(this.crossing,above,rate,dt)
+      this.crossing+=clamp(nextHeight-this.crossing,-travel,travel)
+      desired.y+=this.crossing
       let clear=boom(w,socket,desired,track)
       const clearance=this.bodies.arm(socket,desired,a.id)
       this.crowd=damp(this.crowd,clearance,clearance<this.crowd?12.4:7.61,dt)
       clear=Math.min(clear,this.crowd)
-      const response=clear<this.lastShoulder?(track?7.46:15.8):track?4.64:6
-      const slew=dt*(track?1.36:3.88)
+      // When the lens is already lifting over an animal, letting a branch
+      // pull it sharply forward as well would create a second acceleration.
+      const raised=smooth(.0,1.63*f,this.crossing)
+      const calm=track?1:raised
+      const response=clear<this.lastShoulder?mix(15.8,7.46,calm):mix(6,4.64,calm)
+      const slew=dt*mix(3.88,1.18,calm)
       const next=damp(this.lastShoulder,clear,response,dt)
       this.lastShoulder=clamp(next,this.lastShoulder-slew,this.lastShoulder+slew)
       if(this.lastShoulder<1)desired.lerp(socket,1-this.lastShoulder)
@@ -407,7 +419,7 @@ export class CameraRig {
         desired.y+=smooth(.75,.16,this.lastShoulder)*(.49*f+relative)
       }
       const shortened=smooth(.98,.38,this.lastShoulder)
-      const faceBody=track?1:Math.max(profile,probe,crop*.829,impact*.844,shortened,smooth(0,.82*f,this.over)*.898)
+      const faceBody=track?1:Math.max(profile,probe,crop*.829,impact*.844,shortened,smooth(0,.82*f,this.over)*.898,raised)
       const reframe=Math.atan2(shoulder,focusDist)
       yaw+=mix(reframe*.94,Math.atan2(shoulder,Math.max(.15,behind)),faceBody)
       const apex=a.action==='pounce'?.31*smooth(.157,.463,a.progress)*(1-smooth(.57,.846,a.progress)):0
