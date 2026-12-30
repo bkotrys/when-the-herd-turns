@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { hash, noise, random, smooth, TAU } from '../math.ts'
 import { ground, riverZ, steepness, waterLevel } from '../terrain.ts'
 import { cover, Grid, type Habitat, type Obstacle } from '../sim/habitat.ts'
-import { trail } from './soil.ts'
+import { terrainMaps, trail } from './soil.ts'
 import { Instances } from './stands.ts'
 import { loadMap } from './leaves.ts'
 import { V } from './botany.ts'
@@ -12,23 +12,50 @@ import { type Sky, skyParams } from './sky.ts'
 
 const space=`
   varying vec3 vTimber;
+  varying vec3 stoneUp;
   varying float vLichen;
 `
+const detail=`
+  uniform highp sampler2DArray stratum;
+  uniform highp sampler2DArray fracture;
+  uniform sampler2D fibres;
+  // A boulder can fill the frame. The scan supplies large forms and stains.
+  // Blend the three faces of the cliff material for the smaller fractures.
+  vec3 planeDetail(vec2 p,out vec3 n){
+    n=texture(fracture,vec3(p,4.)).rgb;
+    n.xy=n.xy*vec2(2.,-2.)+vec2(-1.,1.);
+    return texture(stratum,vec3(p,4.)).rgb;
+  }
+  vec3 granite(vec3 p,vec3 n,out vec3 bump,out float rough){
+    vec3 w=n*n;
+    w*=w;
+    w/=dot(w,vec3(1.));
+    vec3 a,b,c;
+    vec3 tex=planeDetail(p.zy,a)*w.x;
+    tex+=planeDetail(p.xz,b)*w.y;
+    tex+=planeDetail(p.xy,c)*w.z;
+    vec3 g=vec3(.0,a.yx)*w.x+vec3(b.x,.0,b.y)*w.y+vec3(c.xy,.0)*w.z;
+    bump=g-n*dot(n,g);
+    rough=dot(w,vec3(a.z,b.z,c.z));
+    return tex;
+  }
+`
 async function surface(sky:Sky){
-  const [col,nrm]=await Promise.all([loadMap('stones.webp'),loadMap('stone-n.webp',false)])
-  col.flipY=nrm.flipY=false
+  const [col,nrm,fibres,[rock,relief]]=await Promise.all([loadMap('stones.webp'),loadMap('stone-n.webp',false),
+    loadMap('bark-n.webp',false,true),terrainMaps()])
   const material=new T.MeshStandardMaterial({map:col,normalMap:nrm,roughness:.868,side:T.DoubleSide})
   material.normalScale.set(.714,.714)
   material.customProgramCacheKey=()=> 'wrack'
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,sky.params)
+    Object.assign(shader.uniforms,sky.params,{stratum:{value:rock},fracture:{value:relief},fibres:{value:fibres}})
     shader.vertexShader=space+shader.vertexShader
       .replace('#include <project_vertex>',`
         #include <project_vertex>
         vTimber=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+        stoneUp=inverseTransformDirection(transformedNormal,viewMatrix);
         vLichen=1.-smoothstep(.0,.751,position.y);
       `)
-    shader.fragmentShader=space+skyParams+fadeShadows(shader.fragmentShader,'vTimber')
+    shader.fragmentShader=space+skyParams+detail+fadeShadows(shader.fragmentShader,'vTimber')
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 st=(vTimber.xz+vTimber.y*vec2(.694,.904))*.031;
@@ -39,18 +66,43 @@ async function surface(sky:Sky){
         float damp=clamp(splash+moisture.x*.39,0.,1.);
         float green=smoothstep(.386,.76,n.y+.474*(n.w-.52)+.18*(fleck.z-.46))*(.36+.63*vLichen);
         vec3 base=diffuseColor.rgb;
+        vec3 up=normalize(stoneUp);
+        float zoom=1.-smoothstep(3.,14.,distance(cameraPosition,vTimber));
+        float friction=0.;
+        vec3 fine=vec3(.0);
+        vec2 fibre=vec2(.0);
+        bool mineral=vMapUv.x<.33333&&(vMapUv.y<.33333||vMapUv.y>.66667);
+        if(zoom>.001){
+          if(mineral){
+            vec3 local=vTimber*.737+vec3(.081*fleck.y);
+            float asperity;
+            vec3 textureHere=granite(local,up,fine,asperity);
+            float light=dot(textureHere,vec3(.26,.64,.1));
+            base*=mix(1.,clamp(.476+light*4.62,.451,1.654),zoom);
+            base=mix(base,textureHere,.29*zoom);
+            float flecks=texture2D(worldNoise,(vTimber.xz+vTimber.y*vec2(.5,.91))*.749).z;
+            green=clamp(green+(.153+.327*max(.0,up.y))*smoothstep(.48,.723,fleck.z+.414*(flecks-.5)),0.,1.);
+            fine*=zoom*(.761-.164*damp);
+            friction=zoom*(asperity-.761)*.377;
+          }else{
+            vec3 bark=texture2D(fibres,vMapUv*vec2(16.13,13.4)).xyz;
+            fibre=zoom*(bark.xy-.5)*.636;
+            base*=1.+zoom*(bark.z-.704)*1.311;
+            friction=zoom*(bark.z-.704)*.486;
+          }
+        }
         vec3 coat=base*vec3(.474,.914,.282)+vec3(.014,.019,.004)*(.142+fleck.y);
         diffuseColor.rgb=mix(base,coat,green*.887)*(.847+.327*n.w);
         diffuseColor.rgb*=1.-.427*damp;
       `)
       .replace('#include <roughnessmap_fragment>',`
         vec3 facet=texture2D(normalMap,vNormalMapUv).rgb;
-        float roughnessFactor=clamp(.454+.472*facet.b-.333*damp,.204,.97);
+        float roughnessFactor=clamp(.263+.638*facet.b+friction-.379*damp,.183,.97);
       `)
       .replace('#include <normal_fragment_maps>',`
-        vec2 flank=(facet.xy*2.-1.)*normalScale;
+        vec2 flank=(facet.xy*2.-1.)*normalScale+fibre;
         vec3 stone=vec3(flank,sqrt(max(.002,1.-dot(flank,flank))));
-        normal=normalize(tbn*stone);
+        normal=normalize(tbn*stone+mat3(viewMatrix)*fine*faceDirection);
       `)
   }
   return material

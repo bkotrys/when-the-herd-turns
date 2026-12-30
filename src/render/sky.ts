@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { density, clouds } from './clouds.ts'
 import { Range, rangeShader } from './range.ts'
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { Radiance } from './radiance.ts'
 import { clamp, hash, mix, smooth } from '../math.ts'
 import type { World } from '../sim/world.ts'
 
@@ -129,7 +129,9 @@ export class Sky {
   fill=new T.HemisphereLight('#d1e6ff','#c6ab86',1.05)
   scene:T.Scene
   range=new Range()
+  radiance=new Radiance()
   params={
+    ...this.radiance.params,
     ...this.range.uniforms,
     worldNoise:{value:turbulence()},
     densityVolume:{value:density()},
@@ -145,7 +147,7 @@ export class Sky {
   exposure=1.13
   ready:Promise<void>
   extent=37
-  constructor(scene:T.Scene){
+  constructor(scene:T.Scene,renderer:T.WebGLRenderer){
     this.scene=scene
     const lamp=this.sun
     lamp.castShadow=true
@@ -158,15 +160,7 @@ export class Sky {
     lamp.shadow.camera.updateProjectionMatrix()
     scene.add(makeSky(this),lamp,lamp.target,this.fill)
     scene.background=new T.Color('#85a5b4')
-    this.ready=this.environment()
-  }
-
-  async environment(){
-    // The panorama lights rough materials only. The visible sky, solar disk,
-    // clouds and their changes with time of day are evaluated procedurally.
-    const texture=await new HDRLoader().loadAsync('/valley/canopy.hdr')
-    texture.mapping=T.EquirectangularReflectionMapping
-    this.scene.environment=texture
+    this.ready=this.radiance.load(renderer,scene)
   }
 
   update(w:World,camera:T.PerspectiveCamera){
@@ -187,7 +181,6 @@ export class Sky {
     const pitch=c.sun<-.05?.21-c.sun*.66:Math.max(.034,c.sun-.062*(1-smooth(.22,.491,c.sun)))
     const length=Math.sqrt(Math.max(.01,1-pitch*pitch))
     s.set(Math.sin(azimuth)*length,pitch,-Math.cos(azimuth)*length)
-    this.scene.environmentRotation.y=angle+.41
     this.scene.environmentIntensity=(.113+.149*light)*(.98-.61*storm)*(.411+.589*light)
     const key=this.sun
     key.color.copy(morning).lerp(noon,high).lerp(moon,1-day)
@@ -196,6 +189,7 @@ export class Sky {
     this.fill.color.set('#bcdcf6').lerp(moon,(1-light)*.47)
     this.fill.groundColor.set('#ac9870').lerp(gloom,1-light)
     this.fill.intensity=(1.11+.13*high)*(.248+.752*light)*(1-.323*storm)+c.flash*1.96
+    this.radiance.update(this.scene,angle,this.fill)
     this.exposure=mix(2.42,1.138,light)*(.99+.12*storm)
     this.center(camera,s)
   }

@@ -28,8 +28,9 @@ for(const [tiles,key] of [[rgb,'beds'],[normal,'facets']]){
   console.log(out,result.size)
 }
 const bark='pine_bark'
-for(const key of ['Diffuse','nor_gl']){
-  const out=folder+(key==='Diffuse'?'bark':'bark-n')+'.webp'
-  console.log(out,(await sharp(name(bark,key)).webp({quality:key==='Diffuse'?88:90,smartSubsample:true}).toFile(out)).size)
-}
+await sharp(name(bark,'Diffuse')).webp({quality:88,smartSubsample:true}).toFile(folder+'bark.webp')
+const barkMap=await read(name(bark,'nor_gl'))
+const barkArm=await read(name(bark,'arm'))
+for(let i=0;i<barkMap.length;i+=3)barkMap[i+2]=barkArm[i+1]
+await sharp(barkMap,{raw:{width:w,height:w,channels:3}}).webp({quality:91,smartSubsample:true}).toFile(folder+'bark-n.webp')
 await fs.copyFile('.cache/haven/misty_dawn.hdr',folder+'canopy.hdr')

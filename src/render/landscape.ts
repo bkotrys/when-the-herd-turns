@@ -35,8 +35,8 @@ export class Landscape {
   understorey!:Groundcover
   crops!:Crops
   ready:Promise<unknown>
-  constructor(scene:T.Scene,world:World) {
-    this.sky=new Sky(scene)
+  constructor(scene:T.Scene,world:World,renderer:T.WebGLRenderer) {
+    this.sky=new Sky(scene,renderer)
     scene.add(vent(this.sky))
     this.soil=new Soil(scene,this.sky,world.habitat)
     this.frame=new Frame(this.sky,this.soil.contacts)

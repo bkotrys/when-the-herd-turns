@@ -39,6 +39,13 @@ function layers(pixels:Uint8Array,colour:boolean){
   return map
 }
 
+// Ground, boulders and eroded scarps share these two arrays. A zoomed-in
+// ledge should not need a second copy of the ground's 18 texture layers.
+let groundLayers:Promise<T.DataArrayTexture[]>|undefined
+export function terrainMaps(){
+  return groundLayers??=prepareGround().then(([beds,facets])=>[layers(beds,true),layers(facets,false)])
+}
+
 // Broad paths persist between weather events. The local track layer is separate.
 export function trail(x:number,z:number){
   const sweep=1-smooth(.94,3.98,Math.abs(x-.54-Math.sin(z*.167)*2.34+noise(x*.22,z*.29)*.64))
@@ -351,8 +358,7 @@ export class Soil {
     ring.name='Watershed'
     scene.add(ring)
     ring.add(columns(habitat,material))
-    this.ready=prepareGround().then(([beds,facets])=>{
-      const earth=layers(beds,true),relief=layers(facets,false)
+    this.ready=terrainMaps().then(([earth,relief])=>{
       material.customProgramCacheKey=()=> 'bank'
       material.onBeforeCompile=shader=>{
         Object.assign(shader.uniforms,sky.params,this.prints.uniforms,this.contacts.uniforms,

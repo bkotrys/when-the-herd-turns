@@ -46,7 +46,7 @@ export class Game {
     this.renderer.toneMapping=T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure=1.13
     performance.mark('valley.world')
-    this.terrain=new Landscape(this.scene,this.world)
+    this.terrain=new Landscape(this.scene,this.world,this.renderer)
     input.connect({
       key:code=>this.key(code),
       guide:toggle=>this.overlay.strip.guide(toggle),

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { smooth } from '../math.ts'
 import { fadeShadows } from './lighting.ts'
 import { skyParams, type Sky } from './sky.ts'
+import { probe, dielectric } from './radiance.ts'
 import type { Rig } from './pose.ts'
 import type { Prints } from './prints.ts'
 import type { World } from '../sim/world.ts'
@@ -172,11 +173,14 @@ const blades=wind+vary+`
     gl_Position=projectionMatrix*viewMatrix*worldPosition;
   }
 `
-const chlorophyll=skyParams+vary+`
+const chlorophyll=skyParams+vary+probe+dielectric+`
   #include <common>
   #include <packing>
   #include <shadowmap_pars_fragment>
+  #define USE_NORMALMAP_TANGENTSPACE
+  #include <normalmap_pars_fragment>
   uniform sampler2D spray;
+  uniform sampler2D bladeFacets;
   uniform vec4 eyeGuard;
   uniform vec4 aimGuard;
   uniform vec4 shoulderGuard;
@@ -195,6 +199,9 @@ const chlorophyll=skyParams+vary+`
   }
   void main(){
     vec4 leaf=texture2D(spray,leafUV);
+    vec2 ux=dFdx(leafUV),uy=dFdy(leafUV);
+    vec3 n=normalize(face);
+    mat3 tangentFrame=getTangentFrame(location,n,leafUV);
     vec3 v=cameraPosition-location;
     float dist=length(v);
     float cutoff=mix(.37,.204,smoothstep(12.,86.,dist));
@@ -233,10 +240,21 @@ const chlorophyll=skyParams+vary+`
     float grey=dot(base,vec3(.308,.591,.101));
     base=mix(base,vec3(grey),.229+.067*remotely)*vec3(.919,.948,1.087);
     base*=1.-.276*remotely;
-    vec3 n=normalize(face);
     vec3 eye=v/max(.001,dist);
-    vec3 outward=gl_FrontFacing?n:-n;
     float wet=moisture.x;
+    float grain=1.-smoothstep(11.,33.,dist);
+    float rough=.687;
+    if(grain>.001){
+      vec3 facets=textureGrad(bladeFacets,leafUV,ux,uy).rgb;
+      vec2 slope=(facets.xy*2.-1.)*grain*.817;
+      vec3 profile=vec3(slope,sqrt(max(.063,1.-dot(slope,slope))));
+      n=normalize(tangentFrame*profile);
+      rough=mix(rough,.293+.513*facets.b,grain);
+    }
+    float footprint=max(length(ux),length(uy))*2304.;
+    rough=clamp(rough-.246*wet*grain+.132*smoothstep(1.,8.,footprint),.249,.927);
+    vec3 outward=gl_FrontFacing?n:-n;
+    outward=normalize(outward+eye*max(.0,.052-dot(eye,outward)));
     float sun=canopyLight();
     float top=clamp(.53+.47*outward.y,.0,1.);
     float d=dot(sunDirection,outward);
@@ -244,15 +262,23 @@ const chlorophyll=skyParams+vary+`
     float back=max(0.,-d);
     float bright=max(.0,d);
     vec3 diffuse=base*colour;
-    vec3 transmission=vec3(1.13,1.12,.617)*(.148+.54*back+.584*forward);
-    vec3 direct=(vec3(.169+.836*bright)+transmission*.53)*sunPower*sun*.313;
-    vec3 sky=mix(horizon*.291,zenith*.92,top)*(.58+.42*airClock.y);
-    vec3 ambient=sky+(.147+.116*top)*airClock.y+vec3(.116,.17,.262)*airClock.w;
-    vec3 col=diffuse*(ambient+direct);
-    vec3 halfVector=normalize(eye+sunDirection);
-    float gloss=pow(max(0.,dot(halfVector,outward)),mix(41.,129.,wet));
-    col+=sun*sunPower*gloss*(.016+.068*wet)*(.61+tip);
-    col+=sunPower*sun*(.013+.018*wet)*forward*base;
+    vec3 transmission=vec3(1.16,1.12,.582)*(.101+.591*back+.594*forward);
+    vec3 direct=(vec3(.106+.841*bright)+transmission*.697)*sunPower*sun*.31831;
+    // Both sides of the leaf receive light. Opposite-side light passes
+    // through the chlorophyll and is biased towards green and amber.
+    vec3 shade=indirectLight(outward);
+    vec3 thin=mix(indirectUpper,indirectLower,top)+mix(zenith*.38,horizon*.214,top);
+    vec3 ambient=shade*.82+thin*vec3(.318,.374,.219);
+    vec3 col=diffuse*(ambient+direct)*(1.-wet*.138);
+    float f0=mix(.029,.022,wet);
+    float lobe=directGGX(outward,eye,sunDirection,rough,f0);
+    col+=sunPower*sun*min(.371,lobe)*(.47+min(.26,tip));
+    if(grain>.001){
+      vec3 r=reflect(-eye,outward);
+      r=normalize(mix(r,outward,rough*rough*rough*rough));
+      float f=surfaceFresnel(f0,dot(eye,outward));
+      col+=radiance(r,rough)*min(.32,f)*grain*(1.-rough*.841);
+    }
     if(dist<8.71&&wet>.07){
       vec2 beadUV=leafUV*vec2(164.,229.);
       vec2 index=floor(beadUV);
@@ -283,8 +309,12 @@ const woodVary=`
 
 const maps=new Map<string,Promise<T.Texture>>()
 export function loadMap(file:string,colour=true,repeat=false){
+  // The scanned debris uses the top-left glTF UV origin baked in relief.mjs.
+  // Bitmap decoding owns the flip. Changing Texture.flipY later has no
+  // effect on an ImageBitmap and swaps the top and bottom material rows.
+  const gltf=file==='stones.webp'||file==='stone-n.webp'
   if(!maps.has(file))maps.set(file,new T.ImageBitmapLoader().setOptions({
-    imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none'
+    imageOrientation:gltf?'none':'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none'
   }).loadAsync('/valley/'+file).then(image=>{
     const t=new T.Texture(image)
     t.flipY=false
@@ -299,7 +329,7 @@ export function loadMap(file:string,colour=true,repeat=false){
 
 export function prepareAtlas(){
   return Promise.all([loadMap('sprays.webp'),loadMap('bark.webp',true,true),loadMap('bark-n.webp',false,true),
-    loadMap('stones.webp'),loadMap('stone-n.webp',false)])
+    loadMap('stones.webp'),loadMap('stone-n.webp',false),loadMap('sprays-n.webp',false)])
 }
 
 const direction=new T.Vector3()
@@ -324,7 +354,9 @@ export class Leaves {
     this.uniforms={...sky.params,...prints.uniforms,movers:{value:this.movers},
       eyeGuard:{value:this.eyeGuard},aimGuard:{value:this.aimGuard},shoulderGuard:{value:this.shoulderGuard},
       neck:{value:this.neck},browsers:this.browsers}
-    this.ready=Promise.all([loadMap('sprays.webp'),loadMap('bark.webp',true,true),loadMap('bark-n.webp',false,true)]).then(([map,bark,bump])=>{
+    this.ready=Promise.all([loadMap('sprays.webp'),loadMap('bark.webp',true,true),
+      loadMap('bark-n.webp',false,true),loadMap('sprays-n.webp',false)]).then(([map,bark,bump,facets])=>{
+      this.uniforms.bladeFacets={value:facets}
       this.needles=this.greens(map)
       this.fronds=this.greens(map,true)
       this.wood.map=bark
@@ -358,8 +390,12 @@ export class Leaves {
             diffuseColor.rgb*=(1.-wet*.342)*(.794+.427*moss.x);
           `)
           .replace('#include <roughnessmap_fragment>',`
-            #include <roughnessmap_fragment>
-            roughnessFactor-=.326*wet;
+            vec3 woodRelief=texture2D(normalMap,vNormalMapUv).rgb;
+            float roughnessFactor=clamp(.238+.793*woodRelief.b+.064*cover-.372*wet,.238,.986);
+          `)
+          .replace('#include <normal_fragment_maps>',`
+            vec2 grain=(woodRelief.xy*2.-1.)*normalScale*(1.-.168*wet);
+            normal=normalize(tbn*vec3(grain,sqrt(max(.012,1.-dot(grain,grain)))));
           `)
       }
       for(const depth of [this.shadow,this.groundShadow,this.woodShadow]){

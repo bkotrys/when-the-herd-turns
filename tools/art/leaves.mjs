@@ -4,10 +4,13 @@ import {random,noise,clamp,mix} from '../../src/math.ts'
 const side=1024,cols=3,rows=3
 const rng=random(69611),pick=(lo,hi)=>lo+rng()*(hi-lo)
 const root='.cache/haven/',out='public/valley/'
-const layers=[]
-let colour
-const reset=()=>{colour=Buffer.alloc(side*side*4)}
-function ink(x,y,r,g,b,a){
+const layers=[],surfaces=[]
+let colour,relief
+const reset=()=>{
+  colour=Buffer.alloc(side*side*4)
+  relief=Buffer.alloc(side*side*3,Buffer.from([128,128,186]))
+}
+function ink(x,y,r,g,b,a,dx,dy,nx,ny,roughness){
   const k=(y*side+x)*4
   const old=colour[k+3]/255
   const alpha=old*(1-a)+a
@@ -16,11 +19,21 @@ function ink(x,y,r,g,b,a){
   colour[k+1]=Math.min(255,mix(colour[k+1],g,value))
   colour[k+2]=Math.min(255,mix(colour[k+2],b,value))
   colour[k+3]=Math.round(255*alpha)
+  // Rotate OpenGL tangent-space XY with the very same mirrored sprig.
+  // The atlas has a top-left origin but the sampling frame points up.
+  const j=(y*side+x)*3
+  const sx=ny*dx-nx*dy,sy=-nx*dx-ny*dy
+  relief[j]=Math.round(mix(relief[j],127.5+127.5*clamp(sx,-1,1),value))
+  relief[j+1]=Math.round(mix(relief[j+1],127.5+127.5*clamp(sy,-1,1),value))
+  relief[j+2]=Math.round(mix(relief[j+2],roughness,value))
 }
 
 async function source(diffuse,alpha){
+  const raw=name=>sharp(root+name+'.jpg').resize(1024,1024).removeAlpha().raw().toBuffer()
   return {
-    rgb:await sharp(root+diffuse+'.jpg').resize(1024,1024).removeAlpha().raw().toBuffer(),
+    rgb:await raw(diffuse),
+    normal:await raw(diffuse.replace('_diff','_nor_gl')),
+    surface:await raw(diffuse.replace('_diff','_arm')),
     mask:await sharp(root+alpha+'.jpg').resize(1024,1024).greyscale().raw().toBuffer()
   }
 }
@@ -35,12 +48,12 @@ function draw(p,q,width,fill){
     if(Math.abs(u)>.5)continue
     const v=((i-p[0])*x+(j-p[1])*y)*len2
     if(v<0||v>1)continue
-    fill(i,j,u,v)
+    fill(i,j,u,v,b,-a)
   }
 }
 function sprite(map,rect,p,q,width,gain,flip=1,tint=[1,1,1]){
   const [x0,y0,x1,y1]=rect
-  draw(p,q,width,(i,j,u,v)=>{
+  draw(p,q,width,(i,j,u,v,dx,dy)=>{
     if(map===fir && x0>.61 && y0>.39 && (u*flip>.24 && v<.322 || u*flip<-.32 && v>.661))return
     if(map===fir && x0<.32 && y0>.35 && u*flip>.31 && v<.22)return
     if(map===fir && x0<.22 && y0<.07 && v<.066 && u*flip>.36)return
@@ -49,24 +62,25 @@ function sprite(map,rect,p,q,width,gain,flip=1,tint=[1,1,1]){
     const k=x+side*y
     if(map.mask[k]<4)return
     const fade=gain*(.78+.22*v)
-    ink(i,j,map.rgb[3*k]*tint[0]*fade,map.rgb[3*k+1]*tint[1]*fade,map.rgb[3*k+2]*tint[2]*fade,map.mask[k]/255)
+    ink(i,j,map.rgb[3*k]*tint[0]*fade,map.rgb[3*k+1]*tint[1]*fade,map.rgb[3*k+2]*tint[2]*fade,map.mask[k]/255,
+      dx,dy,flip*(map.normal[3*k]/127.5-1),map.normal[3*k+1]/127.5-1,map.surface[3*k+1])
   })
 }
 function point(p,q,t){
   return [mix(p[0],q[0],t),mix(p[1],q[1],t)]
 }
 function stem(p,q,w,d,rgb){
-  draw(p,q,w,(i,j,u,v)=>{
+  draw(p,q,w,(i,j,u,v,dx,dy)=>{
     const r=mix(1,d/w,v)
     const a=clamp(w*(r*.5-Math.abs(u)))
     if(a<.01)return
     const k=(1.03+u*.36+noise(i*.115,j*.046)*.097)*pick(.884,1.116)
-    ink(i,j,rgb[0]*k,rgb[1]*k,rgb[2]*k,a)
+    ink(i,j,rgb[0]*k,rgb[1]*k,rgb[2]*k,a,dx,dy,u*1.516/r,(k-1)*.349,207-33*(k-1))
   })
 }
 function blade(p,q,width,bend,color,cut=0){
   const w=width+Math.abs(bend)*2
-  draw(p,q,w,(i,j,u,v)=>{
+  draw(p,q,w,(i,j,u,v,dx,dy)=>{
     const arc=Math.sin(Math.PI*v)
     const x=(u*w-arc*bend)/width
     const r=.5*Math.pow(arc,cut?.42:.678)*(.81+.22*v)
@@ -76,7 +90,9 @@ function blade(p,q,width,bend,color,cut=0){
     const grain=.101*noise(i*.52,j*.35,31)+.071*noise(i*.122,j*.07)
     const vein=.049*Math.sin((Math.abs(x)*2-v*8.01)*6.283)
     const value=(.796+.28*v+grain+vein+.177*rib+(x>0?.063:-.085))
-    ink(i,j,color[0]*value,color[1]*value,color[2]*value,a)
+    const fold=x*.38+.239*Math.tanh(x*29)+.163*Math.sign(x)*rib+vein+.079*Math.cos(v*17.24)
+    ink(i,j,color[0]*value,color[1]*value,color[2]*value,a,dx,dy,fold,vein*1.7+.13*(v-.5),
+      147+25*grain+23*vein+29*rib+14*arc)
   })
 }
 const fir=await source('fir_tree_01/twig_diff','fir_tree_01/twig_alpha')
@@ -254,6 +270,11 @@ for(const build of [conifer,cypress,bay,cycad,filicophyta,moss,broadleaf,reed,ma
   build()
   const i=layers.length
   layers.push({input:colour,raw:{width:side,height:side,channels:4},left:side*(i%cols),top:Math.floor(i/cols)*side})
+  const cell=768
+  const input=await sharp(relief,{raw:{width:side,height:side,channels:3}}).resize(cell,cell).raw().toBuffer()
+  surfaces.push({input,raw:{width:cell,height:cell,channels:3},left:cell*(i%cols),top:Math.floor(i/cols)*cell})
 }
 const output=sharp({create:{width:side*cols,height:side*rows,channels:4,background:{r:0,g:0,b:0,alpha:0}}}).composite(layers)
 console.log(await output.webp({quality:91,alphaQuality:96,smartSubsample:true}).toFile(out+'sprays.webp'))
+const facets=sharp({create:{width:768*cols,height:768*rows,channels:3,background:'#8080ba'}}).composite(surfaces)
+console.log(await facets.webp({quality:92,smartSubsample:true}).toFile(out+'sprays-n.webp'))

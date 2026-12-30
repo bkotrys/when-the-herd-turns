@@ -77,5 +77,12 @@
   ["bark_debris_01/bark_debris_01.bin","Models/gltf/8k/bark_debris_01/bark_debris_01.bin",4869268,"c22b98d6c42741cf9002b237c386d62e10fb90ce11210d974ae179bba9490a17"],
   ["bark_debris_01/textures/bark_debris_01_diff_1k.jpg","Models/jpg/1k/bark_debris_01/bark_debris_01_diff_1k.jpg",967420,"43cd69bf736a3847e09b5454684c0ec5acc20c1d1d5a96401a9bac5be98378bf"],
   ["bark_debris_01/textures/bark_debris_01_nor_gl_1k.jpg","Models/jpg/1k/bark_debris_01/bark_debris_01_nor_gl_1k.jpg",1216990,"ab9ba2ba5c99a1ac56055c3d2a91e986e597e86fc270ebb4ba6707f2fab2ccf6"],
-  ["bark_debris_01/textures/bark_debris_01_arm_1k.jpg","Models/jpg/1k/bark_debris_01/bark_debris_01_arm_1k.jpg",1006457,"14984c21e543b977837200faee33bdf4da8cbe1b7c0019b3f6254cf75dcd7c4c"]
+  ["bark_debris_01/textures/bark_debris_01_arm_1k.jpg","Models/jpg/1k/bark_debris_01/bark_debris_01_arm_1k.jpg",1006457,"14984c21e543b977837200faee33bdf4da8cbe1b7c0019b3f6254cf75dcd7c4c"],
+  ["fir_tree_01/twig_nor_gl.jpg","Models/jpg/1k/fir_tree_01/fir_tree_01_twig_nor_gl_1k.jpg",472604,"d470dc39b1d02bbeba06feb0ad818680ef3c24623b4db597270301a5fb8c9369"],
+  ["fir_tree_01/twig_arm.jpg","Models/jpg/1k/fir_tree_01/fir_tree_01_twig_arm_1k.jpg",407309,"d66c81fc073ee7ea97a76b6da2399769f16944e50ef0e007f09c95619f597c79"],
+  ["island_tree_01/leaves_nor_gl.jpg","Models/jpg/1k/island_tree_01/island_tree_01_leaves_nor_gl_1k.jpg",379443,"07ba461c0c95da4e49a42981766bdb6191d4c3c4d815796c082266dcc3cecdb8"],
+  ["island_tree_01/leaves_arm.jpg","Models/jpg/1k/island_tree_01/island_tree_01_leaves_arm_1k.jpg",489476,"90da3a072dbcb052715b1313b9dbc69a4aa8a09a31a4b3868411a2bb51d72037"],
+  ["fern_02/textures/fern_02_nor_gl_1k.jpg","Models/jpg/1k/fern_02/fern_02_nor_gl_1k.jpg",367222,"45bce132c6e96a0864bc89ab5da51361ab3f4afa83a6669ae499ab5ca811f621"],
+  ["fern_02/textures/fern_02_arm_1k.jpg","Models/jpg/1k/fern_02/fern_02_arm_1k.jpg",280359,"ebfb5d76ce9cbdaec20bcd22dce9b755f0b1b8650ef29ca13555e3e6961025d7"],
+  ["pine_bark/arm.jpg","Textures/jpg/1k/pine_bark/pine_bark_arm_1k.jpg",810100,"1ba20ec25c9f43327d6aa0ea809917854cff553ad7f21fb548e853a5b5ec701a"]
 ]
