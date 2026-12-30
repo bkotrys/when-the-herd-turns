@@ -102,6 +102,7 @@ for test in surfaces reflectance dermis glints transmission rays bounce bark rel
 do
   node "tools/$test.mjs" optics || break
 done
+node tools/visibility.mjs --sweep
 node tools/quality.mjs optics2 --two-samples
 node tools/quality.mjs optics0 --no-msaa
 ```
@@ -120,7 +121,7 @@ node tools/quality.mjs optics0 --no-msaa
 | `penumbra`, `insolation`, `skylight` | Odległość od przeszkody rzucającej cień, ruch cieni chmur, odczyt danych o prześwitach nieba w trójwymiarowej teksturze |
 | `velocity`, `fragments`, `brush` | Przesunięcia szkieletu i skóry, odłamków skorupy, pędów oraz liści przygniecionych krokiem zwierzęcia. Przy nieruchomym obiekcie w nieruchomym powietrzu wynik powinien być bliski zeru |
 | `shutter`, `stability` | Ruch kamery i odbicia, wyłączenie rozmycia przy cięciu i ograniczeniu ruchu, zmienność krawędzi podczas przesunięć o ułamek piksela |
-| `treeline`, `meadow`, `visibility` | Zmianę sylwetki drzew i 13 rodzajów roślin podszytu między poziomami szczegółów. Obraz HDR sceny, odbicia i mapę cieni porównuje się z rysowaniem wszystkich grup obiektów w zasięgu |
+| `treeline`, `meadow`, `visibility` | Zmianę sylwetki drzew i 13 rodzajów roślin podszytu między poziomami szczegółów. Obraz HDR sceny, odbicia i mapę cieni porównuje się z rysowaniem wszystkich grup obiektów w zasięgu. Opcja `--sweep` powtarza porównanie w 17 ujęciach i pięciu warunkach, także nocą, podczas ulewy i przy wysokim stanie rzeki |
 | `terraces` | Porównanie 18 par kadrów przy zmianie siatki gruntu. Przy zablokowanej kamerze sprawdza widok HDR, aktywne odbicia i najbliższą mapę cieni |
 | `terrain-stream` | Wcześniejsze przygotowanie siatek w drugim wątku. Porównanie buforów podczas ruchu i po skoku kamery przy zatrzymanym wątku pomocniczym |
 | `quality` | Wielokrotne przejście przez pięć poziomów jakości, dostępne tryby MSAA, stabilność liczby tekstur i szczegółowość ciała gracza. Dwa ostatnie polecenia ograniczają raportowane możliwości WebGL w próbnej przeglądarce |

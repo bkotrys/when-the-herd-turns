@@ -58,6 +58,11 @@ class Stream extends Instances {
   constructor(parent:T.Object3D,g:T.BufferGeometry,m:T.Material,n:number,cast:boolean,depth?:T.Material,blend=false){
     super(parent,g,m,n,cast,depth)
     this.mesh.layers.set(1)
+    // The stream is already culled per view and is repopulated in world
+    // coordinates. Three would otherwise keep sorting each page using the
+    // centre of the first batch that happened to fill it. A common origin
+    // leaves pages in creation order when two samples have equal depth.
+    this.mesh.boundingSphere=new T.Sphere(new T.Vector3(),Infinity)
     if(blend){
       this.band=new T.InstancedBufferAttribute(new Float32Array(this.max*4),4).setUsage(T.DynamicDrawUsage)
       g.setAttribute('treeBand',this.band)

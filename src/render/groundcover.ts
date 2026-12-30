@@ -8,7 +8,7 @@ import { tinyPlant, type LowPlant } from './duff.ts'
 import { Branches, atlasTile, V, polar, pigment, type Tier } from './botany.ts'
 import type { Leaves } from './leaves.ts'
 import { Batches } from './instances.ts'
-import {cluster,Patch,type Views} from './visibility.ts'
+import {cluster,Cuts,Patch,type Views} from './visibility.ts'
 
 const layers=['cycad','fern','bank','bay','lotus','rush','weed','horsetail','litter','scale','caps','sprout','hanging'] as const
 type Plant=typeof layers[number]
@@ -178,8 +178,11 @@ function geometry(type:Plant,tier:Tier){
 }
 
 const mat=new T.Matrix4(),scale=V(),foodBounds=new T.Box3()
+function envelope(o:Clump){
+  return o.height*(o.plant==='hanging'?4.3:2.79)+.39
+}
 function plantBounds(o:Clump,box:T.Box3){
-  const r=o.height*(o.plant==='hanging'?4.3:2.79)+.39
+  const r=envelope(o)
   box.min.set(o.x-r,o.y-r,o.z-r)
   box.max.set(o.x+r,o.y+r,o.z+r)
   return beds[o.plant][2]*(.894+.23*o.shape)+.71
@@ -390,6 +393,7 @@ export class Groundcover {
   beds:{x:number,z:number,r:number}[]
   sets={} as Record<Plant,Batches[]>
   patch=new T.Group()
+  private cuts=new Cuts()
   previous=V(500,500,500)
   private revision=-1
   lastFood=0
@@ -399,12 +403,14 @@ export class Groundcover {
     this.colonies=new Colonies(habitat,soil)
     this.patches=cluster(this.colonies.grid.buckets,plantBounds)
     this.patch.name='Wet meadows and the understorey'
-    for(const key of layers){
+    for(const [index,key] of layers.entries()){
       const plots:Batches[]=this.sets[key]=[]
       for(const tier of [0,1,2] as const){
         const set=new Batches(this.patch,geometry(key,tier),leaves.fronds,grades[key][tier],true)
         set.mesh.name=key+' '+tier
-        set.mesh.renderOrder=1
+        // Draw nearby shoots first. Keep overflow pages of the same
+        // plant and detail level together, even across a camera cut.
+        set.mesh.renderOrder=1+(tier*layers.length+index)/(3*layers.length)
         plots.push(set)
       }
       for(const [tier,plot] of plots.entries()){
@@ -462,7 +468,12 @@ export class Groundcover {
       if(pose.detail.reach!==this.reach)pose.detail=detail(o,this.reach,pose.detail.plots)
       const {plots,far,near,middle,fade,distant,micro,limit,shadow,visible}=pose.detail
       if(d2>limit)return
-      if(!(mask&visible)&&(!(mask&4)||d2>shadow))return
+      mask&=visible|(d2>shadow?0:4)
+      if(!mask)return
+      // The batch can straddle the camera or the river plane. Keep
+      // off-camera shoots only in the passes that can still see them.
+      if(this.cuts.count)mask=this.cuts.narrow(mask,o.x,o.y,o.z,envelope(o))
+      if(!mask)return
       const d=Math.sqrt(d2)
       let h=pose.height
       if(o.food)h*=.238+.762*o.food.amount/o.food.initial
@@ -494,17 +505,18 @@ export class Groundcover {
         plots[2].select(mask,mat,pose.colour,centre,-middle,distant,vanish)
       }else plots[d<near?0:d<middle?1:2].select(mask,mat,pose.colour,centre,0,1,vanish)
     }
+    this.cuts.count=0
     for(const o of this.colonies.grazing){
       plantBounds(o,foodBounds)
       draw(o,views.mask(foodBounds))
     }
-    for(const patch of this.patches)patch.visit(views,p,draw)
+    for(const patch of this.patches)patch.visit(views,p,draw,this.cuts)
     if(p.y<81){
       const ix=Math.floor(p.x/tileSize),iz=Math.floor(p.z/tileSize)
       for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
         if(i*i+j*j>20)continue
         const local=this.colonies.floor(ix+i,iz+j)
-        local.visit(views,p,draw)
+        local.visit(views,p,draw,this.cuts)
       }
     }
     if(p.y<55){
@@ -512,7 +524,7 @@ export class Groundcover {
       for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
         if(i*i+j*j>20)continue
         const local=this.colonies.duff(ix+i,iz+j)
-        local.visit(views,p,draw)
+        local.visit(views,p,draw,this.cuts)
       }
     }
     for(const key of layers)for(const set of this.sets[key])set.end()

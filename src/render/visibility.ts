@@ -11,6 +11,7 @@ export class Views {
   main=new T.Frustum()
   sun=new T.Frustum()
   mirror=new T.Frustum()
+  waterSide=new T.Plane()
   private matrix=new T.Matrix4()
   private facing=new T.Quaternion()
   private position=new T.Vector3(1e6,1e6,1e6)
@@ -58,6 +59,7 @@ export class Views {
     }
     perspective(this.main,c.fov,c.far)
     if(reflected){
+      this.waterSide.setComponents(0,below?-1:1,0,(below?height:-height)+.39)
       perspective(this.mirror,Math.min(105,c.fov*1.115),c.far)
       for(const plane of this.mirror.planes){
         plane.constant+=2*height*plane.normal.y
@@ -82,6 +84,43 @@ export class Views {
   }
 }
 
+// Keep only planes which slice the patch. A clump fully inside its
+// camera volume has no plane tests left. Divide by the support of a
+// unit cube once so a radius test matches the enclosing AABB exactly.
+export class Cuts {
+  private sides=Array.from({length:19},()=>({x:0,y:0,z:0,w:0,remove:0}))
+  count=0
+  private add(p:T.Plane,b:T.Box3,bit:number){
+    const {x,y,z}=p.normal
+    const {min,max}=b
+    const low=x*(x<0?max.x:min.x)+y*(y<0?max.y:min.y)+z*(z<0?max.z:min.z)
+    if(low+p.constant>=0)return
+    const scale=1/(Math.abs(x)+Math.abs(y)+Math.abs(z))
+    const e=this.sides[this.count++]
+    e.x=x*scale
+    e.y=y*scale
+    e.z=z*scale
+    e.w=p.constant*scale
+    e.remove=~bit
+  }
+  prepare(v:Views,b:T.Box3,mask:number){
+    this.count=0
+    if(mask&1)for(const p of v.main.planes)this.add(p,b,1)
+    if(mask&2){
+      this.add(v.waterSide,b,2)
+      for(const p of v.mirror.planes)this.add(p,b,2)
+    }
+    if(mask&4)for(const p of v.sun.planes)this.add(p,b,4)
+  }
+  narrow(mask:number,x:number,y:number,z:number,r:number){
+    for(let i=0;i<this.count;i++){
+      const e=this.sides[i]
+      if(x*e.x+y*e.y+z*e.z+e.w< -r)mask&=e.remove
+    }
+    return mask
+  }
+}
+
 /** Fixed clumps are collected into spatially compact patches. Test the
  * bounds of an entire patch before reading hundreds of individual plants.
  * Lists retain the original row-major tile order for equal depth ties. */
@@ -97,7 +136,7 @@ export class Patch<T>{
       this.box.union(box)
     }
   }
-  visit(views:Views,p:T.Vector3,draw:(entry:T,mask:number)=>void){
+  visit(views:Views,p:T.Vector3,draw:(entry:T,mask:number)=>void,cuts?:Cuts){
     const {min,max}=this.box
     const x=Math.max(min.x-p.x,p.x-max.x,0)
     const z=Math.max(min.z-p.z,p.z-max.z,0)
@@ -106,6 +145,7 @@ export class Patch<T>{
     if(x*x+y*y+z*z>this.far*this.far)return
     const mask=views.mask(this.box)
     if(!mask)return
+    cuts?.prepare(views,this.box,mask)
     const a=this.items
     for(let i=0;i<a.length;i++)draw(a[i],mask)
   }

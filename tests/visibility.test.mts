@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {Views} from '../src/render/visibility.ts'
+import {Cuts,Views} from '../src/render/visibility.ts'
+import {random} from '../src/math.ts'
 import {Batches} from '../src/render/instances.ts'
 import type {River} from '../src/render/river.ts'
 
@@ -47,6 +48,45 @@ test('camera roll, aspect, sun and water transitions refresh visibility before d
   views.update(c,s,{...water,mirrorWeight:{value:0}})
   assert.equal(views.generation,5)
   assert.equal(views.reflection(point(0,4,-80)),false)
+})
+
+test('only the planes crossing a patch are needed to classify its individual clumps',()=>{
+  const views=new Views(),cuts=new Cuts(),u=random(80622)
+  const sun=new T.DirectionalLight(),camera=new T.PerspectiveCamera(54,16/9,.05,1100)
+  Object.assign(sun.shadow.camera,{left:-37,right:37,top:37,bottom:-37,near:.42,far:222})
+  sun.shadow.camera.updateProjectionMatrix()
+  const patch=new T.Box3(),clump=new T.Box3()
+  let rejected=0,unchanged=0,waterCuts=0,shadowCuts=0
+  for(let i=0;i<60;i++){
+    const level=u()*4-2
+    camera.aspect=.49+u()*2
+    camera.fov=30+u()*61
+    camera.position.set(u()*20-10,level+(i%2?-1:5),u()*18-9)
+    camera.rotation.set(u()-.5,6.28*u(),.8*u()-.4)
+    camera.updateProjectionMatrix()
+    sun.position.set(u()-.5,.09+u()*.4,u()-.5).setLength(111)
+    views.update(camera,sun,{mirrorHeight:{value:level},diving:{value:i%2},
+      mirrorWeight:{value:i%7?1:0}} as River['uniforms'])
+    for(let j=0;j<20;j++){
+      const x=u()*108-54,y=u()*18-6,z=u()*108-54
+      patch.min.set(x-11,y-6,z-11)
+      patch.max.set(x+11,y+6,z+11)
+      const mask=views.mask(patch)
+      cuts.prepare(views,patch,mask)
+      for(let k=0;k<32;k++){
+        const px=x+u()*16-8,py=y+u()*6-3,pz=z+u()*16-8,r=.09+u()*2.9
+        clump.min.set(px-r,py-r,pz-r)
+        clump.max.set(px+r,py+r,pz+r)
+        const result=cuts.narrow(mask,px,py,pz,r)
+        assert.equal(result,views.mask(clump))
+        if(result!==mask)rejected++
+        else if(mask)unchanged++
+        if((mask&2)&&!(result&2))waterCuts++
+        if((mask&4)&&!(result&4))shadowCuts++
+      }
+    }
+  }
+  assert.ok(rejected>5000&&unchanged>5000&&waterCuts>500&&shadowCuts>500)
 })
 
 test('extra pages retain every transform and can be reused after a sparse frame',()=>{

@@ -11,6 +11,12 @@ const positions={
   portrait:[-1.42,2,7.99,-.48,2.33,4.774,44],
   canopy:[9,2,-14,12,7,-19,62],
   spruce:[-17,2.77,-26,-9,.5,-18,53],
+  // Pteranodon, both brachiosaur views and the raptor in the lower
+  // ferns at 8.5, 23.92, 26 and 34 seconds of the performance route.
+  banked:[26.046,18.542,3.474,30.406,16.5,4.823,54.182],
+  whorl:[47.39,12.943,-35.297,52.355,12.355,-35.328,67.989],
+  browsing:[34.402,11.56,-36.205,37.535,10.201,-32.552,51.069],
+  stalking:[31.169,2.296,28.351,26.284,1.244,28.154,54.48],
   east:[-31,9,-16,10,2,6,62],
   lip:[-218,31.12,4,-211,28.5,10,57],
   falls:[-189,18,12,-210,13,6,78],
@@ -20,7 +26,7 @@ const positions={
   flight:[-48,62,99,31,9,10,64]
 }
 await desktop(async ({page:p})=>{
-  const result=await p.evaluate(poses=>{
+  const result=await p.evaluate(({poses,sweep})=>{
     const g=window.game,c=g.lens.camera,w=g.world,t=g.terrain,views=t.views
     const f=t.frame,gl=g.renderer.getContext(),r=g.renderer
     const reference=c.clone()
@@ -30,6 +36,7 @@ await desktop(async ({page:p})=>{
       if(full){
         views.main.intersectsBox=views.sun.intersectsBox=views.mirror.intersectsBox=all
         views.reflection=all
+        t.understorey.cuts.narrow=mask=>mask
       }
       views.generation++
       for(let i=0;i<2;i++)t.update(w,c)
@@ -50,6 +57,7 @@ await desktop(async ({page:p})=>{
         delete views.sun.intersectsBox
         delete views.mirror.intersectsBox
         delete views.reflection
+        delete t.understorey.cuts.narrow
       }
       return {main,reflection,sun,work}
     }
@@ -58,9 +66,10 @@ await desktop(async ({page:p})=>{
       for(let i=0;i<a.length;i+=4)if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2]||a[i+3]!==b[i+3])n++
       return n
     }
-    for(const time of [0,371]){
+    for(const time of (sweep?[0,153,190,371,726]:[0,371])){
       w.time=time
       w.weather.update(time,1/60)
+      if(sweep)w.weather.flood=time===190?.74:time===153?.416:0
       for(const [name,pose] of Object.entries(poses)){
         c.copy(reference)
         if(pose){
@@ -81,7 +90,7 @@ await desktop(async ({page:p})=>{
       }
     }
     return {result,gl:gl.getError()}
-  },positions)
+  },{poses:positions,sweep:process.argv.includes('--sweep')})
   const rows=result.result
   console.table(rows)
   console.log({gl:result.gl,main:rows.reduce((s,q)=>s+q.main,0),reflection:rows.reduce((s,q)=>s+q.reflection,0),
