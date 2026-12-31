@@ -98,7 +98,7 @@ node tools/follow.mjs sideview 123456789
 Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
 
 ```sh
-for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra contacts horizon atmosphere clouds insolation skylight velocity fragments brush fronds shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility terraces terrain-stream quality
+for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra contacts horizon atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility terraces terrain-stream quality
 do
   node "tools/$test.mjs" optics || break
 done
@@ -126,6 +126,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `insolation`, `skylight` | Ruch cieni chmur, odczyt danych o prześwitach nieba w trójwymiarowej teksturze |
 | `atmosphere` | 165 888 składowych światła odczytanych z GPU przy 96 różnych wysokościach słońca. Kontrola energii, kierunku oświetlenia i wygaszenia cieni przy przejściu od dnia do nocy i z powrotem |
 | `horizon` | Odczyt obu map cieni z jednego atlasu. Każde odświeżenie ma zachować poprzednią mapę i odpowiadające jej położenie światła |
+| `dew` | Czy krople rosy zmieniają kierunek odbicia, jasność i szorstkość liści przy dwóch poziomach jakości. Test porównuje ujęcia przy trzech poziomach wilgotności |
 | `fronds` | Kierunek światła na obu stronach liścia w spoczynku, na wietrze i pod naciskiem. Odblask powinien pozostać po oświetlonej stronie. Po ustaniu nacisku wracają pierwotne kierunki powierzchni |
 | `velocity`, `fragments`, `brush` | Przesunięcia szkieletu i skóry, odłamków skorupy, pędów oraz liści przygniecionych krokiem zwierzęcia. Przy nieruchomym obiekcie w nieruchomym powietrzu wynik powinien być bliski zeru |
 | `shutter`, `stability` | Ruch kamery i odbicia, wyłączenie rozmycia przy cięciu i ograniczeniu ruchu, zmienność krawędzi podczas przesunięć o ułamek piksela |

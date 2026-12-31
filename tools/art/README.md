@@ -13,7 +13,7 @@ node --experimental-strip-types tools/art/prepare.mjs --offline
 Pierwszy przebieg skryptu pobierze około 86 MB oryginałów z Poly Haven do `.cache/haven`. Sprawdzi rozmiar i sumę SHA-256 z [listy źródeł](sources.json). Drugi zastąpi przygotowane pliki w `public/valley`. Pojedyncze wywołanie bez opcji wykona oba kroki. Opcja `--check` pomija przetwarzanie, a `--offline` wyłącza pobieranie.
 
 - `floor.mjs` pakuje dziewięć podłoży i oświetlenie otoczenia. Każde podłoże ma własny zakres wysokości. Mapa `heights.webp` zachowuje te dane osobno do chwili połączenia z mapą normalnych i szorstkości w grze. Wywołuje `timber.mjs`, który przygotowuje kolor i wypukłości kory w rozdzielczości 2048 × 2048.
-- `leaves.mjs` tworzy atlas z fragmentów roślin i proceduralnie rysowanych liści.
+- `leaves.mjs` tworzy atlas z fragmentów roślin i proceduralnie rysowanych liści. Podczas generowania obraca wypukłości zgodnie z kierunkiem listków paproci. `understorey.mjs` wypełnia pozostałe miejsce w polu trzcin osobnymi próbkami łodygi i kłosa skrzypu, trzonu, blaszek oraz kapelusza grzyba. Granice próbek i marginesy obu map określa `src/render/understorey-maps.ts`.
 - `relief.mjs` przygotowuje poziomy szczegółowości drewna, skał i korzeni oraz ich mapy powierzchni.
 
 Źródła, autorów i zmiany opisuje [CREDITS.md](../../CREDITS.md).

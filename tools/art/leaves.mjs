@@ -1,3 +1,4 @@
+import {understorey} from './understorey.mjs'
 import sharp from 'sharp'
 import {random,noise,clamp,mix} from '../../src/math.ts'
 
@@ -267,6 +268,7 @@ function reed(){
     const col=[95*value,121*value,69*value]
     blade(p,tip,121,pick(-29,29),col,1)
   }
+  understorey(ink)
 }
 function marsh(){
   for(let i=0;i<33;i++){

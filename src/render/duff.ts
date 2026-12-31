@@ -1,5 +1,6 @@
+import {plantUV} from './understorey-maps.ts'
 import { random, TAU } from '../math.ts'
-import { Branches, atlasTile, pigment, polar, V, type Tier } from './botany.ts'
+import { Branches, pigment, polar, V, type Tier, type Vec } from './botany.ts'
 
 /** Geometry in the lowest 30 cm, visible between the taller shoots. The
  * drooping ends of the leaves are nearly stationary under the branches. */
@@ -54,28 +55,60 @@ export function tinyPlant(type:LowPlant,tier:Tier){
       }
     }
   }else{
-    // Round, stipitate fruiting bodies with an undercut rim. The colour of
-    // the gills comes from the same material as the stem under a different tint.
-    const [tu,tv]=atlasTile(7,.5,.5)
     for(let j=0;j<7;j++){
       const angle=j*2.397
       const radius=.058*(1-j/9)+.013*u()
       const p=polar(angle,.082*Math.sqrt(j),-.018)
       const tip=p.clone().add(polar(angle,.019,radius*1.991))
       if(tier===2&&j>4||tier===1&&j>5)continue
-      const stalk=pigment(2.412,1.89,1.261,1.963)
-      const hat=pigment(1.83,2.22+u()*.486,.812,.529)
-      const sides=near?8:tier===1?5:4
-      g.limb([p,tip],[radius*.253,radius*.151],sides,stalk,0)
-      const rim=tip.clone().add(V(0,-radius*.117,0))
-      g.limb([tip,rim],[radius*.14,radius],sides,stalk,0)
-      g.limb([rim,tip.clone().add(V(0,radius*.326,0)),tip.clone().add(V(0,radius*.511,0))],
-        [radius,radius*.67,.001],sides,hat,0)
-    }
-    for(let i=0;i<g.texcoords.length;i+=2){
-      g.texcoords[i]=tu
-      g.texcoords[i+1]=tv
+      fruit(g,p,tip,radius,tier,j,u())
     }
   }
   return g.build()
+}
+
+// Follow the section from the stem across the gills and around the
+// rolled edge of the cap. Duplicate the rim only at the two UV charts.
+// The irregular outline, tilt and surface normals match across it.
+function fruit(g:Branches,p:Vec,tip:Vec,r:number,tier:Tier,seed:number,tone:number){
+  const n=tier===0?20:tier===1?10:6
+  const phi=seed*1.813,age=.5+.46*Math.cos(phi)
+  const base=tip.clone().lerp(p,.51).add(polar(phi,.071*r))
+  g.stalk('stem',[p,base,tip],[.238*r,.139*r,.158*r],tier===0?11:6,pigment(1.91,1.12,1.,.876),0)
+  const fat=.826+.224*age
+  const rise=.776+.232*(1.-age)
+  const cap=pigment(1.291+.84*tone,1.128,1.08+.261*age,.766+.249*age)
+  const fins=pigment(1.447,1.08,1,.85)
+  // Radius, height from the collar, position on the texture.
+  const profile=[
+    [.123,-.039,0],[.433,-.117,.326],[.894,-.192,.891],[.984,-.186,1],
+    [1,-.128,.074],[.946,.116,.274],[.769,.371,.48],
+    [.572,.543,.65],[.311,.614,.802],[.123,.628,.91],[0,.62,1]
+  ]
+  function sample(i:number,j:number){
+    const a=TAU*(j%n)/n
+    const [x,y]=profile[i]
+    const flute=.036*Math.sin(a*3+phi)+.016*Math.cos(a*7-phi)
+    const w=x*fat*(1+flute)
+    const arc=y*rise+w*(.107*Math.sin(a+phi)+flute*.918*x)
+    return tip.clone().add(polar(a,w*r,arc*r))
+  }
+  const rings=tier===0?[0,1,2,3,4,5,6,7,8,9,10]:tier===1?[0,1,3,4,5,7,8,10]:[0,3,5,7,10]
+  for(const top of [false,true]){
+    const rows=rings.filter(i=>top?i>=3:i<=3)
+    const from=g.positions.length/3
+    for(const [row,i] of rows.entries())for(let j=0;j<=n;j++){
+      const pos=sample(i,j)
+      const along=sample(Math.min(10,i+1),j).sub(sample(Math.max(0,i-1),j))
+      const around=sample(i,j+1).sub(sample(i,j+n-1))
+      const normal=i===10?V(0,1,0):around.cross(along).normalize()
+      const v=top&&i===3?0:profile[i][2]
+      const [u0,v0]=plantUV(top?'cap':'gills',j/n,v)
+      g.point(pos,normal,u0,v0,top?cap:fins,0,0)
+      if(!row||!j)continue
+      const k=from+row*(n+1)+j,l=k-n-1
+      g.indices.push(l-1,l,k-1)
+      if(i!==10)g.indices.push(k-1,l,k)
+    }
+  }
 }

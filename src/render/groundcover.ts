@@ -5,7 +5,7 @@ import { cover, Grid, type Food, type Habitat } from '../sim/habitat.ts'
 import { nestRadius } from '../sim/broods.ts'
 import { trail, type Soil } from './soil.ts'
 import { tinyPlant, type LowPlant } from './duff.ts'
-import { Branches, atlasTile, V, polar, pigment, type Tier } from './botany.ts'
+import { Branches, V, polar, pigment, type Tier } from './botany.ts'
 import type { Leaves } from './leaves.ts'
 import { Batches } from './instances.ts'
 import {cluster,Cuts,Patch,type Views} from './visibility.ts'
@@ -116,8 +116,7 @@ function geometry(type:Plant,tier:Tier){
         g.frond(4,base,tip,mid?.38:.459,.044,k*.736,pigment(.961),mid?2:1,0)
         continue
       }
-      const first=g.texcoords.length
-      g.limb([base,base.clone().lerp(tip,.46),base.clone().lerp(tip,.8),tip],
+      g.stalk('culm',[base,base.clone().lerp(tip,.46),base.clone().lerp(tip,.8),tip],
         [.018,.015,.013,.009],5,color,.035)
       if(k%2===0){
         const start=g.colours.length/3
@@ -126,7 +125,7 @@ function geometry(type:Plant,tier:Tier){
         const neck=tip.clone().addScaledVector(axis,length)
         const widths=[.009,.019,.016,.024,.021,.024,.022,.021,.019,.015,.013,.004]
         const path=widths.map((_,i)=>tip.clone().lerp(neck,i/(widths.length-1)))
-        g.limb(path,widths,8,pigment(.96,1.63,.823,.377),.035,.059)
+        g.stalk('cone',path,widths,8,pigment(.991,1.11,.946,.621),.035,.059)
         for(let i=start;i<g.colours.length/3;i++){
           const r=Math.floor((i-start)/9),j=(i-start)%9
           const light=(r%2?.861:1.04)*(.799+.312*Math.cos(j*2.356+r*1.12))
@@ -134,12 +133,6 @@ function geometry(type:Plant,tier:Tier){
           g.colours[i*3+1]*=light*(.856+.237*r/11)
           g.colours[i*3+2]*=light*(.674+.531*r/11)
         }
-      }
-      // Pin the reed swatch to the same full-opacity texel all around the cone.
-      const [tu,tv]=atlasTile(7,.5,.5)
-      for(let i=first;i<g.texcoords.length;i+=2){
-        g.texcoords[i]=tu
-        g.texcoords[i+1]=tv
       }
       for(let i=0;i<9;i++){
         const t=i/11+.13

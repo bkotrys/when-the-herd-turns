@@ -1,3 +1,4 @@
+import {plantUV,type Panel} from './understorey-maps.ts'
 import * as T from 'three'
 import { clamp, mix, TAU } from '../math.ts'
 
@@ -74,6 +75,17 @@ export class Branches {
           this.indices.push(l-1,l,k-1,k-1,l,k)
         }
       }
+    }
+  }
+
+  /** Keep a unique tangent direction all around an opaque stem. */
+  stalk(panel:Panel,path:Vec[],radii:number[],sides:number,colour:Vec,stiffness:number,flutes=0){
+    let k=this.texcoords.length
+    this.limb(path,radii,sides,colour,stiffness,flutes)
+    for(let i=0;i<path.length;i++)for(let j=0;j<=sides;j++){
+      const uv=plantUV(panel,j/sides,i/(path.length-1))
+      this.texcoords[k++]=uv[0]
+      this.texcoords[k++]=uv[1]
     }
   }
 

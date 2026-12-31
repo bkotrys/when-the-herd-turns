@@ -103,6 +103,7 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
     // mirrored leaf. Changing the winding only reverses its normal.
     float orientation=ux.x*uy.y-ux.y*uy.x<.0?-1.:1.;
     vec3 vein=orientation*(dFdy(location)*ux.x-dFdx(location)*uy.x);
+    vec3 blade=dFdx(location)*uy.y-dFdy(location)*ux.y;
     vec3 lengthwise=vein-n*dot(n,vein);
     // The attachment of a stem can collapse to one UV. In that case
     // both tangent axes vanish and the geometric detail stays intact.
@@ -158,6 +159,8 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
     // The top-left cell is a spray of narrow, round needles. A frond
     // elsewhere in the atlas has an actual broad front and back.
     bool needles=leafUV.x<.333333&&leafUV.y>.666667;
+    // The solid stalks and fungi occupy a reserved strip in the reed cell.
+    bool solid=leafUV.y<.333333&&leafUV.x>.48&&leafUV.x<.666667;
     float rough=.687;
     if(grain>.001){
       vec3 facets=textureGrad(bladeFacets,leafUV,ux,uy).rgb;
@@ -167,9 +170,51 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
       rough=mix(rough,.293+.513*facets.b,grain);
     }
     float footprint=max(length(ux),length(uy))*2304.;
-    rough=clamp(rough-.246*wet*grain+.132*smoothstep(1.,8.,footprint),.249,.927);
+    // Preserve the scanned colour above the texel scale. Features finer
+    // than a texel belong to the same material frame, so the microtexture
+    // moves with the leaf as the stalk bends under the animal.
+    float pores=1.-smoothstep(.31,1.58,footprint);
+    if(pores>.01){
+      vec2 magnify=vec2(23.,17.);
+      vec4 micro=textureGrad(worldNoise,leafUV*magnify,ux*magnify,uy*magnify)-.5;
+      float detail=pores*(solid?1.:.631);
+      base*=1.+detail*(.269*micro.r+.491*micro.b);
+      rough+=detail*(.077*micro.r+.174*micro.b);
+      n=normalize(n+tangentFrame*vec3(micro.rb*(detail*.147),.0));
+    }
+    // A cap of water changes the local normal, Fresnel term, roughness
+    // and recorded reflection together. Small drops fade with coverage.
+    float dew=.0;
+    if(dist<8.71&&wet>.07){
+      vec2 cells=vec2(164.,229.);
+      vec2 grid=leafUV*cells;
+      float seed=texelFetch(worldNoise,ivec2(clamp(floor(grid),vec2(.0),vec2(383.))),0).r;
+      if(seed>.834){
+        vec2 centre=vec2(.19+.62*fract(seed*93.21),.21+.58*fract(seed*51.17));
+        // Undo elongation by the UV chart before placing a spherical
+        // cap on the physical blade. The common UV Jacobian cancels.
+        vec2 scale=vec2(length(blade)*cells.y,length(vein)*cells.x);
+        vec2 axes=clamp(scale*inversesqrt(max(1.e-30,scale.x*scale.y)),.739,1.481);
+        float radius=(.057+.117*fract(seed*114.44))*wet;
+        vec2 local=(fract(grid)-centre)*axes/radius;
+        float d2=dot(local,local);
+        float span=max(.00001,max(length(ux*cells*axes),length(uy*cells*axes)))/radius;
+        float coverage=(1.-smoothstep(.92-span,1.+span,d2))*(1.-smoothstep(.51,2.1,span));
+        dew=coverage*(1.-smoothstep(4.31,8.71,dist));
+        if(dew>.001){
+          vec3 slope=tangentFrame*vec3(local*(gl_FrontFacing?.959:-.959),.0);
+          vec3 film=normalize(slope+n*sqrt(max(.08,1.-d2*.92)));
+          n=normalize(mix(n,film,dew));
+          rough=mix(rough,.147+.246*min(1.,span),dew);
+          float caustic=max(.0,dot(slope,-sunDirection));
+          base*=1.+dew*(.341-.823*min(1.37,d2)+caustic*caustic*1.03);
+        }
+      }
+    }
+    rough=clamp(rough-.246*wet*grain*(1.-dew)+.132*smoothstep(1.,8.,footprint),.249,.927);
     vec3 nx=dFdx(n),ny=dFdy(n);
     float variance=min(.047,.096*(dot(nx,nx)+dot(ny,ny)));
+    variance*=1.-.84*dew;
     if(needles)variance+=.071;
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     vec3 outward=gl_FrontFacing?n:-n;
@@ -183,15 +228,21 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
     float bright=max(.0,d);
     vec3 diffuse=base*colour;
     vec3 transmission=vec3(1.16,1.12,.582)*(.101+.591*back+.594*forward);
+    if(solid){
+      bool fungus=leafUV.x>.574&&leafUV.y<.234;
+      // Thin, pale flesh diffuses light around the underside of the cap.
+      // The more opaque spore cones and hollow stalks transmit less.
+      transmission*=fungus?vec3(.348,.272,.17):vec3(.201,.217,.151);
+    }
     vec3 direct=(vec3(.106+.841*bright)+transmission*.697)*sunPower*sun*.31831;
     // Both sides of the leaf receive light. Opposite-side light passes
     // through the chlorophyll and is biased towards green and amber.
     vec4 sky=valleyLight(location);
     vec3 shade=indirectLight(bentSky(outward,sky));
     vec3 thin=mix(indirectUpper,indirectLower,top)+mix(zenith*.38,horizon*.214,top);
-    vec3 ambient=shade*.82*skyTint(outward,sky)+thin*vec3(.318,.374,.219)*skyTint(-outward,sky);
+    vec3 ambient=shade*.82*skyTint(outward,sky)+thin*vec3(.318,.374,.219)*skyTint(-outward,sky)*(solid?.35:1.);
     vec3 col=diffuse*(ambient+direct)*(1.-wet*.138);
-    float f0=mix(.029,.022,wet);
+    float f0=mix(mix(.029,.022,wet),.02037,dew);
     float lobe=directGGX(outward,eye,sunDirection,rough,f0);
     if(!needles){
       float support=max(.0,dot(plane,sunDirection));
@@ -219,26 +270,15 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
         float visible=clamp(1.+dot(plane,r),.0,1.);
         f*=visible*visible;
       }
-      col=col*(1.-f)+radiance(r,rough)*skySpecular(r,sky,rough)*f;
-    }
-    if(dist<8.71&&wet>.07){
-      vec2 beadUV=leafUV*vec2(164.,229.);
-      vec2 index=floor(beadUV);
-      float seed=texture2D(worldNoise,(index+.5)/384.).r;
-      vec2 droplet=(fract(beadUV)-vec2(.17+.62*seed,.23+.58*fract(seed*51.17)))*vec2(.917,1.06);
-      float radius=(.041+.124*fract(seed*114.44))*wet;
-      vec2 track=droplet/max(.0001,radius);
-      float d2=dot(track,track);
-      if(d2<1.&&seed>.834){
-        float lens=pow(max(.0,1.-d2),.42);
-        vec2 shift=track+vec2(.22,-.41);
-        float glint=exp(-19.*dot(shift,shift));
-        vec3 crystal=col*(1.17-.52*d2)+.18*zenith*skyTint(outward,sky)*lens;
-        crystal+=(horizon*.54*skyTint(outward,sky)+sunPower*sun*.81)*glint;
-        float span=max(length(ux*vec2(164.,229.)),length(uy*vec2(164.,229.)));
-        float coverage=smoothstep(.22,1.22,radius/max(.0001,span));
-        col=mix(col,crystal,coverage*wet*(1.-smoothstep(4.31,8.71,dist)));
+      vec3 environment=radiance(r,rough);
+      if(dew>.0){
+        vec3 air=mix(horizon*1.53,zenith*2.73,smoothstep(.04,.65,r.y));
+        float uncovered=smoothstep(-.156,.471,r.y);
+        float beam=pow(clamp(dot(r,sunDirection),.0,1.),113.)*smoothstep(.0,.121,dot(plane,sunDirection));
+        air+=sunPower*sun*.54*beam;
+        environment=mix(environment,air,uncovered*dew*.81);
       }
+      col=col*(1.-f)+environment*skySpecular(r,sky,rough)*f;
     }
     float water=location.y-(location.x< -213.?29.:.0)-moisture.z;
     col*=.626+.374*smoothstep(-.11,.217,water);
