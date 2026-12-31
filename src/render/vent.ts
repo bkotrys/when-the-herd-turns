@@ -45,8 +45,8 @@ const fragmentShader=skyParams+probe+`
       vec2 d=p.xz-bend;
       if(dot(d,d)>stem*stem*5.2)continue;
       vec3 where=(p-weather)*.00417+vec3(.511,.137,.941);
-      vec4 puff=texture(densityVolume,where);
-      vec4 shreds=texture(densityVolume,where*2.114+vec3(.033,-sec*.00267,.411)+puff.gba*.079);
+      vec4 puff=textureLod(densityVolume,where,.0);
+      vec4 shreds=textureLod(densityVolume,where*2.114+vec3(.033,-sec*.00267,.411)+puff.gba*.079,.0);
       d+=stem*(puff.gb-.5)*1.61;
       float r=length(d)/stem;
       float noise=puff.r*.491+puff.g*.21+shreds.a*.182+shreds.g*.117;

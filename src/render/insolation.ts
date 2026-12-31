@@ -16,21 +16,23 @@ const cast=axes+`
   uniform vec3 sunDirection;
 `+deck+`
   void main(){
-    float storm=airClock.z;
-    float h=max(.064,sunDirection.y);
+    float h=sunDirection.y;
+    if(h<.016){
+      gl_FragColor=vec4(1.);
+      return;
+    }
     vec3 surface=((screen.x-.5)*beamEast+(screen.y-.5)*beamUp)*${span}.;
     vec3 bottom=cloudBase(surface,sunDirection,h);
-    vec3 stride=sunDirection*(14.4/h);
-    float threshold=.693-.185*storm;
+    float threshold=cloudThreshold();
+    vec3 shell=cloudShell(surface,sunDirection,h);
     float optical=.0;
-    for(int i=0;i<12;i++){
-      float f=float(i)+.5;
+    for(int i=0;i<cloudLimit;i++){
       vec3 uv;
-      float edge;
-      optical+=cloudMass(bottom+stride*f,f/12.,threshold,uv,edge);
+      float z;
+      optical+=parcel(bottom,sunDirection,h,threshold,shell,uv,z);
+      if(z>=1.||optical>opaqueDepth)break;
     }
-    float path=mix(1.,1.4,storm)*min(3.,1./h);
-    float through=exp(-optical*path*.617);
+    float through=exp(-optical);
     float visible=mix(1.,through,cloudRange(sunDirection.y));
     gl_FragColor=vec4(vec3(visible),1.);
   }
@@ -41,12 +43,12 @@ export const cloudLookup=`
   #define SOLAR_FIELD
   ${axes}
   uniform highp sampler2D beamMap;
-  uniform vec2 beamFilter;
+  uniform float beamFilter;
   float cloudSun(vec3 world){
     vec2 uv=vec2(dot(world,beamEast),dot(world,beamUp))/${span}.;
-    float trans=textureLod(beamMap,uv+.5,beamFilter.x).x;
+    float trans=textureLod(beamMap,uv+.5,beamFilter).x;
     float edge=smoothstep(.42,.5,max(abs(uv.x),abs(uv.y)));
-    return mix(1.,trans,beamFilter.y*(1.-edge));
+    return mix(trans,1.,edge);
   }
   #endif
 `
@@ -65,7 +67,7 @@ export class Insolation {
     beamMap:{value:this.field.texture},
     beamEast:{value:new T.Vector3()},
     beamUp:{value:new T.Vector3()},
-    beamFilter:{value:new T.Vector2()}
+    beamFilter:{value:0}
   }
   quad=pass(cast,{...this.params})
   private previous=-1
@@ -97,8 +99,8 @@ export class Insolation {
     beamUp.value.crossVectors(dir,beamEast.value)
     // Project the solar diameter at the middle of the deck onto the
     // shadow plane. At a low elevation a much broader cone is visible.
-    const diameter=.0093*400/Math.max(.064,dir.y)
-    beamFilter.value.set(Math.max(0,Math.log2(diameter*side/span)),.76)
+    const diameter=.0093*432.4/Math.max(.016,dir.y)
+    beamFilter.value=Math.max(0,Math.log2(diameter*side/span))
     const target=r.getRenderTarget()
     r.setRenderTarget(this.field)
     r.render(this.quad,c)

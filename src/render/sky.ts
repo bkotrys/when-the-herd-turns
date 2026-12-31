@@ -2,42 +2,13 @@ import * as T from 'three'
 import { skyField, SkyLight } from './skylight.ts'
 import { Penumbra } from './penumbra.ts'
 import { cloudLookup, Insolation } from './insolation.ts'
-import { density, clouds } from './clouds.ts'
+import { clouds } from './clouds.ts'
+import type {weatherMaps} from './weather-maps.ts'
 import { Range, rangeShader } from './range.ts'
 import { Radiance } from './radiance.ts'
 import { Atmosphere, clearAir } from './atmosphere.ts'
-import { clamp, hash, mix, smooth } from '../math.ts'
+import { mix, smooth } from '../math.ts'
 import type { World } from '../sim/world.ts'
-
-// R is a continuously filtered random field. The other channels are periodic
-// turbulence at different scales, shared by moss, clouds, wind and sediment.
-function turbulence(){
-  const n=384
-  const pixels=new Uint8Array(n*n*4)
-  const field=(x:number,y:number,r:number,seed:number)=>{
-    const u=x*r,v=y*r,i=u|0,j=v|0
-    const a=smooth(0,1,u-i),b=smooth(0,1,v-j)
-    const ii=(i+1)%r,jj=(j+1)%r
-    return mix(mix(hash(i,j,seed),hash(ii,j,seed),a),mix(hash(i,jj,seed),hash(ii,jj,seed),a),b)
-  }
-  for(let i=0;i<n*n;i++){
-    const x=i%n,y=Math.floor(i/n)
-    const u=x/n,v=y/n
-    const k=field(u,v,17,75),fine=field(u,v,93,15)
-    const rough=field(u,v,46,89)
-    pixels[i*4]=Math.floor(hash(x,y,6)*256)
-    pixels[i*4+1]=Math.floor(clamp(.51*field(u,v,6,104)+.246*k+.166*rough+.078*fine)*255)
-    pixels[i*4+2]=Math.floor((fine*.698+rough*.302)*255)
-    pixels[i*4+3]=Math.floor((k*.69+rough*.31)*255)
-  }
-  const map=new T.DataTexture(pixels,n,n,T.RGBAFormat)
-  map.wrapS=map.wrapT=T.RepeatWrapping
-  map.generateMipmaps=true
-  map.magFilter=T.LinearFilter
-  map.minFilter=T.LinearMipmapLinearFilter
-  map.needsUpdate=true
-  return map
-}
 
 export const skyParams=rangeShader+cloudLookup+skyField+`
 uniform sampler2D worldNoise;
@@ -138,7 +109,7 @@ vec3 skyView(vec3 dir){
     float star=smoothstep(.991,1.,activeStar)*exp(-27.*dot(fract(cells)-.5,fract(cells)-.5));
     colour+=vec3(.55,.713,.967)*star*(1.-over)*smoothstep(.02,.36,up)*(1.-light*3.);
   }
-  return cloudsAbove(dir,colour+vec3(.31,.43,.72)*airClock.w*(.2+.63*over));
+  return cloudsAbove(cameraPosition,dir,colour+vec3(.31,.43,.72)*airClock.w*(.2+.63*over));
 }
 `
 
@@ -195,8 +166,8 @@ export class Sky {
     ...this.skylight.params,
     ...this.penumbra.params,
     ...this.range.uniforms,
-    worldNoise:{value:turbulence()},
-    densityVolume:{value:density()},
+    worldNoise:{value:new T.DataTexture()},
+    densityVolume:{value:new T.Data3DTexture()},
     sunDirection:{value:new T.Vector3()},
     sunDisk:{value:1},
     sampleCount:{value:4},
@@ -226,7 +197,30 @@ export class Sky {
     lamp.shadow.camera.updateProjectionMatrix()
     scene.add(makeSky(this),lamp,lamp.target,this.fill)
     scene.background=new T.Color('#85a5b4')
-    this.ready=Promise.all([this.radiance.load(renderer,scene),this.air.load(renderer)]).then(()=>{})
+    this.ready=Promise.all([this.radiance.load(renderer,scene),this.air.load(renderer),this.weather(renderer)]).then(()=>{})
+  }
+
+  // Keep the texture objects shared by every material. Only generate the
+  // periodic fields once, away from the render thread during model loading.
+  private async weather(renderer:T.WebGLRenderer){
+    const maps=await new Promise<ReturnType<typeof weatherMaps>>((resolve,reject)=>{
+      const task=new Worker(new URL('./weather-worker.ts',import.meta.url),{type:'module'})
+      task.onerror=e=>{task.terminate();reject(e)}
+      task.onmessage=({data})=>{task.terminate();resolve(data)}
+    })
+    const noise=this.params.worldNoise.value,volume=this.params.densityVolume.value
+    noise.image=maps.noise
+    volume.image=maps.density
+    volume.wrapR=T.RepeatWrapping
+    for(const field of [noise,volume]){
+      field.wrapS=field.wrapT=T.RepeatWrapping
+      field.generateMipmaps=true
+      field.magFilter=T.LinearFilter
+      field.minFilter=T.LinearMipmapLinearFilter
+      field.unpackAlignment=1
+      field.needsUpdate=true
+      renderer.initTexture(field)
+    }
   }
 
   update(w:World,camera:T.PerspectiveCamera){

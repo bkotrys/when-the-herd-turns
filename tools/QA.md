@@ -98,7 +98,7 @@ node tools/follow.mjs sideview 123456789
 Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
 
 ```sh
-for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra contacts horizon atmosphere insolation skylight velocity fragments brush shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility terraces terrain-stream quality
+for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra contacts horizon atmosphere clouds insolation skylight velocity fragments brush shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility terraces terrain-stream quality
 do
   node "tools/$test.mjs" optics || break
 done
@@ -122,6 +122,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `water`, `photometry` | Współczynniki Fresnela po obu stronach wody, całkowite wewnętrzne odbicie, geometria odbitej kamery, rozkład poświaty i czas reakcji ekspozycji |
 | `penumbra` | Zgodność porównania głębokości z odległością od przeszkody. Dla lądu i wody sprawdza półcień między 10 a 90% światła w odległości od 25 cm do 123 m oraz całkowity ubytek światła pod wąską przeszkodą |
 | `contacts` | Mapy kontaktu i fal we wspólnej teksturze. Każdy zapis i ponowne czyszczenie sąsiedniego obszaru porównuje z osobnymi obrazami o tej samej rozdzielczości |
+| `clouds` | Zgodność widocznej chmury i rzucanego cienia w 12 warunkach pogodowych i porach dnia. Przesunięcie obserwatora wzdłuż promienia powinno dać tę samą przepuszczalność światła w obu widokach. Test mierzy także poziome pasy na niebie po 0 i 305 sekundach |
 | `insolation`, `skylight` | Ruch cieni chmur, odczyt danych o prześwitach nieba w trójwymiarowej teksturze |
 | `atmosphere` | 165 888 składowych światła odczytanych z GPU przy 96 różnych wysokościach słońca. Kontrola energii, kierunku oświetlenia i wygaszenia cieni przy przejściu od dnia do nocy i z powrotem |
 | `horizon` | Odczyt obu map cieni z jednego atlasu. Każde odświeżenie ma zachować poprzednią mapę i odpowiadające jej położenie światła |
