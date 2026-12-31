@@ -136,6 +136,7 @@ export const plantMotion=`
     return vec3(.0);
   }
   #endif
+  vec3 bendOffset;
   vec3 bendPlant(vec3 local){
     mat4 plant=modelMatrix;
     #ifdef USE_INSTANCING
@@ -186,6 +187,7 @@ export const plantMotion=`
         vPreviousShift=(point-world)+(before-offset);
       }
     #endif
+    bendOffset=offset;
     return local+(offset*basis)/max(vec3(.00001),scale2);
   }
 `

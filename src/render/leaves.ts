@@ -33,6 +33,7 @@ const vary=`
   varying vec3 colour;
   varying vec3 location;
   varying vec3 face;
+  varying vec3 bend;
   varying float tip;
 `
 const blades=wind+vary+`
@@ -40,6 +41,7 @@ const blades=wind+vary+`
   #include <shadowmap_pars_vertex>
   void main(){
     vec3 moved=bendPlant(position);
+    bend=bendOffset;
     leafUV=uv;
     colour=color;
     #ifdef USE_INSTANCING_COLOR
@@ -66,8 +68,6 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
   #include <common>
   #include <packing>
   #include <shadowmap_pars_fragment>
-  #define USE_NORMALMAP_TANGENTSPACE
-  #include <normalmap_pars_fragment>
   uniform sampler2D spray;
   uniform sampler2D bladeFacets;
   uniform float sampleCount;
@@ -89,9 +89,26 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
   }
   void main(){
     vec4 leaf=texture2D(spray,leafUV);
+    vec3 plane=normalize(cross(dFdx(location),dFdy(location)));
     vec2 ux=dFdx(leafUV),uy=dFdy(leafUV);
-    vec3 n=normalize(face);
-    mat3 tangentFrame=getTangentFrame(location,n,leafUV);
+    // Transport the original smooth normals with the actual change of
+    // tangent plane when wind, a foot or a browsing neck bends the leaf.
+    vec3 rest=location-bend;
+    vec3 before=normalize(cross(dFdx(rest),dFdy(rest)));
+    vec3 turn=cross(before,plane);
+    vec3 swing=cross(turn,face);
+    vec3 n=normalize(face+swing+cross(turn,swing)/max(.0001,1.+dot(before,plane)));
+    // Resolve the physical vein axis from the texture parameterisation.
+    // The second side shares both axes with the front, even on a
+    // mirrored leaf. Changing the winding only reverses its normal.
+    float orientation=ux.x*uy.y-ux.y*uy.x<.0?-1.:1.;
+    vec3 vein=orientation*(dFdy(location)*ux.x-dFdx(location)*uy.x);
+    vec3 lengthwise=vein-n*dot(n,vein);
+    // The attachment of a stem can collapse to one UV. In that case
+    // both tangent axes vanish and the geometric detail stays intact.
+    lengthwise*=inversesqrt(max(1.e-24,dot(lengthwise,lengthwise)));
+    vec3 across=cross(lengthwise,n)*(gl_FrontFacing?orientation:-orientation);
+    mat3 tangentFrame=mat3(across,lengthwise,n);
     vec3 v=cameraPosition-location;
     float dist=length(v);
     float cutoff=mix(.454,.286,smoothstep(12.,86.,dist));
@@ -156,6 +173,7 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
     if(needles)variance+=.071;
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     vec3 outward=gl_FrontFacing?n:-n;
+    float horizonView=dot(eye,outward);
     outward=normalize(outward+eye*max(.0,.052-dot(eye,outward)));
     float sun=canopyLight()*cloudSun(location);
     float top=clamp(.53+.47*outward.y,.0,1.);
@@ -175,6 +193,12 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
     vec3 col=diffuse*(ambient+direct)*(1.-wet*.138);
     float f0=mix(.029,.022,wet);
     float lobe=directGGX(outward,eye,sunDirection,rough,f0);
+    if(!needles){
+      float support=max(.0,dot(plane,sunDirection));
+      float exposed=min(1.,support/max(.094,bright));
+      float visible=clamp(horizonView/max(.07,.67*dot(plane,eye)),.0,1.);
+      lobe*=exposed*visible;
+    }
     col+=sunPower*sun*min(.371,lobe)*(.47+min(.26,tip));
     if(grain>.001){
       vec3 r=reflect(-eye,outward);
@@ -191,6 +215,10 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
         incidence=mix(incidence,bundle,.797);
       }
       float f=specularWeight(incidence,rough,f0)*grain;
+      if(!needles){
+        float visible=clamp(1.+dot(plane,r),.0,1.);
+        f*=visible*visible;
+      }
       col=col*(1.-f)+radiance(r,rough)*skySpecular(r,sky,rough)*f;
     }
     if(dist<8.71&&wet>.07){

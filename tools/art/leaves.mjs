@@ -53,6 +53,7 @@ function draw(p,q,width,fill){
 }
 function sprite(map,rect,p,q,width,gain,flip=1,tint=[1,1,1]){
   const [x0,y0,x1,y1]=rect
+  const twist=map===fern?noise(p[1]*.162,q[0]*.046,865)*.51:0
   draw(p,q,width,(i,j,u,v,dx,dy)=>{
     if(map===fir && x0>.61 && y0>.39 && (u*flip>.24 && v<.322 || u*flip<-.32 && v>.661))return
     if(map===fir && x0<.32 && y0>.35 && u*flip>.31 && v<.22)return
@@ -62,8 +63,22 @@ function sprite(map,rect,p,q,width,gain,flip=1,tint=[1,1,1]){
     const k=x+side*y
     if(map.mask[k]<4)return
     const fade=gain*(.78+.22*v)
+    let nx=flip*(map.normal[3*k]/127.5-1),ny=map.normal[3*k+1]/127.5-1
+    if(map===fern){
+      // A fern's pinnae rise from the rachis at different angles and
+      // roll over individually towards the tip. Retain the scanned veins.
+      const ridge=1.36*Math.tanh(u*7.3)*(.31-.13*v)
+      const roll=.92*twist*(.35+.87*v)-.23*Math.sin(v*4.76+twist*12.23)
+      const bend=.31*(v-.52)+.087*Math.sin(v*9.31-u*2.7+twist*47)
+      const depth=Math.sqrt(Math.max(0,1-nx*nx-ny*ny))
+      const angle=ridge+roll
+      const cosine=Math.cos(angle),sine=Math.sin(angle)
+      const up=depth*cosine-nx*sine
+      nx=nx*cosine+depth*sine
+      ny=ny*Math.cos(bend)+up*Math.sin(bend)
+    }
     ink(i,j,map.rgb[3*k]*tint[0]*fade,map.rgb[3*k+1]*tint[1]*fade,map.rgb[3*k+2]*tint[2]*fade,map.mask[k]/255,
-      dx,dy,flip*(map.normal[3*k]/127.5-1),map.normal[3*k+1]/127.5-1,map.surface[3*k+1])
+      dx,dy,nx,ny,map.surface[3*k+1])
   })
 }
 function point(p,q,t){
