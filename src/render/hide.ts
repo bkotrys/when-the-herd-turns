@@ -10,8 +10,10 @@ import {patagium} from './patagium.ts'
 
 const space=`
 varying vec3 vBind;
-varying vec4 vPigment;
-varying vec2 vTissue;
+// Subpixel triangles at silhouettes need an interpolation point inside
+// the triangle. An uncovered centre can extrapolate negative thickness.
+centroid varying vec4 vPigment;
+centroid varying vec2 vTissue;
 varying vec2 vMembrane;
 varying vec3 vAxis;
 varying float vHeight;

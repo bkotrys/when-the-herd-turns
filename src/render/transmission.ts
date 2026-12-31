@@ -39,7 +39,7 @@ export const transmitted=`
     // longer wavelengths more readily. These are artistic extinction
     // coefficients, not measurements of living animal tissue.
     float wing=step(2.5,zone);
-    float path=vTissue.x*densityFactor*inversesqrt(.22+.78*cosine*cosine);
+    float path=max(.0,vTissue.x*densityFactor)*inversesqrt(.22+.78*cosine*cosine);
     vec3 falloff=mix(vec3(69.,113.,157.),vec3(57.,129.,217.),wing);
     vec3 scatter=exp(-falloff*path)*(1.-smoothstep(.128,.19,vTissue.x));
     float dense=mix(.19+.81*organic,1.,wing);

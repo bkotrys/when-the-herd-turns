@@ -61,6 +61,12 @@ await desktop(async ({page:p})=>{
       }
       return {main,reflection,sun,work}
     }
+    function invalid(a){
+      let n=0
+      // Exponent 31 in a half float denotes an infinity or a NaN.
+      for(let i=0;i<a.length;i++)if((a[i]&0x7c00)===0x7c00)n++
+      return n
+    }
     function difference(a,b){
       let n=0
       for(let i=0;i<a.length;i+=4)if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2]||a[i+3]!==b[i+3])n++
@@ -86,7 +92,8 @@ await desktop(async ({page:p})=>{
         g.compose()
         const a=capture(false),b=capture(true)
         const main=difference(a.main,b.main),reflection=difference(a.reflection,b.reflection),sun=difference(a.sun,b.sun)
-        result.push({time,name,main,reflection,sun,work:a.work,full:b.work,mirrored:!!b.reflection.length})
+        const errors=invalid(a.main)+invalid(a.reflection)
+        result.push({time,name,main,reflection,sun,errors,work:a.work,full:b.work,mirrored:!!b.reflection.length})
       }
     }
     return {result,gl:gl.getError()}
@@ -98,4 +105,5 @@ await desktop(async ({page:p})=>{
   assert.equal(result.gl,0)
   assert.ok(rows.some(q=>q.mirrored&&q.name==='submerged'))
   assert.ok(rows.every(q=>q.main+q.reflection+q.sun===0))
+  assert.ok(rows.every(q=>!q.errors))
 },{width:960,height:540})
