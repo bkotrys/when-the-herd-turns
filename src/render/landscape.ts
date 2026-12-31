@@ -71,8 +71,13 @@ export class Landscape {
     this.soil.prints.update(w,camera)
     this.sky.update(w,camera)
     this.leaves.update(w,camera,following)
-    this.frame.water.update(w,camera,events)
-    this.views.update(camera,this.sky.sun,this.frame.water.uniforms)
+    const {water,dry}=this.frame
+    water.update(w,camera,events)
+    const mirror=water.uniforms.mirrorWeight
+    if(mirror.value>.004&&!this.soil.shoreline.needed(camera,w.weather.flood,water.wakes.peakLift,dry.height)){
+      mirror.value=0
+    }
+    this.views.update(camera,this.sky.sun,water.uniforms)
     this.forest.update(w,camera,this.views)
     this.understorey.update(camera,w.time,this.views)
     this.crops.update(w,camera)

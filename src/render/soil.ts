@@ -2,6 +2,7 @@ import * as T from 'three'
 import {smooth,sq} from '../math.ts'
 import type {Habitat} from '../sim/habitat.ts'
 import {size,subdivisions,tileDistance,type Patch} from './landform.ts'
+import {Shoreline} from './shoreline.ts'
 import {TerrainStream} from './terrain-stream.ts'
 import {linkParent,TerrainMorph} from './terrain-morph.ts'
 import { Sky, skyParams } from './sky.ts'
@@ -353,6 +354,7 @@ function patch(n:number,bed:Patch){
 }
 
 export class Soil {
+  shoreline=new Shoreline()
   morph=new TerrainMorph()
   prints=new Prints()
   contacts=new ContactField()
@@ -410,7 +412,10 @@ export class Soil {
       for(const {x,z,steps,distance,bed} of sections){
         const mesh=new T.Mesh(patch(steps,bed),material)
         mesh.receiveShadow=Number.isFinite(distance)
-        if(mesh.receiveShadow)mesh.customDepthMaterial=this.morph.depth
+        if(mesh.receiveShadow){
+          this.shoreline.set(x,z,steps,bed)
+          mesh.customDepthMaterial=this.morph.depth
+        }
         mesh.castShadow=distance<102
         ring.add(mesh)
         if(mesh.receiveShadow)this.tiles.push({x,z,mesh,steps,distance,level:steps})
@@ -459,7 +464,9 @@ export class Soil {
       if(!item)break
       const old=item.mesh.geometry
       item.steps=item.level
-      item.mesh.geometry=patch(item.steps,this.stream.take(item))
+      const bed=this.stream.take(item)
+      this.shoreline.set(item.x,item.z,item.steps,bed)
+      item.mesh.geometry=patch(item.steps,bed)
       old.dispose()
       if(item.steps>=48)break
     }

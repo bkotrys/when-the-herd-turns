@@ -92,6 +92,7 @@ const fragmentShader=`
 /** A small camera-centred patch of water stores signed slope, sediment and
  * aeration independently. Overlapping disturbances add, including opposing waves. */
 export class Wakes {
+  peakLift=0
   field=new T.Vector3(0,0,1/span)
   waves:Wake[]=[]
   cadence:number[]=[]
@@ -150,13 +151,17 @@ export class Wakes {
     const pixel=span/waveRegion.size
     this.field.x=Math.round(p.x/pixel)*pixel
     this.field.y=Math.round(p.z/pixel)*pixel
-    let write=0,draw=0
+    // Conservative upper bound on the height added in the water vertex
+    // shader. Splash foam is at most 1.78 times the fading impulse, bow
+    // foam less than .75. Include overlapping splashes and half-float error.
+    let write=0,draw=0,foam=0
     for(const ring of this.waves){
       const age=t-ring.start
       if(age>6.1||age<0)continue
       this.waves[write++]=ring
       const x=ring.x+age*ring.speed*.712,z=ring.z
       if(Math.max(Math.abs(x-p.x),Math.abs(z-p.z))>span*.57||draw>=capacity)continue
+      foam+=1.8*ring.strength*Math.exp(-age*.821)
       this.origins.setXYZW(draw,x,z,age,ring.radius)
       this.impulses.setXYZW(draw++,ring.strength,0,ring.speed,ring.silt)
     }
@@ -166,6 +171,7 @@ export class Wakes {
       const speed=channelSpeed(x,z,w.weather.flood)
       if(speed<.037)return
       const v=strength*smooth(0,.27,speed)*(.843+.476*speed)
+      foam+=.75*v
       this.origins.setXYZW(draw,x,z,t,r)
       this.impulses.setXYZW(draw++,v,1,speed,x*.13+z*.37)
     }
@@ -190,6 +196,7 @@ export class Wakes {
         }
       }
     }
+    this.peakLift=.021*foam
     this.quads.geometry.instanceCount=draw
     this.origins.needsUpdate=this.impulses.needsUpdate=true
   }

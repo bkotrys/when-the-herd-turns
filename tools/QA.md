@@ -98,11 +98,12 @@ node tools/follow.mjs sideview 123456789
 Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
 
 ```sh
-for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra contacts horizon atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility terraces terrain-stream quality
+for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra contacts horizon atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility shoreline terraces terrain-stream quality
 do
   node "tools/$test.mjs" optics || break
 done
 node tools/visibility.mjs --sweep
+node tools/shoreline.mjs --sweep
 node tools/quality.mjs optics2 --two-samples
 node tools/quality.mjs optics0 --no-msaa
 LEVEL=2 node tools/stability.mjs optics2
@@ -133,6 +134,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `reconstruction` | Różnica względem wzorca z 16 przesuniętych projekcji sceny. Porównanie igliwia, liści, skóry i wody w bezruchu oraz przy przesuwaniu kadru o 0,25 i 1,25 piksela na klatkę. Pomiar w przestrzeni kompresji HDR przed rozmyciem |
 | `disocclusion`, `flyby` | Pozostałość po ruchomej krawędzi na jasnym i ciemnym tle. Druga próba ustawia kamerę pod lecącym pteranodonem i porównuje właśnie odsłonięte piksele nieba przed i po wygładzeniu czasowym |
 | `afterlight` | Reakcja na wyładowanie nad brodem. Najjaśniejsza klatka ma pokrywać się z błyskiem, a po jego wygaśnięciu jasność wrócić do poziomu z bieżącej klatki |
+| `shoreline` | Próby nad grzbietami, na brzegach i w przechylonym locie. Odbicie można pominąć jedynie za zasłoną terenu lub poza polem widzenia. Test porównuje gotową warstwę wody HDR z pełnym renderowaniem przy trzech poziomach rzeki. Opcja `--sweep` zwiększa liczbę kamer i rozdzielczość |
 | `treeline`, `meadow`, `visibility` | Zmianę sylwetki drzew i 13 rodzajów roślin podszytu między poziomami szczegółów. Obraz HDR sceny, odbicia i mapę cieni porównuje się z rysowaniem wszystkich grup obiektów w zasięgu. Opcja `--sweep` powtarza porównanie w 17 ujęciach i pięciu warunkach, także nocą, podczas ulewy i przy wysokim stanie rzeki. Test wykrywa też nieprawidłowe wartości liczbowe w obu obrazach HDR |
 | `terraces` | Porównanie 18 par kadrów przy zmianie siatki gruntu. Przy zablokowanej kamerze sprawdza widok HDR, aktywne odbicia i najbliższą mapę cieni |
 | `terrain-stream` | Wcześniejsze przygotowanie siatek w drugim wątku. Porównanie buforów podczas ruchu i po skoku kamery przy zatrzymanym wątku pomocniczym |
