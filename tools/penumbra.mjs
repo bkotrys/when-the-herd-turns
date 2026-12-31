@@ -7,12 +7,13 @@ import assert from 'node:assert/strict'
 await desktop(async ({page:p})=>{
   const result=await p.evaluate(async()=>{
     const {footprint}=await import('/src/render/penumbra.ts')
+    const {sunSource}=await import('/src/render/lighting.ts')
     const {pass}=await import('/src/render/fullscreen.ts')
     const g=window.game,c=g.lens.camera,r=g.renderer,{sky,frame}=g.terrain
     const light=sky.sun.shadow.map
     const params=sky.penumbra.params
     const tuning=params.lightFootprint.value
-    const width=320,height=96
+    const width=800,height=96
     const target=frame.temporal.frame.clone()
     target.setSize(width,height)
     const words=new Uint16Array(width*height*4)
@@ -42,51 +43,90 @@ await desktop(async ({page:p})=>{
       if(first[i]<.995||first[i+1]>.005)misses++
     }
     const distance={value:0}
+    const strip={value:0}
     const wall=pass(`
       #include <packing>
       uniform float distanceToWall;
+      uniform float strip;
       void main(){
-        float z=screen.x<.5?.6-distanceToWall:.891;
+        bool solid=strip>0.?abs(screen.x-.5)<strip*.5:screen.x<.5;
+        float z=solid?.6-distanceToWall:.891;
         gl_FragDepth=z;
         gl_FragColor=packDepthToRGBA(z);
       }
-    `,{distanceToWall:distance},true)
-    const edge=pass(footprint+`
+    `,{distanceToWall:distance,strip},true)
+    const edge=pass(`float beyondLight(vec3 p){return 1.;}`+sunSource+`
       uniform highp sampler2DShadow field;
       uniform float span;
       void main(){
-        vec3 q=vec3(.5+(screen.x-.5)*.8/span,.2+.6*screen.y,.6);
+        vec3 q=vec3(.5+(screen.x-.5)*1.72/span,.2+.6*screen.y,.6);
         float radius=penumbra(q,vec2(.0));
         float intensity=sunFilter(field,q,vec2(.0),radius);
-        gl_FragColor=vec4(intensity,radius*span,separation(q),1.);
+        // Evaluate both dry ground and the water surface. Set depth and
+        // distance to the eye to zero to isolate the solar disc.
+        float surface=softShadow(q,.0,.0);
+        gl_FragColor=vec4(intensity,radius*span,separation(q),surface);
       }
-    `,{...params,field,span:{value:sky.extent*2}})
-    const readings=[]
-    for(const z of [.25,3,9,18,30]){
+    `,{...params,field,canopyShadow:field,span:{value:sky.extent*2},
+      sunCamera:{value:sky.sun.shadow.matrix.clone().identity()}})
+    const render=(z,taps=0)=>{
       distance.value=z/tuning.y
+      strip.value=taps/light.width
       r.setRenderTarget(light)
       r.render(wall,c)
-      const image=sample(edge)
-      let partial=0,p50=0
+      return sample(edge)
+    }
+    const step=1.72/width
+    function trace(image,channel){
+      let partial=0,p50=0,area=0,noise=0
       for(let x=0;x<width;x++){
-        let intensity=0
-        for(let y=0;y<height;y++)intensity+=image[4*(y*width+x)]/height
+        let intensity=0,moment=0
+        for(let y=0;y<height;y++){
+          const v=image[4*(y*width+x)+channel]
+          intensity+=v/height
+          moment+=v*v/height
+        }
+        area+=step*(1-intensity)
+        noise=Math.max(noise,Math.sqrt(Math.max(0,moment-intensity*intensity)))
         if(intensity>.1&&intensity<.9)partial++
         if(intensity<.5)p50++
       }
-      readings.push({z,measured:image[2],radius:image[1],width:partial*.8/width,shift:(p50-width*.5)*.8/width})
+      return {area,noise,extent:partial*step,shift:(p50-width*.5)*step}
+    }
+    const readings=[]
+    for(const z of [.25,3,9,18,30,50,73,93,123]){
+      const image=render(z)
+      // A circular source projects 80% of its area between the
+      // parallel cuts at +/- 0.687 of its radius.
+      const expected=1.374*Math.hypot(z*.00465,tuning.x*sky.extent*2*.874)
+      readings.push({z,expected,measured:image[2],radius:image[1],dry:trace(image,0),wet:trace(image,3)})
+    }
+    // A soft shadow gets wider as its peak darkening decreases.
+    // Integrate the missing light across the entire projected strip.
+    const strips=[]
+    for(const [z,taps] of [[3,2],[9,2],[18,2],[30,2],[50,6],[73,6],[93,6],[123,14]]){
+      const image=render(z,taps)
+      const want=2*sky.extent*strip.value
+      strips.push({z,want,dry:trace(image,0).area,wet:trace(image,3).area})
     }
     r.setRenderTarget(null)
     for(const o of [edge,packed,wall])o.material.dispose()
     target.dispose()
     g.compose()
-    return {readings,covered,misses,error:r.getContext().getError()}
+    return {readings,strips,covered,misses,error:r.getContext().getError()}
   })
   console.log(JSON.stringify(result))
   assert.equal(result.error,0)
   assert.ok(result.covered>400&&result.misses<result.covered*.002)
-  const a=result.readings
-  assert.ok(a.every(v=>Number.isFinite(v.width)&&Math.abs(v.z-v.measured)<.028))
-  assert.ok(a.every(v=>Math.abs(v.shift)<.014))
-  assert.ok(a[0].width<.06&&a[3].width>a[0].width*1.89&&a[4].width>a[3].width)
+  for(const sample of result.readings){
+    assert.ok(Math.abs(sample.z-sample.measured)<.09)
+    for(const plane of [sample.dry,sample.wet]){
+      assert.ok(Math.abs(plane.extent-sample.expected)<.026)
+      assert.ok(Math.abs(plane.shift)<.014&&plane.noise<.11)
+    }
+  }
+  for(const sample of result.strips){
+    assert.ok(Math.abs(sample.dry-sample.want)<sample.want*.15)
+    assert.ok(Math.abs(sample.wet-sample.dry)<.004)
+  }
 },{width:960,height:540})

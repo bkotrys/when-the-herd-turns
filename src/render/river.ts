@@ -9,7 +9,7 @@ import { caustics, rings } from './caustics.ts'
 import { interfaceOptics } from './interface.ts'
 import { Wakes } from './wakes.ts'
 import {reprojection,compositeMotion} from './reprojection.ts'
-import { contactSource,type ContactField } from './contact.ts'
+import { contactSource,wakeSource,type ContactField } from './contact.ts'
 
 export const flowSource=`
   // Mirrors surface() and channelSpeed() used for swimming and wading.
@@ -38,16 +38,9 @@ export const flowSource=`
   }
   vec3 swell(vec2 p){return swellAt(p,airClock.x);}
 `
-const common=skyParams+flowSource+`
+const common=skyParams+flowSource+contactSource+wakeSource+`
   varying vec3 vSurface;
   varying float vDown;
-  uniform sampler2D wakeTexture;
-  uniform vec3 field;
-  vec4 disturbance(vec2 p){
-    vec2 uv=(p-field.xy)*field.z;
-    float edge=max(abs(uv.x),abs(uv.y));
-    return texture2D(wakeTexture,uv+.5)*(1.-smoothstep(.415,.5,edge));
-  }
 `
 const vertexShader=common+`
   uniform vec2 pad;
@@ -68,7 +61,7 @@ const vertexShader=common+`
   }
 `
 
-const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+contactSource+reprojection+compositeMotion+`
+const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+reprojection+compositeMotion+`
   uniform sampler2D bottom;
 `+interfaceOptics+`
   void main(){
@@ -290,7 +283,7 @@ export class River {
     this.mirror.layers.enable(2)
     const wakes=this.wakes=new Wakes(sky)
     const uniforms={...sky.params,...this.uniforms,...lighting.params,...contacts.uniforms,
-      wakeTexture:{value:wakes.buffer.texture},field:{value:wakes.field}}
+      field:{value:wakes.field}}
     const m=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,side:T.DoubleSide})
     this.mesh=new T.Mesh(sheet(),m)
     this.mesh.frustumCulled=false
@@ -314,7 +307,6 @@ export class River {
   }
   reflect(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,scale:number){
     const u=this.uniforms
-    this.wakes.render(renderer,c)
     if(u.mirrorWeight.value<=.004){u.mirrorWeight.value=0;this.reuse=false;return}
     // Project the previous planar reflection with its own view matrix. Keep
     // waves, foam and silt live. Never skip two frames or a rapid turn.

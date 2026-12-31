@@ -4,6 +4,7 @@ import { channelSpeed, ground, surface } from '../terrain.ts'
 import { gaitTracks } from '../sim/gait.ts'
 import type { World } from '../sim/world.ts'
 import type { Signal } from '../sim/animal.ts'
+import { waveRegion } from './contact.ts'
 import type { Sky } from './sky.ts'
 
 interface Wake {
@@ -21,14 +22,14 @@ const vertexShader=`
   attribute vec4 origin;
   attribute vec4 impulse;
   uniform vec3 field;
-  varying vec2 offset;
-  varying vec4 source;
-  varying float power;
-  varying float stream;
+  flat varying vec2 centre;
+  flat varying vec4 source;
+  flat varying float power;
+  flat varying float stream;
   void main(){
     float width=impulse.y>0.?1.41+4.2*origin.w:origin.w+1.6*origin.z+1.37;
-    offset=position.xy*width;
-    vec2 p=(origin.xy+offset-field.xy)*field.z;
+    centre=origin.xy-field.xy;
+    vec2 p=(centre+position.xy*width)*field.z;
     gl_Position=vec4(p*2.,0.,1.);
     source=vec4(origin.zw,impulse.zw);
     power=impulse.x;
@@ -36,12 +37,17 @@ const vertexShader=`
   }
 `
 const fragmentShader=`
-  varying vec2 offset;
-  varying vec4 source;
-  varying float power;
-  varying float stream;
+  flat varying vec2 centre;
+  flat varying vec4 source;
+  flat varying float power;
+  flat varying float stream;
   uniform sampler2D worldNoise;
+  uniform float tileStart;
   void main(){
+    // Evaluate the analytic wave at the centre of its texel, independent
+    // of viewport placement and interpolation across the quad diagonal.
+    vec2 pixel=gl_FragCoord.xy-vec2(tileStart,.0);
+    vec2 offset=(pixel-${waveRegion.size*.5}.)*${span/waveRegion.size}-centre;
     float age=source.x;
     float size=source.y;
     float distanceToFoot=length(offset);
@@ -87,7 +93,6 @@ const fragmentShader=`
  * aeration independently. Overlapping disturbances add, including opposing waves. */
 export class Wakes {
   field=new T.Vector3(0,0,1/span)
-  buffer=new T.WebGLRenderTarget(768,768,{depthBuffer:false,type:T.HalfFloatType})
   waves:Wake[]=[]
   cadence:number[]=[]
   quads:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
@@ -102,7 +107,8 @@ export class Wakes {
     geometry.setAttribute('impulse',this.impulses)
     geometry.instanceCount=0
     const material=new T.ShaderMaterial({
-      vertexShader,fragmentShader,uniforms:{field:{value:this.field},worldNoise:sky.params.worldNoise},
+      vertexShader,fragmentShader,uniforms:{
+        field:{value:this.field},worldNoise:sky.params.worldNoise,tileStart:{value:waveRegion.start}},
       depthTest:false,depthWrite:false,transparent:true,premultipliedAlpha:true,blending:T.AdditiveBlending
     })
     this.quads=new T.Mesh(geometry,material)
@@ -141,8 +147,9 @@ export class Wakes {
       this.cadence[a.id]=t+.137+.619*(1-speed)+.25*(a.id%4)*.1
     }
     const p=c.position
-    this.field.x=Math.round(p.x/.08)*.08
-    this.field.y=Math.round(p.z/.08)*.08
+    const pixel=span/waveRegion.size
+    this.field.x=Math.round(p.x/pixel)*pixel
+    this.field.y=Math.round(p.z/pixel)*pixel
     let write=0,draw=0
     for(const ring of this.waves){
       const age=t-ring.start
@@ -185,10 +192,5 @@ export class Wakes {
     }
     this.quads.geometry.instanceCount=draw
     this.origins.needsUpdate=this.impulses.needsUpdate=true
-  }
-  render(renderer:T.WebGLRenderer,c:T.Camera){
-    renderer.setRenderTarget(this.buffer)
-    renderer.setClearColor(0,0)
-    renderer.render(this.quads,c)
   }
 }

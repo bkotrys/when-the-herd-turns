@@ -98,7 +98,7 @@ node tools/follow.mjs sideview 123456789
 Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
 
 ```sh
-for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra horizon atmosphere insolation skylight velocity fragments brush shutter stability treeline meadow visibility terraces terrain-stream quality
+for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra contacts horizon atmosphere insolation skylight velocity fragments brush shutter stability treeline meadow visibility terraces terrain-stream quality
 do
   node "tools/$test.mjs" optics || break
 done
@@ -118,7 +118,9 @@ node tools/quality.mjs optics0 --no-msaa
 | `bark` | Paralaksę na powierzchni o znanych wysokościach, cień na jednolitej płaszczyźnie i zachowanie przy wyłączeniu wypukłości |
 | `relief` | Wszystkie dziewięć warstw podłoża po przesłaniu na GPU, kierunek przesunięcia przy patrzeniu pod kątem oraz oświetloną i zacienioną stronę wgłębienia po stopie |
 | `water`, `photometry` | Współczynniki Fresnela po obu stronach wody, całkowite wewnętrzne odbicie, geometria odbitej kamery, rozkład poświaty i czas reakcji ekspozycji |
-| `penumbra`, `insolation`, `skylight` | Odległość od przeszkody rzucającej cień, ruch cieni chmur, odczyt danych o prześwitach nieba w trójwymiarowej teksturze |
+| `penumbra` | Zgodność porównania głębokości z odległością od przeszkody. Dla lądu i wody sprawdza półcień między 10 a 90% światła w odległości od 25 cm do 123 m oraz całkowity ubytek światła pod wąską przeszkodą |
+| `contacts` | Mapy kontaktu i fal we wspólnej teksturze. Każdy zapis i ponowne czyszczenie sąsiedniego obszaru porównuje z osobnymi obrazami o tej samej rozdzielczości |
+| `insolation`, `skylight` | Ruch cieni chmur, odczyt danych o prześwitach nieba w trójwymiarowej teksturze |
 | `atmosphere` | 165 888 składowych światła odczytanych z GPU przy 96 różnych wysokościach słońca. Kontrola energii, kierunku oświetlenia i wygaszenia cieni przy przejściu od dnia do nocy i z powrotem |
 | `horizon` | Odczyt obu map cieni z jednego atlasu. Każde odświeżenie ma zachować poprzednią mapę i odpowiadające jej położenie światła |
 | `velocity`, `fragments`, `brush` | Przesunięcia szkieletu i skóry, odłamków skorupy, pędów oraz liści przygniecionych krokiem zwierzęcia. Przy nieruchomym obiekcie w nieruchomym powietrzu wynik powinien być bliski zeru |

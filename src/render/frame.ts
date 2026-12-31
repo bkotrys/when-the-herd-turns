@@ -305,7 +305,7 @@ export class Frame {
   release(r:T.WebGLRenderer,scene:T.Scene,decoded:Set<T.Texture>){
     const {temporal,sky,water}=this
     const buffers=[this.dry,this.wet,this.air,temporal.frame,temporal.a,temporal.b,
-      water.reflection,water.wakes.buffer,sky.insolation.field,sky.range.atlas,
+      water.reflection,this.soil.contacts.atlas,sky.insolation.field,sky.range.atlas,
       ...this.soil.prints.buffers,...this.photometry.buffers]
     if(sky.sun.shadow.map)buffers.push(sky.sun.shadow.map)
     releaseGraphics(r,[scene,this.composite,sky.range.scene,this.display,...this.passes],buffers,decoded)
@@ -356,6 +356,7 @@ export class Frame {
     renderer.info.autoReset=false
     renderer.info.reset()
     renderer.toneMappingExposure=sky.exposure
+    this.soil.contacts.drawWakes(renderer,c,this.water.wakes.quads)
     sky.insolation.update(renderer,c,sky.params.sunDirection.value,sky.params.airClock.value)
     sky.range.refresh(renderer,c,sky.params.sunDirection.value,sky.params.airClock.value.x)
     this.temporal.begin(c,w,h,sky.params.airClock.value.x)

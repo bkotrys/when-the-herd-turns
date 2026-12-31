@@ -5,6 +5,8 @@ import type {World} from '../sim/world.ts'
 import type {Rig} from './pose.ts'
 
 const limit=420,resolution=1024,metres=48,grid=metres/resolution
+const waves=768,atlasWidth=resolution+waves
+export const waveRegion={start:resolution,size:waves}
 const vertexShader=`
   attribute vec4 bounds;
   attribute vec4 weights;
@@ -39,7 +41,22 @@ export const contactSource=`
     vec2 uv=(pos-contactArea.xy)*contactArea.z;
     float edge=max(abs(uv.x),abs(uv.y));
     if(edge>=.5)return vec3(.0);
-    return texture2D(contactField,uv+.5).rgb*(1.-smoothstep(.385,.5,edge));
+    vec2 sampleUV=clamp(uv+.5,vec2(.5/${resolution}.),vec2(1.-.5/${resolution}.));
+    sampleUV.x*=${resolution}./${atlasWidth}.;
+    vec3 contribution=min(vec3(1.),texture2D(contactField,sampleUV).rgb);
+    return contribution*(1.-smoothstep(.385,.5,edge));
+  }
+`
+
+export const wakeSource=`
+  uniform vec3 field;
+  vec4 disturbance(vec2 p){
+    vec2 uv=(p-field.xy)*field.z;
+    float edge=max(abs(uv.x),abs(uv.y));
+    if(edge>=.5)return vec4(.0);
+    vec2 texels=clamp((uv+.5)*${waves}.,vec2(.5),vec2(${waves}.-.5));
+    vec2 sampleUV=(texels+vec2(${resolution}.,.0))/vec2(${atlasWidth}.,${resolution}.);
+    return texture2D(contactField,sampleUV)*(1.-smoothstep(.415,.5,edge));
   }
 `
 
@@ -51,13 +68,16 @@ const stream=()=>new T.InstancedBufferAttribute(new Float32Array(limit*4),4).set
  * footprint event is emitted. Snap the frame to the texel grid. */
 export class ContactField {
   private area=new T.Vector3(0,0,1/metres)
-  private buffer=new T.WebGLRenderTarget(resolution,resolution,{depthBuffer:false})
-  uniforms={contactArea:{value:this.area},contactField:{value:this.buffer.texture}}
+  // A single signed attachment keeps both grids at their native density
+  // and leaves one sampler for blocker distances in the river shader.
+  atlas=new T.WebGLRenderTarget(atlasWidth,resolution,{depthBuffer:false,type:T.HalfFloatType})
+  uniforms={contactArea:{value:this.area},contactField:{value:this.atlas.texture}}
   private bounds=stream()
   private weights=stream()
   private count=0
   readonly mesh:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
   constructor(){
+    this.atlas.scissorTest=true
     const g=new T.InstancedBufferGeometry()
     const plane=new T.PlaneGeometry(2,2)
     g.setAttribute('position',plane.getAttribute('position'))
@@ -125,8 +145,17 @@ export class ContactField {
     }
     this.bounds.needsUpdate=this.weights.needsUpdate=true
     this.mesh.geometry.instanceCount=this.count
+    this.draw(r,c,this.mesh,0,resolution)
+  }
+  drawWakes(r:T.WebGLRenderer,c:T.Camera,quads:T.Mesh){
+    this.draw(r,c,quads,resolution,waves)
+  }
+  private draw(r:T.WebGLRenderer,c:T.Camera,mesh:T.Mesh,x:number,size:number){
+    const target=this.atlas
+    target.viewport.set(x,0,size,size)
+    target.scissor.copy(target.viewport)
     r.setClearColor(0,0)
-    r.setRenderTarget(this.buffer)
-    r.render(this.mesh,c)
+    r.setRenderTarget(target)
+    r.render(mesh,c)
   }
 }

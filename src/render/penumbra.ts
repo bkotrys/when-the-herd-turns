@@ -1,5 +1,25 @@
 import * as T from 'three'
 
+// Minimise projected area error against a uniform solar disc over a
+// sweep of straight edges. Emit constant offsets so the compiler can
+// schedule all taps together without dynamically indexing an array.
+const tight=[
+  [.23761,.10251],[-.35784,.46315],[-.15174,-.56592],
+  [.53897,.71394],[-.86951,-.22591],[.63352,-.48733]
+]
+const wide=[
+  [.17144,.06589],[-.32354,.14329],[-.04773,-.44770],
+  [.40277,.43467],[-.651,-.23385],[.47843,-.31035],
+  [-.34037,.65240],[-.38208,-.74128],[.81935,.10184],
+  [-.86703,.30168],[.46383,-.83901],[.25857,.85755]
+]
+function sampleDisc(points:number[][]){
+  return points.map(([x,y])=>`
+      offset=basis*vec2(${x},${y});
+      total+=texture(field,q+vec3(offset,dot(offset,slope)));`).join('')+`
+      return total/${points.length}.;`
+}
+
 // PCF's comparison sampler cannot return blocker distances. The same light
 // pass already has an RGBA colour attachment. Store packed depth there,
 // alongside the native comparison texture, with no second geometry pass.
@@ -14,7 +34,7 @@ export const footprint=`
     // Match Three's base-256 packing even in a standalone water shader.
     const vec3 unscale=(255./256.)/vec3(1.,256.,65536.);
     float z=dot(depth,vec4(unscale,1./16777216.));
-    return clamp((q.z-z)*lightFootprint.y,.0,42.);
+    return clamp((q.z-z)*lightFootprint.y,.0,172.);
   }
   float penumbra(vec3 q,vec2 slope){
     float size=lightFootprint.x;
@@ -24,13 +44,27 @@ export const footprint=`
     for(int i=0;i<4;i++){
       // Keep the search in world units on the lower shadow tiers.
       vec2 axis=i==0?vec2(1.,.37):i==1?vec2(-.37,1.):i==2?vec2(-1.,-.37):vec2(.37,-1.);
-      vec2 offset=axis*min(3.27*size,.00109);
+      vec2 offset=axis*min(3.24*size,.001046);
       float gap=separation(q+vec3(offset,dot(offset,slope)));
       float block=smoothstep(.073,.56,gap);
       weight+=block;
       sum+=block*gap;
     }
-    float radius=sum/max(1.,weight)*lightFootprint.z;
+    // The local search is enough if the first blocker is close. On
+    // either side of a distant ridge the sun spans many more texels.
+    // Probe a wider ring so the light-facing half also has a penumbra.
+    if(weight<.03){
+      for(int i=0;i<8;i++){
+        vec2 axis=i<4?vec2(.00229,.00167):vec2(.00562,-.00358);
+        if((i&1)==1)axis=vec2(-axis.y,axis.x);
+        if((i&2)==2)axis=-axis;
+        float gap=separation(q+vec3(axis,dot(axis,slope)));
+        float block=smoothstep(.0,1.,(gap-(i<4?8.:23.))*.1);
+        sum+=gap*block;
+        weight+=block;
+      }
+    }
+    float radius=sum/max(.19,weight)*lightFootprint.z;
     return sqrt(.764*size*size+radius*radius);
   }
   // Thin, double-sided blades already carry their own transmission.
@@ -56,16 +90,14 @@ export const footprint=`
   }
   float sunFilter(highp sampler2DShadow field,vec3 q,vec2 slope,float radius){
     float angle=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-    vec2 axis=vec2(cos(angle),sin(angle));
-    int count=lightFootprint.w<.5?5:radius<1.6*lightFootprint.x?6:12;
+    vec2 axis=radius*vec2(cos(angle),sin(angle));
+    mat2 basis=mat2(axis,vec2(-axis.y,axis.x));
     float total=.0;
-    for(int i=0;i<12;i++){
-      if(i==count)break;
-      vec2 offset=axis*(radius*sqrt((float(i)+.5)/float(count)));
-      total+=texture(field,q+vec3(offset,dot(offset,slope)));
-      axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;
+    vec2 offset;
+    if(lightFootprint.w<.5||radius<1.6*lightFootprint.x){
+      ${sampleDisc(tight)}
     }
-    return total/float(count);
+    ${sampleDisc(wide)}
   }
 `
 const windowPCF=`
