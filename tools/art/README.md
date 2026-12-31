@@ -18,6 +18,16 @@ Pierwszy przebieg skryptu pobierze około 86 MB oryginałów z Poly Haven do `.c
 
 Źródła, autorów i zmiany opisuje [CREDITS.md](../../CREDITS.md).
 
+## Atmosfera
+
+```sh
+node --experimental-strip-types tools/art/atmosphere.mjs --check
+```
+
+Skrypt oblicza rozpraszanie na cząsteczkach powietrza i aerozolach, pochłanianie przez warstwę ozonu oraz przybliżony udział światła rozproszonego wielokrotnie. Dla każdej z 96 wysokości słońca zapisuje 48 kątów wzniesienia i 12 kierunków względem słońca. Dwie części tekstury zawierają osobne składowe światła, żeby gra mogła obliczyć ostrą poświatę wokół tarczy również pomiędzy próbkami. Kanały alfa zawierają dane o oświetleniu na poziomie gruntu.
+
+Opcja `--check` porównuje gotowe dane z wynikiem obliczeń. Po zmianie parametrów w `optics.mjs` lub `src/render/scattering.ts` pomiń tę opcję, aby ponownie zapisać `public/valley/air.bin`. Parametry dobrano dla wyglądu wilgotnej doliny.
+
 ## Modele
 
 Gra i testy korzystają z przetworzonych plików w `public/animals`. Żeby powtórzyć ich przygotowanie, zainstaluj zależności jak wyżej i w głównym katalogu wykonaj kolejno poniższe polecenia.

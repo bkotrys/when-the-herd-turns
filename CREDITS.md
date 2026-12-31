@@ -38,6 +38,8 @@ When sharing a build or footage, include these credits for the models and link t
 
 The opening illustration at `public/valley/ford.webp` was created for this game using OpenAI’s built-in image generation tool. [Original prompt and encoding notes](https://github.com/bkotrys/when-the-herd-turns/blob/main/tools/art/ford.md). It appears only during loading. All gameplay footage and gameplay screenshots show the interactive WebGL scene.
 
+The sky radiance table in `public/valley/air.bin` is generated from the project's [atmosphere model](tools/art/optics.mjs) using Rayleigh scattering, a Henyey–Greenstein aerosol phase function, ozone absorption and an approximation of higher orders of scattering. It contains no photographic sky imagery.
+
 The following sources are published by [Poly Haven](https://polyhaven.com/license) under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each title links to the original asset page.
 
 - **Ground and bark.** Repacked and compressed surface maps. Ground combines baked occlusion, two channels of tangent-space normals, roughness and height profiles from nine displacement maps. The renderer traces these surfaces at close range and blends them using height, slope, soil and water. The 2K bark map carries normal XY, roughness and the measured displacement profile in alpha. The trunk shader traces the profile at close range and adds crevice shadows, lichen and layers of fine fibres.

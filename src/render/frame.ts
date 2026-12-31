@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { dome, skyParams, type Sky } from './sky.ts'
+import { dome, veil, skyParams, type Sky } from './sky.ts'
 import { caustics } from './caustics.ts'
 import { River } from './river.ts'
 import type { Soil } from './soil.ts'
@@ -101,20 +101,12 @@ const atmosphere=skyParams+depthSource+sunSource+`
     gl_FragColor=vec4(haze,1.-riverFog);
   }
 `
-const finish=skyParams+dome+depthSource+caustics+`
+const finish=skyParams+dome+veil+depthSource+caustics+`
   uniform sampler2D source;
   uniform sampler2D atmosphere;
   uniform float under;
 `+localRays+ambient+`
 
-// Integrate an exponential density profile along the actual sightline.
-// The air over the ridge is clearer than the humid floor of the valley.
-float heightProfile(float a,float b){
-  float lo=max(.0,min(a,b))*.0091;
-  float difference=(max(.0,max(a,b))*.0091-lo);
-  float average=difference<.001?1.-.5*difference:(1.-exp(-difference))/difference;
-  return mix(.279,1.,exp(-lo)*average);
-}
 // Only combine the short shafts of light in front of this receiver. A
 // bright bank behind a horn must not wash over the animal's silhouette.
 vec4 localAir(float z){
@@ -162,20 +154,13 @@ vec3 waterEdge(vec3 c,float z){
     float path=length(ray);
     ray/=max(.001,path);
     c=localLight(c,p,ray,z,jitter,surface.a);
-    float airDot=clamp(dot(ray,sunDirection),0.,1.);
     // The thin veil down in the wet channel was integrated above. Build up
     // cool aerial perspective behind it instead of fogging the near bank twice.
-    float density=(.00053+.00174*smoothstep(.0,76.,path)+airClock.z*.0046+moisture.w*.0011)*heightProfile(cameraPosition.y,p.y);
-    float fog=1.-exp(-density*max(.0,path-2.7));
-    vec3 aerial=mix(horizon*.826,zenith,.52)*(1.+airClock.w*.42);
-    aerial+=sunPower*(.009*pow(airDot,4.)+.041*pow(airDot,34.));
-    // At sea level extinction gradually erases the seam between the
-    // outer ocean and the sky. Preserve land silhouettes above the haze.
-    float coast=smoothstep(252.,1180.,path)*(1.-smoothstep(.012,.26,abs(ray.y)));
-    aerial=mix(aerial,skyDome(ray),coast);
-    float amount=smoothstep(.43,7.53,path);
-    if(under<.5)c=mix(c,c*air.a+air.rgb,amount);
-    c=mix(c,aerial,fog*(1.-step(1.,d)));
+    if(under<.5)c=mix(c,c*air.a+air.rgb,smoothstep(.43,7.53,path));
+    if(d<1.&&path>2.7){
+      vec3 sky=path>29.?skyDome(ray):vec3(.0);
+      c=valleyAir(c,sky,ray,path,heightProfile(cameraPosition.y,p.y));
+    }
     if(under>.5){
       float level=(cameraPosition.x< -213.?29.:0.)+moisture.z*(1.-smoothstep(125.,244.,cameraPosition.x));
       float descent=max(.0,level-cameraPosition.y);

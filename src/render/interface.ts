@@ -61,7 +61,8 @@ export const interfaceOptics=snell+probe+dielectric+`
     movement=vec3(.0);
     bool under=diving>.5;
     float width=length(fwidth(r));
-    vec3 alternative=under?scatter:mix(skyDome(r),radiance(r,rough),
+    vec3 sky=under?scatter:skyDome(r);
+    vec3 alternative=under?scatter:mix(sky,radiance(r,rough),
       .52*(1.-smoothstep(-.062,.282,r.y)));
     float weight=mirrorWeight*(1.-smoothstep(1.5,3.,abs(p.y-mirrorHeight)));
     if(weight<=.001)return alternative;
@@ -114,9 +115,9 @@ export const interfaceOptics=snell+probe+dielectric+`
     if(under){
       vec3 attenuation=exp(-extinction*min(17.,travel));
       reflectedLight=mix(scatter,reflectedLight,attenuation);
-    }else{
-      float haze=1.-exp(-(.0024+.006*airClock.z)*min(134.,travel));
-      reflectedLight=mix(reflectedLight,skyDome(r),haze);
+    }else if(travel>2.7&&textureLod(mirrorDepth,uv,.0).x<1.){
+      // Sky texels already contain the integrated light to space.
+      reflectedLight=valleyAir(reflectedLight,sky,r,travel,heightProfile(p.y,p.y+r.y*travel));
     }
     return mix(alternative,reflectedLight,valid);
   }

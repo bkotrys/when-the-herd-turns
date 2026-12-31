@@ -5,6 +5,7 @@ import { cloudLookup, Insolation } from './insolation.ts'
 import { density, clouds } from './clouds.ts'
 import { Range, rangeShader } from './range.ts'
 import { Radiance } from './radiance.ts'
+import { Atmosphere, clearAir } from './atmosphere.ts'
 import { clamp, hash, mix, smooth } from '../math.ts'
 import type { World } from '../sim/world.ts'
 
@@ -52,27 +53,58 @@ uniform vec2 windTravel;
 uniform vec4 moisture;
 `
 
-export const dome=`
+export const dome=clearAir+`
 vec3 skyDome(vec3 dir){
-  float up=max(.0,dir.y);
-  float mu=dot(dir,sunDirection);
-  float nearSun=max(0.,mu);
-  float glow=pow(nearSun,8.);
+  float up=clamp(dir.y,0.,1.);
   float light=airClock.y;
   float storm=airClock.z;
   vec3 gradient=mix(horizon,zenith,pow(smoothstep(-.014,.742,up),.35));
-  vec3 amber=sunPower*(.052*glow+.153*pow(nearSun,92.));
-  return gradient+amber*(1.-storm*.83)+vec3(.113,.172,.252)*light*pow(1.-up,4.);
+  vec3 incident=airRadiance(dir)*vec3(15.7,17.1,18.3);
+  // Overcast light loses its directionality in the lower cloud layer.
+  // Keep the cool airglow and scattered moonlight as the sun sets.
+  float direct=smoothstep(-.12,.155,solarPath.y);
+  float veil=(1.-.86*storm);
+  return gradient*(1.-.874*direct*veil)+incident*veil+
+    vec3(.064,.112,.187)*light*pow(1.-up,4.);
 }
 `
-export const heavens=clouds+dome+`
+// The same low haze attenuates the direct view and the rays leaving the
+// river surface. The colour of long paths approaches the sky at that
+// angle. Shorter paths retain the local light of the forest and valley.
+export const veil=`
+// Integrate an exponential density profile along the actual sightline.
+// The air over the ridge is clearer than the humid floor of the valley.
+float heightProfile(float a,float b){
+  float lo=max(.0,min(a,b))*.0091;
+  float difference=(max(.0,max(a,b))*.0091-lo);
+  float average=difference<.001?1.-.5*difference:(1.-exp(-difference))/difference;
+  return mix(.279,1.,exp(-lo)*average);
+}
+  vec3 valleyAir(vec3 light,vec3 sky,vec3 ray,float travel,float airMass){
+    float storm=airClock.z;
+    float distant=smoothstep(.0,76.,travel);
+    float density=(.00053+.00174*distant+storm*.0046+moisture.w*.0011)*airMass;
+    vec3 relative=mix(vec3(.924,.995,1.116),vec3(1.),.754*storm);
+    vec3 through=exp(-relative*density*max(.0,travel-2.7));
+    float facing=clamp(dot(ray,sunDirection),0.,1.);
+    vec3 diffuse=mix(horizon*.826,zenith,.52)*(1.+airClock.w*.42);
+    diffuse+=sunPower*(.009*pow(facing,4.)+.041*pow(facing,34.));
+    float luminance=dot(sky,vec3(.2126,.7152,.0722));
+    vec3 multiple=sky/(1.31+1.12*luminance);
+    vec3 scattered=mix(diffuse,multiple,.487*smoothstep(29.,276.,travel)*(1.-.71*storm));
+    float coast=smoothstep(252.,1180.,travel)*(1.-smoothstep(.012,.26,abs(ray.y)));
+    scattered=mix(scattered,sky,coast);
+    return mix(scattered,light,through);
+  }
+`
+export const heavens=clouds+dome+veil+`
 vec3 skyView(vec3 dir){
   vec3 colour=skyDome(dir);
   float time=airClock.x;
   float light=airClock.y;
   float storm=airClock.z;
   float up=max(0.,dir.y);
-  float sun=clamp(dot(dir,sunDirection),0.,1.);
+  float sun=clamp(dot(dir,solarPath.xyz),0.,1.);
   vec2 uv=dir.xz/(up+.189)*vec2(.227,.379)+cameraPosition.xz*.000072;
   vec2 drift=time*vec2(.00133,.00024);
   vec4 cirrus=texture2D(worldNoise,uv-drift);
@@ -80,9 +112,23 @@ vec3 skyView(vec3 dir){
   float high=smoothstep(.427,.762,cirrus.g+(filaments.x-.5)*.38+.183*(filaments.y-.5));
   float over=high*.22;
   colour=mix(colour,horizon*1.26,over*smoothstep(.016,.257,up));
-  float disc=smoothstep(.999924,.999973,sun);
-  vec3 solar=sunPower*(disc*10.4+pow(sun,1374.)*.495+pow(sun,343.)*.301);
-  colour+=solar*sunDisk*(1.-smoothstep(.27,.961,over))*(1.-smoothstep(.21,.917,storm));
+  // Match the angular solar radius used to filter shadows. The planar
+  // reflection omits the disc since the water BRDF already reflects it.
+  float dist=length(dir-solarPath.xyz);
+  float pixel=clamp(fwidth(dist)*.64,.00016,.0036);
+  float disc=1.-smoothstep(.00465-pixel,.00465+pixel,dist);
+  vec3 solar=sunPower*(disc*37.+pow(sun,1374.)*.257+pow(sun,343.)*.106);
+  colour+=solar*sunDisk*smoothstep(-.015,.009,solarPath.y)*(1.-over)*(1.-smoothstep(.21,.917,storm));
+  float lunarDistance=length(dir+solarPath.xyz);
+  float lunarPixel=clamp(fwidth(lunarDistance)*.64,.00016,.0036);
+  if(lunarDistance<.31&&light<.71){
+    float full=1.-smoothstep(.00453-lunarPixel,.00453+lunarPixel,lunarDistance);
+    float limb=sqrt(max(.0,1.-pow(lunarDistance/.00453,2.)));
+    float tint=textureLod(worldNoise,(dir.xy+solarPath.xy)*11.+.372,.0).g;
+    float moon=full*(2.+limb*1.46+tint*2.7)*sunDisk;
+    float halo=.114*exp(-16.*lunarDistance)+.45*exp(-97.*lunarDistance);
+    colour+=vec3(.55,.728,1.)*(moon+halo)*(1.-over)*(1.-storm*.83)*(1.-smoothstep(.02,.71,light));
+  }
   if(light<.31&&up>.02){
     vec2 spread=dir.xz/(up+.35);
     vec2 cells=spread*164.;
@@ -125,7 +171,8 @@ function makeSky(sky:Sky){
 const temp=new T.Vector3(),forward=new T.Vector3()
 const base=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3()
 const upright=new T.Vector3(0,1,0)
-const morning=new T.Color('#ffbf79'),noon=new T.Color('#fff1d2'),moon=new T.Color('#98bafa')
+const moon=new T.Color('#98bafa')
+const ambient=new T.Color()
 const noonSky=new T.Color(.146,.354,.648),nightSky=new T.Color(.003,.007,.019)
 const morningSky=new T.Color(.063,.188,.35)
 const morningHaze=new T.Color(.516,.599,.626),noonHaze=new T.Color(.71,.854,1.04),nightHaze=new T.Color(.013,.029,.061)
@@ -138,10 +185,12 @@ export class Sky {
   scene:T.Scene
   range=new Range()
   radiance=new Radiance()
+  air=new Atmosphere()
   insolation=new Insolation()
   skylight=new SkyLight()
   params={
     ...this.radiance.params,
+    ...this.air.params,
     ...this.insolation.params,
     ...this.skylight.params,
     ...this.penumbra.params,
@@ -177,12 +226,12 @@ export class Sky {
     lamp.shadow.camera.updateProjectionMatrix()
     scene.add(makeSky(this),lamp,lamp.target,this.fill)
     scene.background=new T.Color('#85a5b4')
-    this.ready=this.radiance.load(renderer,scene)
+    this.ready=Promise.all([this.radiance.load(renderer,scene),this.air.load(renderer)]).then(()=>{})
   }
 
   update(w:World,camera:T.PerspectiveCamera){
     const c=w.weather,p=this.params
-    const light=c.light,high=smooth(.19,.62,c.sun),day=smooth(-.04,.157,c.sun)
+    const light=c.light,high=smooth(.19,.62,c.sun)
     const storm=c.storm
     p.airClock.value.set(w.time,light,storm,c.flash)
     p.windFlux.value.set(c.windX,c.windZ,c.wind,c.ash)
@@ -193,17 +242,29 @@ export class Sky {
     p.horizon.value.copy(morningHaze).lerp(noonHaze,high).lerp(stormy,storm*.93)
       .lerp(nightHaze,1-light)
     const angle=.13-c.azimuth
-    const s=p.sunDirection.value
-    const azimuth=angle+(c.sun<-.05?Math.PI:0)
-    const pitch=c.sun<-.05?.21-c.sun*.66:Math.max(.034,c.sun-.024*(1-smooth(.22,.491,c.sun)))
+    const altitude=c.sun-.0367*smooth(.0,.11,c.sun)*(1-smooth(.22,.491,c.sun))
+    this.air.update(angle,altitude)
+    const {transmission,diffuse}=this.air
+    // Carry a single shadow camera across the sky in civil twilight,
+    // after sunset and before the opposing moon becomes a direct source.
+    const lunar=1-smooth(-.087,-.008,altitude)
+    const azimuth=angle+lunar*Math.PI
+    const pitch=Math.max(.012,Math.abs(altitude))
     const length=Math.sqrt(Math.max(.01,1-pitch*pitch))
+    const s=p.sunDirection.value
     s.set(Math.sin(azimuth)*length,pitch,-Math.cos(azimuth)*length)
     this.scene.environmentIntensity=(.113+.149*light)*(.98-.61*storm)*(.411+.589*light)
     const key=this.sun
-    key.color.copy(morning).lerp(noon,high).lerp(moon,1-day)
-    key.intensity=((5.56-high*.51)*day+.467*(1-light))*(1-.953*storm)
+    key.color.setRGB(transmission.r,transmission.g*mix(.841,.99,high),transmission.b*mix(.671,.897,high))
+    const gain=(5.56-.51*high)/Math.max(.69,transmission.r)
+    const moonlight=.467*(1-smooth(-.231,-.087,altitude))
+    if(moonlight>0)key.color.copy(moon)
+    key.intensity=(moonlight+gain*(1-lunar))*(1-.953*storm)
     p.sunPower.value.copy(key.color).multiplyScalar(key.intensity)
-    this.fill.color.set('#bcdcf6').lerp(moon,(1-light)*.47)
+    // Keep cloud cover and reflected ground light in the existing HDRI
+    // balance, but let the changing diffuse spectrum reach the shaded bank.
+    ambient.copy(diffuse).multiplyScalar(.916/Math.max(.004,diffuse.b))
+    this.fill.color.set('#bcdcf6').lerp(ambient,.294*(1-storm*.78)*light).lerp(moon,(1-light)*.47)
     this.fill.groundColor.set('#ac9870').lerp(gloom,1-light)
     this.fill.intensity=(1.11+.13*high)*(.248+.752*light)*(1-.323*storm)+c.flash*1.96
     this.radiance.update(this.scene,angle,this.fill)
