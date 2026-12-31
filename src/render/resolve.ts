@@ -7,17 +7,35 @@ const resolve=optics+`
   uniform sampler2D present;
   uniform sampler2D previous;
   uniform vec2 jitterShift;
+  uniform float confidence;
   vec3 colour(vec2 d){return compressLight(texture2D(present,screen+d*texel).rgb);}
+  // Pixels of the uncovered background can have zero velocity. Check
+  // nearby motion in both axes. Along an oblique wing edge the nearest
+  // moving sample can be across the contour from the projected motion.
+  float motionDifference(vec2 at,vec4 here){
+    vec4 nearFlow=texture2D(motionField,at);
+    vec2 delta=(nearFlow.xy-here.xy)/texel;
+    float travel=(nearFlow.w-here.w)*24.;
+    return dot(delta,delta)+travel*travel;
+  }
+  float uncovering(vec4 here){
+    vec2 x=vec2(texel.x,.0),y=vec2(.0,texel.y);
+    float l=motionDifference(screen-x,here);
+    float r=motionDifference(screen+x,here);
+    float d=motionDifference(screen-y,here);
+    float u=motionDifference(screen+y,here);
+    return smoothstep(.0013,.0605,max(max(l,r),max(d,u)));
+  }
   // Bicubic reconstruction of history with the four tiny outer corners
   // omitted. Plain bilinear samples blur the scales on a turning shoulder.
   vec4 reconstruct(vec2 uv){
     vec2 samplePixel=uv/texel;
     vec2 p=floor(samplePixel-.5)+.5;
     vec2 t=samplePixel-p;
-    vec2 a=-.5*t*(1.-t)*(1.-t);
-    vec2 b=1.+t*t*(-2.5+1.5*t);
-    vec2 c=t*(.5+t*(2.-1.5*t));
-    vec2 d=-.5*t*t*(1.-t);
+    vec2 a=-.58*t*(1.-t)*(1.-t);
+    vec2 b=1.+t*t*(-2.42+1.42*t);
+    vec2 c=t*(.58+t*(1.84-1.42*t));
+    vec2 d=-.58*t*t*(1.-t);
     vec2 middle=b+c;
     vec2 center=(p+c/middle)*texel;
     vec2 start=(p-1.)*texel;
@@ -36,7 +54,7 @@ const resolve=optics+`
     float z=perspectiveDepth(screen,d);
     vec4 sampleNow=texture2D(present,screen);
     vec3 c=compressLight(sampleNow.rgb);
-    vec3 speed=texture2D(motionField,screen).xyz;
+    vec4 speed=texture2D(motionField,screen);
     vec2 uv=screen+speed.xy;
     vec2 edge=min(uv,1.-uv);
     if(enableHistory<.5||speed.z<=.0||min(edge.x,edge.y)<.001){
@@ -68,6 +86,7 @@ const resolve=optics+`
     // Estimate the sample at pixel centre. Reprojection uses a stable
     // display grid, rather than following the subpixel camera offset.
     vec2 j=jitterShift;
+    vec3 raw=c;
     vec3 centered=c+.5*(j.x*(left-right)+j.y*(down-up));
     centered+=.5*(j.x*j.x*(left+right-2.*c)+j.y*j.y*(up+down-2.*c));
     centered+=.25*j.x*j.y*(tr+bl-tl-br);
@@ -76,24 +95,35 @@ const resolve=optics+`
     // Alternate coverage of a twig and the distant sky is expected near
     // a subpixel edge, even though their depths disagree completely.
     float edgeRange=dot(hi-lo,luma);
-    float allowance=quiet*(.003+.136*edgeRange);
+    float allowance=quiet*(.003+.147*edgeRange);
     vec3 carried=clamp(history.rgb,max(vec3(.0),lo-allowance),min(vec3(.996),hi+allowance));
     float difference=abs(dot(history.rgb-c,luma));
     float jump=difference/(.069+dot(hi-lo,luma));
     // The projected depth of the moving wing and the point formerly behind
     // it will disagree. Do not retain the old outline on newly exposed sky.
     float accept=mix(.274+.72*quiet,1.,depthOK)*(1.-.92*smoothstep(.43+.49*quiet,1.13+.39*quiet,jump));
+    float behind=smoothstep(.037,.193,(speed.z*z-history.w)/max(.21,z));
+    float stale=max(behind,smoothstep(.18,.487,jump));
+    if(stale>.0&&edgeRange>.026){
+      float freed=uncovering(speed)*stale;
+      accept*=1.-freed;
+      c=mix(c,raw,freed);
+    }
     float preserve=(1.-smoothstep(6.,16.,z))*(1.-smoothstep(.043,.185,edgeRange));
-    float weight=(.826+.105*quiet-.214*smoothstep(3.,40.,velocity))*(1.-.143*preserve)*accept;
-    weight*=mix(.76+.198*quiet,1.,sampleNow.a);
+    float weight=(.826+.116*quiet-.214*smoothstep(3.,40.,velocity))*(1.-.122*preserve);
+    weight*=mix(.76+.217*quiet,1.,sampleNow.a);
+    // Reject history at a cut, then grow it as a running mean. A stationary
+    // pixel can integrate a complete cycle even if the camera is at rest.
+    float still=1.-smoothstep(.017,.218,velocity);
+    weight=mix(weight,.981,still);
+    weight=min(weight,confidence)*accept;
     gl_FragColor=vec4(mix(c,carried,weight),z);
   }
 `
 const plane=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
-const sequence=[
-  [.31,.128],[.128,.31],[-.128,.31],[-.31,.128],
-  [-.31,-.128],[-.128,-.31],[.128,-.31],[.31,-.128]
-]
+// Two interleaved four-frame rotations. Each has a zero mean, so
+// a slow pan can converge before the full eight-frame cycle completes.
+const sequence=[[1,5],[-5,1],[-1,-5],[5,-1],[-3,7],[-7,-3],[3,-7],[7,3]]
 
 /** Subpixel sampling is confined to the scene pass. Input picking, shadow
  * stabilisation, audio and the next frame see the original camera. */
@@ -111,7 +141,9 @@ export class TemporalAA {
   private projection=new T.Matrix4()
   private inverse=new T.Matrix4()
   private shift=new T.Vector2()
-  private amplitude=.79
+  private mass=0
+  private lastFlash=0
+  private confidence={value:0}
   private history={value:this.a.texture}
   private current={value:this.b.texture}
   private blend={value:0}
@@ -129,12 +161,12 @@ export class TemporalAA {
     const uniforms={texel:inputs.texel,worldFromClip:inputs.worldFromClip,
       cameraDepth:inputs.cameraDepth,enableHistory:this.blend,motionField:inputs.motionField}
     this.resolve=pass(resolve,{...uniforms,previous:this.history,present:{value:this.frame.texture},
-      jitterShift:{value:this.shift}})
+      jitterShift:{value:this.shift},confidence:this.confidence})
     this.lens=pass(shutter,{...uniforms,resolved:this.current,exposureFraction:this.exposure,
       glass:inputs.glass})
   }
   get passes(){return [this.resolve,this.lens]}
-  begin(c:T.PerspectiveCamera,w:number,h:number,time:number){
+  begin(c:T.PerspectiveCamera,w:number,h:number,time:number,flash=0){
     const resize=this.frame.width!==w||this.frame.height!==h
     this.frame.setSize(w,h)
     this.a.setSize(w,h)
@@ -147,24 +179,23 @@ export class TemporalAA {
     const turn=Math.min(1,Math.abs(c.quaternion.dot(this.orientation)))
     const cut=resize||this.index===0||dt<0||dt>.11||travel>1.21||turn<.9926
     this.blend.value=cut?0:1
+    if(cut)this.index=0
+    // A lightning pulse changes the whole scene in a single frame.
+    // Keep motion intact but shorten the integration window as the
+    // incident light changes, then rebuild it after the pulse.
+    const change=Math.abs(flash-this.lastFlash)
+    this.lastFlash=flash
+    this.mass=cut?0:Math.min(64,this.mass+1,change>0?1/(27*change):64)
+    this.confidence.value=this.mass/(this.mass+1)
     this.reprojection.frameInterval.value=cut?0:Math.max(0,dt)
     this.exposure.value=this.reduced||cut||dt<=0?0:Math.min(.71,1/(145*dt))
     this.previous.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     this.lastEye.copy(c.position)
     this.orientation.copy(c.quaternion)
-    // Let the sampling disc settle as a still camera comes to rest.
-    // Include lens zoom and off-centre projections as well as rotation.
-    const prev=this.projection.elements,now=c.projectionMatrix.elements
-    const aperture=.5*(w*Math.abs(now[8]-prev[8])+h*Math.abs(now[9]-prev[9])+
-      h*Math.abs(now[5]-prev[5])/now[5])
-    const shift=aperture+h*now[5]*(Math.sqrt(1-turn*turn)+Math.sqrt(travel)*.07)
-    const target=.79*Math.min(1,shift*6.4)
-    this.amplitude=cut?.79:Math.max(target,this.amplitude*.702)
-    if(this.amplitude<.003)this.amplitude=0
     this.projection.copy(c.projectionMatrix)
     this.inverse.copy(c.projectionMatrixInverse)
-    const [dx,dy]=sequence[this.index%sequence.length]
-    this.shift.set(dx,dy).multiplyScalar(cut?0:this.amplitude)
+    const [dx,dy]=sequence[(this.index+sequence.length-1)%sequence.length]
+    this.shift.set(dx,dy).multiplyScalar(cut?0:.836/16)
     c.projectionMatrix.elements[8]+=2*this.shift.x/w
     c.projectionMatrix.elements[9]+=2*this.shift.y/h
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert()

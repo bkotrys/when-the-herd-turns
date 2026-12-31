@@ -215,7 +215,7 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+reproje
       float mirrorShare=reflectedSpeed.z*(1.-froth)*smoothstep(.053,.761,fresnel);
       speed.xy=mix(fromBed,reflectedSpeed.xy,mirrorShare);
     }
-    historyMotion=vec4(speed,1.);
+    historyMotion=vec4(speed,.0);
     // Alpha tags the water for temporal rejection. This is an opaque pass.
     gl_FragColor=vec4(max(colour,vec3(.0)),0.);
   }

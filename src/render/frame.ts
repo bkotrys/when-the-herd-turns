@@ -29,13 +29,18 @@ const copySource=depthSource+reprojection+compositeMotion+`
     float d=texture2D(cameraDepth,screen).x;
     gl_FragDepth=d;
     vec3 speed=vec3(0.,0.,1.);
+    float travel=.0;
     if(enableHistory>.5){
       vec4 old=previousFromHere*vec4(screen*2.-1.,d*2.-1.,1.);
       vec3 delta=texture2D(displacement,screen).xyz;
+      // MSAA can resolve sky depth alongside partial coverage from
+      // a moving wing. Preserve its distance travelled independently
+      // of the depth used for perspective reprojection.
+      travel=min(1.,length(delta));
       old+=previousStable*vec4(delta/max(.001,perspectiveDepth(screen,d)),0.);
       speed=old.w>.001?vec3(old.xy/old.w*.5+.5-screen,old.w):vec3(0.);
     }
-    historyMotion=vec4(speed,1.);
+    historyMotion=vec4(speed,travel);
     gl_FragColor=vec4(texture2D(bottom,screen).rgb,1.);
   }
 `
@@ -264,7 +269,7 @@ export class Frame {
     river.uniforms.bottom.value=this.dry.texture
     river.uniforms.cameraDepth.value=this.dry.depthTexture
     this.temporal=new TemporalAA(uniforms)
-    this.wet.textures[1].name='UV motion and previous depth ratio'
+    this.wet.textures[1].name='UV motion, previous depth ratio and world travel'
     const projection=this.temporal.reprojection
     Object.assign(river.mesh.material.uniforms,projection,{displacement:uniforms.displacement})
     this.copy=pass(copySource,{...uniforms,...projection,...river.uniforms},true)
@@ -359,7 +364,7 @@ export class Frame {
     this.soil.contacts.drawWakes(renderer,c,this.water.wakes.quads)
     sky.insolation.update(renderer,c,sky.params.sunDirection.value,sky.params.airClock.value)
     sky.range.refresh(renderer,c,sky.params.sunDirection.value,sky.params.airClock.value.x)
-    this.temporal.begin(c,w,h,sky.params.airClock.value.x)
+    this.temporal.begin(c,w,h,sky.params.airClock.value.x,sky.params.airClock.value.w)
     renderer.setRenderTarget(this.dry)
     this.motion.begin(scene,sky.params.airClock.value.x)
     sky.params.sampleCount.value=this.dry.samples
