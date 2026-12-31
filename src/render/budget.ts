@@ -1,9 +1,13 @@
 /** Measured display intervals, never simulation time. Never reduce simulation
  * frequency, collision fidelity, or the player's skeleton and materials. */
+// Use only the two framebuffer configurations already drawn at the
+// ford. The main view includes diffuse exchange and the best available
+// MSAA. The river mirror has motion and normals without multisampling.
+// Some drivers specialise every material on first use of a new layout.
 export const grades=[
   {range:1,   shadow:3072, mirror:.393, ratio:1,    samples:4},
-  {range:.81, shadow:2304, mirror:.334, ratio:1,    samples:2},
-  {range:.72, shadow:2048, mirror:.287, ratio:.881, samples:2},
+  {range:.81, shadow:2304, mirror:.334, ratio:1,    samples:4},
+  {range:.72, shadow:2048, mirror:.287, ratio:.881, samples:0},
   {range:.63, shadow:1792, mirror:.239, ratio:.763, samples:0},
   {range:.51, shadow:1536, mirror:.208, ratio:.623, samples:0}
 ]

@@ -73,3 +73,10 @@ test('lighter silhouettes keep the exact vertex skin, juvenile changes and wing 
     assert.equal(shape.parts[0].mesh.geometry,shape.parts[0].levels[0])
   }
 })
+
+test('quality changes retain one of the two framebuffer configurations used on the opening frame',()=>{
+  const [first,second,...low]=grades
+  assert.equal(first.samples,4)
+  assert.equal(first.samples,second.samples)
+  for(const grade of low)assert.equal(grade.samples,0)
+})

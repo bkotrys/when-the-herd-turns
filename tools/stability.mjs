@@ -6,8 +6,13 @@ import assert from 'node:assert/strict'
 // The second temporal difference measures flutter in the fine silhouettes.
 const tag=process.argv[2]||'stability'
 await desktop(async ({page,shot})=>{
-  const result=await page.evaluate(()=>{
+  const result=await page.evaluate(level=>{
     const g=window.game,c=g.lens.camera,r=g.renderer,gl=r.getContext()
+    if(level>0){
+      g.budget.level=level
+      g.quality(level)
+      g.render(0)
+    }
     const {width:w,height:h}=r.domElement
     const base=c.projectionMatrix.clone()
     const regions=[
@@ -56,7 +61,7 @@ await desktop(async ({page,shot})=>{
     c.projectionMatrixInverse.copy(base).invert()
     for(let i=0;i<18;i++)g.compose()
     return tests
-  })
+  },Number(process.env.LEVEL)||0)
   console.table(result)
   assert.ok(result.every(v=>Number.isFinite(v.detail)&&v.detail>.02))
   await shot(tag+'-settled')

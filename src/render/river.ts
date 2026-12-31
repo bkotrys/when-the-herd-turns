@@ -259,7 +259,7 @@ export class River {
   private orientation=new T.Quaternion()
   private disk:T.IUniform<number>
   private side=0
-  reflection=new T.WebGLRenderTarget(1,1,{count:2,type:T.HalfFloatType,generateMipmaps:true,
+  reflection=new T.WebGLRenderTarget(1,1,{count:3,type:T.HalfFloatType,generateMipmaps:true,
     minFilter:T.LinearMipmapLinearFilter,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)})
   uniforms={
     reflected:{value:this.reflection.texture},
@@ -279,6 +279,13 @@ export class River {
   constructor(sky:Sky,lighting:Sunlight,contacts:ContactField){
     this.reflection.textures[1].generateMipmaps=false
     this.reflection.textures[1].minFilter=T.LinearFilter
+    // Match the layout used by the single-sample quality tiers. These
+    // normal writes warm their material pipelines on the first reflection.
+    const surface=this.reflection.textures[2]
+    surface.type=T.UnsignedByteType
+    surface.name='Reflected normal, roughness, reflectance'
+    surface.minFilter=surface.magFilter=T.NearestFilter
+    surface.generateMipmaps=false
     this.disk=sky.params.sunDisk
     this.mirror.layers.enable(2)
     const wakes=this.wakes=new Wakes(sky)

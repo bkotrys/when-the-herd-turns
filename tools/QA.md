@@ -105,6 +105,7 @@ done
 node tools/visibility.mjs --sweep
 node tools/quality.mjs optics2 --two-samples
 node tools/quality.mjs optics0 --no-msaa
+LEVEL=2 node tools/stability.mjs optics2
 ```
 
 | Próba | Co można sprawdzić |
@@ -128,6 +129,6 @@ node tools/quality.mjs optics0 --no-msaa
 | `treeline`, `meadow`, `visibility` | Zmianę sylwetki drzew i 13 rodzajów roślin podszytu między poziomami szczegółów. Obraz HDR sceny, odbicia i mapę cieni porównuje się z rysowaniem wszystkich grup obiektów w zasięgu. Opcja `--sweep` powtarza porównanie w 17 ujęciach i pięciu warunkach, także nocą, podczas ulewy i przy wysokim stanie rzeki |
 | `terraces` | Porównanie 18 par kadrów przy zmianie siatki gruntu. Przy zablokowanej kamerze sprawdza widok HDR, aktywne odbicia i najbliższą mapę cieni |
 | `terrain-stream` | Wcześniejsze przygotowanie siatek w drugim wątku. Porównanie buforów podczas ruchu i po skoku kamery przy zatrzymanym wątku pomocniczym |
-| `quality` | Wielokrotne przejście przez pięć poziomów jakości, dostępne tryby MSAA, stabilność liczby tekstur i szczegółowość ciała gracza. Dwa ostatnie polecenia ograniczają raportowane możliwości WebGL w próbnej przeglądarce |
+| `quality` | Wielokrotne przejście przez pięć poziomów jakości, dostępne tryby MSAA, stabilność liczby tekstur i szczegółowość ciała gracza. Czas `first` obejmuje odczyt piksela po pierwszej klatce danego poziomu. Test sprawdza, czy niższe poziomy wykorzystują jeden z dwóch układów buforów z pierwszej klatki. Opcje `--two-samples` i `--no-msaa` ograniczają raportowane możliwości WebGL w próbnej przeglądarce |
 
 Przy porównywaniu dwóch wersji wybierz różne prefiksy zamiast `optics`. W długiej sesji użyj `node tools/benchmark.mjs profile --profile` do osobnego zapisu profilu CPU. Domyślna trasa trwa 60 s. Zmienna `SECONDS_TO_TEST` wydłuża pomiar po ostatnim poleceniu ruchu. Powtórz go bez profilera przed podaniem wyniku.
