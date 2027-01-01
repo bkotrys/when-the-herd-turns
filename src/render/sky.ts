@@ -54,6 +54,40 @@ vec3 skyDome(vec3 dir){
 // river surface. The colour of long paths approaches the sky at that
 // angle. Shorter paths retain the local light of the forest and valley.
 export const veil=`
+// Wind shears falling rain below the deck. Separate the air in between
+// showers from denser columns. Use the same positions and partial cells
+// when looking across the valley and into its reflection.
+vec3 shower(vec3 c,vec3 origin,vec3 ray,float travel){
+  float rain=smoothstep(.316,.91,airClock.z);
+  float limit=min(862.,travel);
+  if(limit<=94.||rain<=.001)return c;
+  float spread=.0;
+  float mass=.0;
+  vec2 shear=vec2(.127,.045)+.031*windFlux.xy;
+  vec2 wind=vec2(1.71,.427)*airClock.x;
+  vec2 advect=wind*.61+.39*windTravel;
+  float t=94.;
+  for(int i=0;i<13;i++,t+=60.){
+    if(t>=limit)break;
+    vec3 p=origin+ray*(t+30.);
+    if(p.y>382.||p.y< -62.)break;
+    vec2 uv=p.xz+(p.y-316.)*shear-advect;
+    vec3 drops=textureLod(worldNoise,uv*.000639+.364,.28).gab;
+    float cell=smoothstep(.489,.729,drops.x+.116*(drops.y-.5)+.114*(drops.z-.5));
+    float path=min(60.,limit-t);
+    float base=(1.-smoothstep(219.,383.,p.y))*(1.-smoothstep(612.,862.,t));
+    float amount=path*base*cell;
+    mass+=amount;
+    spread+=amount*(.49+.42*drops.y+.176*drops.z);
+  }
+  if(mass<.002)return c;
+  float facing=max(.0,dot(ray,sunDirection));
+  float skyLight=mix(.473,.814,smoothstep(.563,.928,spread/mass));
+  vec3 colour=mix(zenith*.71,horizon,skyLight*(1.-.714*smoothstep(.079,.621,ray.y)));
+  colour+=sunPower*(.017+.127*pow(facing,14.))+.18*vec3(.59,.78,1.)*airClock.w;
+  float opacity=1.-exp(-mass*rain*.00142);
+  return mix(c,colour,opacity);
+}
 // Integrate cloud fragments lying between the spurs. The same world-space
 // quadrature points are shared by every depth on a ray. A changing depth
 // only changes the path length inside the last cell, never the fog already
@@ -62,6 +96,7 @@ vec3 foothillMist(vec3 c,vec3 origin,vec3 ray,float travel){
   float dawn=(1.-smoothstep(.15,.472,sunDirection.y))*airClock.y;
   float moistureHere=(.17+.73*moisture.x+.73*airClock.z)*(.48+.52*airClock.y);
   if(travel<=51.)return c;
+  c=shower(c,origin,ray,travel);
   float mass=0.;
   float t=51.,width=18.;
   for(int i=0;i<8;i++){
@@ -102,8 +137,8 @@ float heightProfile(float a,float b){
     float distant=smoothstep(.0,76.,travel);
     // Keep falling rain distinct from saturated air in the distance.
     // The nearest stand has clear silhouettes, even in a downpour.
-    float downpour=storm*mix(.00026,.00285,smoothstep(12.,112.,travel));
-    float density=(.00022+.00117*distant+downpour+moisture.w*.0011)*airMass;
+    float downpour=storm*mix(.00021,.00134,smoothstep(12.,112.,travel));
+    float density=(.000173+.001052*distant+downpour+moisture.w*.0011)*airMass;
     vec3 relative=mix(vec3(.924,.995,1.116),vec3(1.),.754*storm);
     vec3 through=exp(-relative*density*max(.0,travel-2.7));
     float facing=clamp(dot(ray,sunDirection),0.,1.);

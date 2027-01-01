@@ -175,7 +175,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `surf` | Measure 49,152 GPU wave positions and normals across the estuary, open sea and plunge pool against the CPU swimming surface, check 512 spray sites against the arch and look for changes in the static region after a wake draw |
 | `water`, `photometry` | Fresnel response on both sides of the waterline, total internal reflection, mirrored camera geometry, bloom distribution and exposure adaptation |
 | `penumbra` | Depth comparisons against blocker distance. On land and water, inspect the 10–90% penumbra from 25 cm to 123 m and total light loss under a narrow blocker |
-| `cloud-bank` | Check GPU transmission along 160 rays, near occlusion, two-metre slices, motion over a frame and wind-driven advection |
+| `cloud-bank` | Check GPU transmission in two-metre slices along 160 rays, near occlusion, motion over a frame and wind advection. Repeat for rain columns from above and at water level |
 | `highlands` | Sample the uploaded mountain heights, change the sun bearing, and check that mist grows smoothly with distance along 128 viewing rays. The river keeps its own fog within 51 metres |
 | `contacts` | Compare the shared contact and ripple atlas with separate buffers at the same resolution after each write and adjacent clear |
 | `clouds` | Compare clouds and their shadows in 12 weather and daylight conditions. Moving the observer along a ray should preserve transmittance. Inspect horizontal sky bands at 0 and 305 seconds |

@@ -45,12 +45,29 @@ export const sunSource=footprint+`
     float filtered=sunFilter(canopyShadow,q,vec2(.0),stepSize);
     return mix(margin>.064?1.:beyondLight(p),filtered,smoothstep(.0,.065,margin));
   }
+  // Light through a volume has no receiving surface to alias. One
+  // bilinear comparison per page suffices outside the near shadow.
+  float remoteRay(float page,vec3 spot){
+    vec2 d=min(spot.xy,1.-spot.xy);
+    float edge=min(d.x,d.y);
+    if(edge<=.0||spot.z>1.||spot.z<.0)return .791;
+    spot.x=(clamp(spot.x,.002,.998)+page)*.5;
+    return mix(.791,texture(horizonDepth,spot),smoothstep(.0,.109,edge));
+  }
   float visibility(vec3 p){
     vec3 q=(sunCamera*vec4(p,1.)).xyz;
     vec2 d=min(q.xy,1.-q.xy);
     float margin=min(d.x,d.y);
-    if(margin<0.||q.z<0.||q.z>1.)return 1.;
-    return mix(1.,texture(canopyShadow,q+vec3(0.,0.,-.00018)),smoothstep(0.,.065,margin));
+    float inside=smoothstep(.0,.066,min(margin,min(q.z,1.-q.z)));
+    float distant=1.;
+    if(inside<.999){
+      vec4 w=vec4(p,1.);
+      float a=remoteRay(horizonPages.x,(firstHorizon*w).xyz);
+      float b=remoteRay(horizonPages.y,(secondHorizon*w).xyz);
+      distant=mix(a,b,horizonBlend);
+    }
+    if(inside<.001)return distant;
+    return mix(distant,texture(canopyShadow,q+vec3(0.,0.,-.00018)),inside);
   }
 `
 

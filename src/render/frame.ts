@@ -56,7 +56,7 @@ const atmosphere=skyParams+depthSource+sunSource+mountainCloud+`
     bankLight=under>.5?vec4(.0):bankAlong(cameraPosition,ray,path);
     float storm=airClock.z;
     float air=clamp(dot(ray,sunDirection),0.,1.);
-    float halo=.021+pow(air,9.)*.092+pow(air,67.)*.231;
+    float halo=.019+pow(air,8.)*.117+pow(air,63.)*.199;
     // The thin moving layer hugging wet soil is integrated only across
     // the nearest part of the view ray. It scatters the actual shadowed sun.
     float lengthHere=min(path,under>.5?15.:62.);
@@ -90,7 +90,7 @@ const atmosphere=skyParams+depthSource+sunSource+mountainCloud+`
       float amount=depth*layer;
       silver+=amount;
       bright+=lit*amount;
-      float dust=depth*(.25+1.48*w.y)*exp(-max(.0,q.y)*.065);
+      float dust=depth*(.26+1.24*w.y+.56*filaments)*exp(-max(.0,q.y)*.086);
       dapple+=dust*lit;
     }
     if(under>.5){
@@ -104,7 +104,7 @@ const atmosphere=skyParams+depthSource+sunSource+mountainCloud+`
     vec3 spray=mix(horizon*.481,zenith*.91,.438)*(.73+.27*rim)+sunPower*halo*rim*.72;
     vec3 haze=spray*riverFog;
     float dawn=airClock.y*(1.-smoothstep(.19,.427,sunDirection.y));
-    haze+=sunPower*(.00032+.00059*dawn+storm*.00021)*halo*dapple;
+    haze+=sunPower*(.00046+.00111*dawn+storm*.00018)*halo*dapple;
     gl_FragColor=vec4(haze,1.-riverFog);
   }
 `
@@ -215,7 +215,7 @@ const display=`
     around+=texture2D(source,screen+vec2(0.,texel.y)).rgb+texture2D(source,screen-vec2(0.,texel.y)).rgb;
     vec3 detail=c-around*.25;
     vec3 limit=.148*c+.0021;
-    c+=clamp(detail*.412,-limit,limit);
+    c+=clamp(detail*.361,-limit,limit);
     // Separate illumination from detail. In the ford the bright sky,
     // reflected sun and both sides of a jaw can share a single footprint.
     // Bound the difference before applying a gain to the base alone.
@@ -236,13 +236,24 @@ const display=`
     // specular highlight should not be amplified a second time here.
     c=(c+bloom.rgb*mix(.047,.019,daylight))*exp2(shift);
     float value=dot(c,luma);
-    c=mix(vec3(value),c,1.+.132*daylight*(1.-smoothstep(.19,.71,value)));
+    c=mix(vec3(value),c,1.+.179*daylight*(1.-smoothstep(.19,.71,value)));
+    // Increase separation around middle grey. Roll off the gain
+    // above reflected highlights and hold colour in the undergrowth.
+    float shade=1.-smoothstep(.028,.149,value);
+    float midtones=smoothstep(.021,.162,value)*(1.-smoothstep(.15,.644,value));
+    vec3 gain=mix(vec3(1.028,1.016,.991),vec3(.928,.993,1.009),shade);
+    float darks=1.-.174*(1.-smoothstep(.037,.129,value));
+    float high=1.-.076*smoothstep(.28,1.08,value);
+    float curve=darks*high+midtones*.109;
+    c*=mix(vec3(1.),gain*curve,daylight);
     vec2 uv=(screen-.5)*vec2(1.,.823);
     float vignette=1.-smoothstep(.053,.468,dot(uv,uv))*.328;
     c*=vignette;
     // Small cool lift in shade, warm light and a soft photographic shoulder.
     c=max(vec3(.0),c*vec3(1.019,1.022,.991)+vec3(.00032,.00073,.00121));
-    gl_FragColor=sRGBTransferOETF(vec4(ACESFilmicToneMapping(c),1.));
+    vec3 printColour=ACESFilmicToneMapping(c);
+    // Keep an open toe in the darkest corners.
+    gl_FragColor=sRGBTransferOETF(vec4(printColour*.994+.00034,1.));
     gl_FragColor.rgb+=vec3((jitter-.5)*.0061);
   }
 `
