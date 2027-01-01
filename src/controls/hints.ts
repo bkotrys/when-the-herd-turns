@@ -1,4 +1,5 @@
 import type {World} from '../sim/world.ts'
+import {readStrike} from '../sim/bite.ts'
 import {canQueue} from '../sim/actions.ts'
 import {canWarnOff,challenger} from '../sim/rescue.ts'
 import {canRally,exposedSide} from '../sim/stand.ts'
@@ -10,36 +11,8 @@ import {angle,bearing,distance} from '../math.ts'
 
 export type Binding=readonly [string,string]
 
-// Give the hunter a timing cue through the control labels. Check the
-// animal's view rather than revealing prey behind trees or off to the side.
 function approach(w:World){
-  const a=w.playerAnimal
-  if(a.kind!=='rex'||w.peaceful||a.grip||a.eating)return
-  const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
-  let best=13
-  let advice:'horns'|'grip'|'bite'|'again'|undefined
-  for(const b of w.animals){
-    if(b===a||!b.alive||b.air)continue
-    const d=distance(a,b)
-    if(d>best)continue
-    const x=b.x-a.x,z=b.z-a.z
-    const ahead=s*x+c*z
-    const side=Math.abs(c*x-s*z)
-    if(ahead<1||side>b.radius+1.18||w.habitat.blocked(a,a.eye,b,b.eye))continue
-    const facing=Math.abs(angle(bearing(b,a)-b.yaw))
-    if(b.kind==='trike'&&(b.action==='brace'||b.action==='charge')&&facing<.97){
-      advice='horns'
-    }else{
-      const closing=Math.max(0,a.speed-b.vector.x*s-b.vector.z*c)
-      const reach=a.size*5.14+b.radius
-      if(ahead>reach+closing*.69||ahead+b.radius<3.65*a.size)continue
-      const flank=b.kind!=='anky'&&b.kind!=='stego'&&b.mass>a.mass*.27&&b.mass<a.mass*1.52&&facing>1.04
-      const exposed=b.stumbleAt===a.twistedAt&&w.time-a.twistedAt<1.57
-      advice=exposed?'again':flank?'grip':'bite'
-    }
-    best=d
-  }
-  return advice
+  return readStrike(w,w.playerAnimal)?.cue??null
 }
 
 /** A small set of useful actions in the current body. Never offer an
@@ -49,6 +22,7 @@ export function actionHint(w:World):Binding {
   if(a.kind==='para')return a.called>0?['F','Listen']:['B','Rally herd']
   if(a.kind==='ptera'&&!a.air)return ['Space','Take off']
   if(w.peaceful)return ['R','Call']
+  if(a.kind==='rex'&&!a.grip&&a.canAct&&a.stamina<.045)return ['B','Rest first']
   if(riverDanger(w,a)){
     if(a.counter)return ['B','Keep holding']
     if(a.queued)return ['B','Queued']
@@ -87,7 +61,7 @@ export function useHint(w:World):string|undefined {
   if(meal)return meal.food.type==='crown'?'Strip leaves':'Eat'
 }
 
-export function quickControls(w:World,follow:boolean):Binding[] {
+export function quickControls(w:World,follow:boolean,hunt=approach(w)):Binding[] {
   const a=w.playerAnimal
   if(!a.alive)return [['1–9','Choose animal']]
   const move=['WASD','Move'] as const
@@ -122,7 +96,6 @@ export function quickControls(w:World,follow:boolean):Binding[] {
     return [...brace,actionHint(w),select]
   }
   const offer=a.action==='drink'?'Drinking':a.action==='eat'?'Eating':a.action==='tend'?'Tending':useHint(w)
-  const hunt=approach(w)
   let action=actionHint(w)
   const trail=!hunt&&!bluff&&a.canAct&&(!offer||offer==='Drink')&&woundedTrail(w,a)
   if(trail&&a.reading?.stain)return [['FW','Follow trail'],['AD','Steer'],camera,action,select]
@@ -138,7 +111,7 @@ export function quickControls(w:World,follow:boolean):Binding[] {
     offer?['E',offer]:a.kind==='brachio'?['F','Find leaves']:family?['R',a.calf?'Call parent':'Call calves']:
       hunt==='horns'?['AD','Circle horns']:['Shift','Sprint']
   if(hunt==='again'&&(a.canAct||canQueue(a))&&!a.queued&&a.stamina>=.045)action=['B','Bite again']
-  else if(a.canAct&&action[0]==='B'){
+  else if(a.canAct&&a.stamina>=.045&&action[0]==='B'){
     if(hunt==='grip')action=['B','Hold to grip']
     if(hunt==='bite')action=['B','Bite now']
   }
@@ -175,7 +148,20 @@ export function guidance(w:World,follow:boolean){
   const grip=a.grip
   if(grip?.turn)return 'Hold B and pull back with S. Hold '+(grip.turn>0?'A':'D')+' as you pull to make the shoulder buckle. Turning the other way can break your grip.'
   if(grip)return 'Keep holding B. Back up with S to pull. Release B to let go before you tire.'
+  if(a.species.diet==='meat'){
+    const eating=a.action==='eat'?w.habitat.food[a.foodId]:undefined
+    const near=a.canAct?mealInReach(w,a):undefined
+    const food=eating??(near?.kind==='eat'?near.food:undefined)
+    if(food?.type==='carrion'&&food.source>=0){
+      if(a.hit&&eating&&food.amount===0)return 'The last strip has come away. Hold F to search for another meal.'
+      return 'Hold E to feed again. Each pull opens the flank where your teeth meet it. Step to one side to reach fresh meat.'
+    }
+  }
+  if(a.kind==='rex'&&a.canAct&&a.stamina<.045)return 'Slow to a walk and let your stamina recover before you bite.'
   const opportunity=approach(w)
+  if(opportunity==='approach'&&a.canAct)return 'The line under B fills as you close in. Aim past the horns and bite when the key lights up.'
+  if(opportunity==='grip'&&a.canAct)return 'Hold B to bite and keep your grip. Pull back with S once the teeth hold.'
+  if(opportunity==='bite'&&a.canAct)return 'Press B to bite. The jaws snap shut a moment later, so aim ahead of a running animal.'
   if(opportunity==='again')return 'The shoulder is exposed. Release B and press it again before the animal regains its footing.'
   if(opportunity==='horns')return 'The lowered horns can stop your bite. Back up with S and circle with A or D to reach the flank.'
   if(woundedTrail(w,a))return 'Hold F and walk with W to follow the drops. Steer to break away. Rain washes the trail out.'

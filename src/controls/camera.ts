@@ -399,6 +399,11 @@ export class CameraRig {
       // across the head while the animals are still facing each other.
       if(lastFlank&&!opening&&!w.observer&&!this.reduced&&a.speed<2.7&&flight<.12&&
         (opponent>.23||Math.abs(a.speed)<.44||a.eating))this.leftFlank=true
+      if(!this.reduced&&!w.observer&&a.kind==='rex'&&!flank){
+        // Ease the low prey clear of the hunter's shoulder before
+        // contact. Deliberate orbit still overrides this adjustment.
+        opponent=Math.max(opponent,a.watchPrey*.373+.54*a.watchPitch)
+      }
       const proximity=this.duel.approach(opponent,7.06,4.39,dt)
       const duel=smooth(0,1.05,proximity)*(1-smooth(.01,.71,Math.abs(this.yaw)))*(1-smooth(.036,.5,Math.abs(this.pitch)))
       const auto=(1-smooth(.096,.95,Math.abs(this.yaw)))*(1-smooth(.036,.5,Math.abs(this.pitch)))

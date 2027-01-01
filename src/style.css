@@ -91,11 +91,12 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
 .quick-keys.concealed { visibility: hidden }
 .quick-keys,.quick-key,.shortcuts button { display: flex; align-items: center; gap: var(--gap); white-space: nowrap }
 .quick-key { gap: .22em; position: relative }
-.quick-key:is([data-bind="B"],[data-bind="A"],[data-bind="D"])::after {
+.quick-key:is([data-bind="B"],[data-bind="A"],[data-bind="D"],[data-bind="E"])::after {
   content: ''; position: absolute; inset: auto 0 -5px; height: 2px;
   background: #ffda92; box-shadow: 0 0 6px #ffda92a3;
   transform-origin: left; transform: scaleX(var(--twist,0));
 }
+.quick-key[data-bind="E"]::after { transform: scaleX(var(--serving,0)) }
 .quick-key[data-bind="B"]::after { transform: scaleX(var(--charge,var(--readiness,0))) }
 .quick-key[data-bind="B"] + .quick-key[data-bind="R"] { color: #ffda92 }
 .quick-key span:last-child { margin-left: .44em }
@@ -104,6 +105,11 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
   background: #10211ec4; border: 1px solid #fff9e6a1; border-radius: .36em;
   box-shadow: inset 0 -2px #fff3,0 1px 4px #04131155;
   font: 600 .91em/1.1 system-ui,sans-serif;
+}
+.quick-keys.strike-ready [data-bind="B"] { color: #ffe1a5 }
+.quick-keys.strike-ready [data-bind="B"] kbd:not(.pressed) {
+  color: #ffda92; border-color: #ffdc96; background: #482d19de;
+  box-shadow: inset 0 0 7px #ffcf665e, 0 0 12px #f7af4759;
 }
 .shortcuts kbd.pressed { color: #1b251e; text-shadow: none; background: #f7d598; border-color: #ffeabc; box-shadow: 0 0 9px #edc57655 }
 .look-icon { width: .98em; height: 1.48em; border: 1.5px solid; border-radius: .63em; filter: drop-shadow(0 1px 2px #021512); display: grid; justify-items: center }

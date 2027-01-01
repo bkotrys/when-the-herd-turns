@@ -290,6 +290,12 @@ const cases={
     assert.ok(aim(open,4).stumbleAt>0)
     assert.equal(aim(open,4).health,aim(held,4).health)
     assert.match(await strip.innerText(),/Bite again/)
+    const cue=await strip.evaluate(el=>{
+      const r=el.getBoundingClientRect()
+      return el.classList.contains('strike-ready')&&r.top>innerHeight*.8&&r.bottom<=innerHeight&&
+        r.left>=0&&r.right<=innerWidth
+    })
+    assert.ok(cue,'the cue must remain in the bottom row')
     await at(start+321)
     await k.press('b')
     await at(start+482)
@@ -304,6 +310,8 @@ const cases={
     assert.match(await strip.innerText(),/Eat/)
     await k.down('e')
     await at(start+640)
+    const portion=await strip.evaluate(el=>Number(el.style.getPropertyValue('--serving')))
+    assert.ok(portion>.56&&portion<1)
     await k.up('e')
     const fed=await read()
     one(fed,0,'eat')
@@ -376,7 +384,9 @@ const cases={
     assert.equal(defender.control,victim.id)
     assert.equal(self(defender).action,'brace')
     assert.match(await strip.innerText(),/Aim horns/)
-    await at(start+375)
+    // Release just after the turn. Waiting for full power gives the
+    // retreating rex time to sidestep either horn.
+    await at(start+362)
     await k.up('b')
     await at(start+456)
     const counter=await read()

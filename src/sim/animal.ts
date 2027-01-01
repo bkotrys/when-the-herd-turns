@@ -162,6 +162,8 @@ export class Animal implements Aim {
   look=0
   glance=0
   headDown=0
+  watchPrey=0
+  watchPitch=0
   vitality=1
   stamina=1
   exhausted=false

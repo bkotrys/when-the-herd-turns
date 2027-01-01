@@ -2,7 +2,7 @@ import { angle, clamp, damp, distance, hash, mix, random, smooth, TAU, type XZ }
 import { ground, riverZ, surface } from '../terrain.ts'
 import { condition } from './condition.ts'
 import { advanceAction, controls } from './actions.ts'
-import { followBite, loadBite, releaseBite } from './bite.ts'
+import { followBite, loadBite, readStrike, releaseBite } from './bite.ts'
 import { Animal, neutral, type Aim, type Control, type Signal } from './animal.ts'
 import { compatible, findBranch } from './feeding.ts'
 import { brain } from './behavior.ts'
@@ -378,6 +378,16 @@ export class World {
         a.kind==='rex'&&a.behavior==='circle'?Math.atan2(a.memory.x-a.x,a.memory.z-a.z):
         a.id===1&&a.crossing&&a.behavior==='watch'&&this.animals[2]?.alive?Math.atan2(this.animals[2].x-a.x,this.animals[2].z-a.z):a.glance
       a.look=damp(a.look,human&&!input.focus&&!bank?0:clamp(angle(azimuth-a.yaw),-.74,.74),3.35,dt)
+      if(a.kind==='rex'){
+        // Track the crossing with eyes and neck only. The player's
+        // movement and the eventual bite angle come from the controls.
+        const watching=a.canAct&&a.stamina>=.045&&a.speed>.7&&!bank&&!input.orbit&&
+          (human||a.behavior==='pursue')?readStrike(this,a):undefined
+        const mark=watching?.weight??0
+        a.watchPrey=damp(a.watchPrey,mark,mark>a.watchPrey?6.86:5.74,dt)
+        a.watchPitch=damp(a.watchPitch,mark*(watching?.lower??0),5.87,dt)
+        if(watching&&!input.focus)a.look=damp(a.look,watching.look*mark,9.81,dt)
+      }
       a.posture=damp(a.posture,input.creep?1:0,4.65,dt)
       const quiet=!human&&!a.air&&a.action==='none'&&a.drive===0&&a.alert<.14
       const rest=quiet&&(a.behavior==='shelter'||a.behavior==='rest')

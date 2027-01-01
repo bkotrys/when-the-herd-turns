@@ -78,3 +78,27 @@ test('inherited guard is distinct from a held key, and the meter measures actual
     assert.equal(guardPower(a),0)
   }
 })
+
+test('pressing B on the approach cue can catch either a crossing calf or the upstream shoulder',()=>{
+  for(const adult of [false,true])for(const reaction of [0,8]){
+    const w=new World(),a=w.playerAnimal
+    const azimuth=a.yaw+(adult?74:-46)*.00315
+    let at=Infinity
+    let target=-1
+    for(let i=0;i<270;i++){
+      const label=quickControls(w,false).find(([key])=>key==='B')?.[1]
+      if(at===Infinity&&(label==='Bite now'||label==='Hold to grip')){
+        assert.equal(label,adult?'Hold to grip':'Bite now')
+        assert.ok(a.watchPitch>.065)
+        assert.ok(a.watchPrey>.47)
+        at=i+reaction
+      }
+      w.tick({...neutral(),thrust:1,run:true,azimuth,pressed:i===at,primary:i>=at})
+      for(const e of w.consume())if(e.type==='hit'&&e.source>=2&&e.source<=4)target=e.source
+      if(i-at>45)break
+    }
+    assert.ok(at<221)
+    assert.equal(target,adult?4:2)
+    if(adult)assert.ok(a.grip)
+  }
+})

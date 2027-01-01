@@ -3,6 +3,59 @@ import type { Aim, Animal, Grip } from './animal.ts'
 import type { Volume } from './anatomy.ts'
 import type { World } from './world.ts'
 
+export type BiteCue='horns'|'grip'|'bite'|'again'|'approach'
+
+// Read the visible line of the hunt. This predicts a window for the
+// hunter's pose and key hint, without moving the animal or scoring a hit.
+// The swing still commits to its own bearing when the button is pressed.
+export function readStrike(w:World,a:Animal){
+  if(a.kind!=='rex'||!a.alive||w.peaceful||a.grip||a.eating)return
+  const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
+  const size=a.size
+  let best=16*size
+  let result:{cue:BiteCue,look:number,lower:number,weight:number,until:number}|undefined
+  for(const b of w.animals){
+    if(b===a||!b.alive||b.air)continue
+    const x=b.x-a.x,z=b.z-a.z
+    const ahead=s*x+c*z,side=c*x-s*z
+    if(ahead<size||ahead>best||Math.abs(side)>b.radius+1.23*size)continue
+    const d=Math.hypot(x,z)
+    if(d>best||w.habitat.blocked(a,a.eye,b,b.eye))continue
+    const facing=Math.abs(angle(bearing(b,a)-b.yaw))
+    const braced=b.action==='brace'||b.action==='charge'
+    const crossing=b.vector.x*c-b.vector.z*s
+    const closing=a.speed-b.vector.x*s-b.vector.z*c
+    const flank=b.kind!=='anky'&&b.kind!=='stego'&&b.mass>a.mass*.27&&facing>1.04
+    const exposed=b.stumbleAt===a.twistedAt&&w.time-a.twistedAt<1.57
+    let cue:BiteCue
+    let until=0
+    if(b.kind==='trike'&&braced&&facing<.97&&d<13*size){
+      cue='horns'
+    }else if(exposed&&ahead<5.16*size+b.radius){
+      cue='again'
+    }else{
+      // The teeth start closing about half a second into the lunge.
+      // Broad shoulders check the stride. A low crossing does not.
+      const near=3.66*size-b.radius+(flank?0:.365*Math.max(0,closing))
+      const far=4.94*size+.94*b.radius+.474*closing
+      const lead=side+.312*crossing
+      if(ahead<near||Math.abs(lead)>b.radius+1.08*size)continue
+      const remaining=Math.max(ahead-far,flank?0:d-8.9*size)
+      if(remaining>0){
+        if(closing<.25||remaining>.79*closing)continue
+        until=remaining/closing
+        cue='approach'
+      }else cue=flank&&b.mass<=1.52*a.mass&&a.stamina>=.205?'grip':'bite'
+    }
+    const weight=cue==='horns'?0:1-smooth(8.7,15.4,d/size)
+    const rise=a.eye-(b.y+b.species.chest*b.size)
+    result={cue,weight,until,look:clamp(Math.atan2(side+crossing*.174,ahead),-.27,.27),
+      lower:clamp(Math.atan2(rise,Math.max(3*size,ahead-1.6*size)),0,.58)}
+    best=d
+  }
+  return result
+}
+
 // Brake for a broad flank in the last stride. Never steer toward a target
 // after the wind-up. If it sidesteps, the committed bite can still miss.
 export function stopShort(a:Animal,b:Animal,speed:number,dt:number){

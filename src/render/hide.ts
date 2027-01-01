@@ -487,10 +487,10 @@ export class Skin {
     const n=Math.floor(index),t=smooth(0,.067,index-n)
     const lateral=mix(hash(n-1,a.id,652),hash(n,a.id,652),t)-.5
     const tilt=mix(hash(n-1,a.id,47),hash(n,a.id,47),t)-.5
-    const restless=(1-.93*Math.max(a.focus,a.alert,a.eating||a.fighting?1:0))*(a.alive?1:0)
+    const restless=(1-.93*Math.max(a.focus,a.alert,a.watchPrey,a.eating||a.fighting?1:0))*(a.alive?1:0)
     const yaw=clamp(.19*a.look+.071*a.yawRate+.282*restless*lateral,-.28,.28)
     const down=a.action==='fish'||a.eating?smooth(0,.23,a.progress)*(1-smooth(.64,.93,a.progress)):0
-    const pitch=.115*tilt*restless-.146*down-.076*a.headDown-(a.kind==='spino'?.119:0)
+    const pitch=.115*tilt*restless-.146*down-.076*a.headDown-.217*a.watchPitch-(a.kind==='spino'?.119:0)
     this.gaze.set(yaw,pitch,.136*(1-daylight)+.024*a.alert,daylight)
     this.profile.w=time
     this.surface.set(a.rain,a.waterLine,a.wet,Math.max(a.wound,a.eaten))

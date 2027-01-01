@@ -522,6 +522,15 @@ export class Rig {
       skull.rotateX((a.kind==='rex'?-.112:0)*(1-active)+pitch*.22)
       const jaw=this.bones.get('Jaw')!
       jaw.rotateX(((a.kind==='rex'?-.146:a.kind==='trike'?-.136:a.kind==='ptera'?-.074:-.103)+a.pant*.167+(.013+a.pant*.083)*pulse)*(1-active))
+      if(a.kind==='rex'&&a.watchPrey>.001){
+        // Keep the eye on low, moving prey. The skull tips after the
+        // neck, easing into the open bite as the wind-up takes over.
+        const ready=a.watchPrey*(1-active)
+        const aim=a.watchPitch*(1-active)
+        neck.rotateX(.328*aim+.039*ready)
+        skull.rotateX(.339*aim-.037*ready)
+        jaw.rotateX(.153*ready)
+      }
       if(a.kind==='para')jaw.rotation.x=Math.max(-.157,jaw.rotation.x+.101*(1-active))
       if(a.kind==='stego')jaw.rotation.x=Math.max(-.205,jaw.rotation.x+.064*(1-active))
       if(a.kind==='anky')jaw.rotation.x=Math.max(-.292,jaw.rotation.x-.024*(1-active))
