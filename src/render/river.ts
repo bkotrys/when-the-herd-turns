@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {oceanSource} from '../swell.ts'
 import { smooth } from '../math.ts'
 import { fallsX, riverZ, surface, waterLevel } from '../terrain.ts'
 import type { Signal } from '../sim/animal.ts'
@@ -9,9 +10,9 @@ import { caustics, rings } from './caustics.ts'
 import { interfaceOptics } from './interface.ts'
 import { Wakes } from './wakes.ts'
 import {reprojection,compositeMotion} from './reprojection.ts'
-import { contactSource,wakeSource,type ContactField } from './contact.ts'
+import { contactSource,shoalSource,wakeSource,type ContactField } from './contact.ts'
 
-export const flowSource=`
+export const flowSource=oceanSource+`
   // Mirrors surface() and channelSpeed() used for swimming and wading.
   float riverHeight(float x){
     return (x< -213.?29.:0.)+moisture.z*(1.-smoothstep(125.,244.,x));
@@ -26,7 +27,7 @@ export const flowSource=`
   }
   vec3 swellAt(vec2 p,float t){
     vec3 phase=vec3(dot(p,vec2(.88,.51)),dot(p,vec2(.34,-.77)),dot(p,vec2(2.07,-.12)))-t*vec3(1.9,1.44,3.1);
-    vec3 amplitude=vec3(.026,.022,.008)*(1.+2.4*smoothstep(198.,267.,p.x));
+    vec3 amplitude=vec3(.026,.022,.008);
     vec3 slope=cos(phase)*amplitude;
     vec3 v=vec3(dot(sin(phase),amplitude),dot(slope,vec3(.88,.34,2.07)),dot(slope,vec3(.51,-.77,-.12)));
     float boil=plunge(p);
@@ -34,7 +35,7 @@ export const flowSource=`
       float a=2.07*p.x+1.73*p.y-6.31*t,b=p.y*4.68-.71*p.x-4.133*t;
       v+=boil*vec3(.138*sin(a)+.066*cos(b),.286*cos(a)+.047*sin(b),.239*cos(a)-.309*sin(b));
     }
-    return v;
+    return ocean(p,t,v);
   }
   vec3 swell(vec2 p){return swellAt(p,airClock.x);}
 `
@@ -61,7 +62,7 @@ const vertexShader=common+`
   }
 `
 
-const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+reprojection+compositeMotion+`
+const fragmentShader=common+shoalSource+heavens+depthSource+sunSource+caustics+rings+reprojection+compositeMotion+`
   uniform sampler2D bottom;
 `+interfaceOptics+`
   void main(){
@@ -89,11 +90,14 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+reproje
     vec2 wading=contactAt(p.xz).gb;
     vec3 waves=swell(p.xz);
     float beach=smoothstep(170.,250.,p.x);
-    vec2 slope=waves.yz*(1.-.78*smoothstep(26.,176.,dist));
+    vec2 slope=waves.yz*(1.-(.78-.333*beach)*smoothstep(26.,176.,dist));
     if(beach>.02){
       vec2 openSea=texture2D(worldNoise,p.xz*vec2(.0127,.019)+time*vec2(-.0029,.0008)).ga-.5;
       vec2 windChop=texture2D(worldNoise,p.xz*vec2(.026,.008)+openSea*.054-time*vec2(.0091,.0)).ba-.5;
-      slope+=(openSea*.31+windChop*.21)*beach*(1.-smoothstep(179.,477.,dist));
+      // The troughs carry the broad reflection. Break it into short
+      // facets along gust fronts and fade the chop before the horizon.
+      float pressure=.77+.39*openSea.x+.44*windy+.43*airClock.z;
+      slope+=(openSea*.217+windChop*.406)*beach*pressure*(1.-smoothstep(138.,481.,dist));
     }
     float damp=1.-.81*smoothstep(26.,135.,dist);
     slope+=(noiseA.xy+.61*noiseB.yx+.351*noiseC.yz)*(.149+.061*flow+.094*beach)*windy*damp;
@@ -110,6 +114,11 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+reproje
     float sun=softShadow(shaft,dist,waterDepth)*cloudSun(shaft);
     float waveSize=.21*flow+.13*beach+.24*wake.w;
     float n=texture2D(worldNoise,p.xz*.022).a;
+    float shore=beach>.021?reefLine(p.xz):16.;
+    float lee=1.-smoothstep(.0,10.6,shore);
+    float crest=waves.x+.741*waves.y;
+    float breaker=beach*smoothstep(.173,.427,crest+(n-.49)*.42+airClock.z*.017);
+    breaker*=1.-smoothstep(117.,318.,dist);
     float silt=min(1.,wake.b*.601+.268*moisture.z);
     vec3 transmitted;
     float fresnel=waterBoundary(ray,normal,diving>.5,transmitted);
@@ -131,6 +140,11 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+reproje
     vec3 indirect=.088*zenith+.042*horizon+.088*indirectLight(bentSky(up,sky));
     float shafts=.621+.271*n+.294*noiseA.g+.19*eddy.y;
     vec3 scatter=light*((.239*airClock.y+.86*indirect)*tint+.17*sunPower*(.083+shafts*sun)+.126*airClock.w);
+    // Entrained air and suspended grit colour the shallows even behind
+    // the crest. In the troughs the light travels through clearer water.
+    float aerated=beach*clamp(.238*breaker+lee*(.557+.488*eddy.x),0.,1.);
+    scatter*=1.-beach*(.183+.389*eddy.y);
+    scatter+=vec3(.035,.211,.186)*aerated*(tint*indirect*1.15+.239*sun*sunPower+.27*airClock.y);
     vec3 extinction=mix(vec3(.974,.703,.667),vec3(.62,.247,.213),beach)*(1.+silt*2.36);
     vec3 transmission=exp(-extinction*min(21.,max(.0,through))*.927);
     vec3 colour=sand*transmission+scatter*(1.-transmission);
@@ -149,34 +163,70 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+reproje
       float diffuseGlints=directGGX(normal,-ray,sunDirection,.287+.132*agitation,.02037);
       colour+=sun*sunPower*(.46*lobe/(1.+.204*lobe)+.133*min(diffuseGlints,1.15));
     }
-    float nearEdge=1.-smoothstep(.018,.083+waveSize*.068,waterDepth);
-    float contact=nearEdge*smoothstep(.433,.849,n+noiseA.y+noiseB.y*.31);
-    float cap=clamp(.371*wake.w*max(0.,.97+1.93*noiseC.z)+.263*contact,0.,.88);
-    float turbulence=texture2D(worldNoise,p.xz*.185-vec2(.072,.01)*time).b;
+    // A wet meniscus shades the object edge. The thickness of the film
+    // is measured along the transmitted ray so that grazing views don't
+    // stretch a thin line up a root or a leg.
+    float gap=min(through,depth*dist/max(.01,vDown));
+    float touching=1.-smoothstep(.006,.079,gap);
+    float nearEdge=1.-smoothstep(.011,.082+.086*waveSize,gap);
+    colour*=1.-touching*.357;
     float foamTime=fract(time*.159);
     vec2 phase=vec2(.185,.021)*flow;
     vec2 baseFoam=p.xz*vec2(.066,.121)+eddy*.025;
-    vec3 foamA=texture2D(worldNoise,baseFoam-phase*foamTime).gab;
-    vec3 foamB=texture2D(worldNoise,baseFoam-phase*fract(foamTime+.5)).gab;
-    vec3 foam=mix(foamA,foamB,abs(foamTime*2.-1.));
-    float lace=smoothstep(.629,.895,foam.r+foam.g*.166)*smoothstep(.42,.93,foam.b+.26*(turbulence-.5));
-    float flecks=smoothstep(.727,.831,turbulence+noiseC.y*.52)*(.21+.183*flow)*smoothstep(.431,.683,n);
-    float froth=clamp(cap+flecks*.416+lace*(.25+.12*flow),0.,.87);
-    if(beach>.04&&waterDepth<1.6){
-      // Long oblique swell breaks first on the lee side of a sand bar.
-      float roll=sin(.923*p.x+.284*p.z+1.754*time+1.32*n);
-      float edge=(1.-smoothstep(.061,.976+.411*roll,waterDepth));
-      vec2 swash=p.xz*vec2(.094,.074)+vec2(.094,.034)*time;
-      vec3 surge=texture2D(worldNoise,swash+.038*eddy).gab;
-      float honeycomb=abs(surge.r-.513+foam.r*.157-.093);
-      float strand=exp(-15.*honeycomb)*.74+smoothstep(.531,.77,surge.r+.16*surge.b);
-      float lather=clamp(.65*strand+.286*foam.b+.347*roll,0.,.93);
-      froth=max(froth,beach*edge*lather);
+    vec2 front=baseFoam-phase*foamTime;
+    vec2 back=baseFoam-phase*fract(foamTime+.5);
+    float crossfade=abs(foamTime*2.-1.);
+    vec3 foam=mix(texture2D(worldNoise,front).gab,texture2D(worldNoise,back).gab,crossfade);
+    // Folds stretched along the flow carry rafts of distinct bubbles.
+    // The two advection clocks hide their own wrap at zero weight.
+    vec2 skew=foam.zx*.014;
+    vec2 salt=mix(texture2D(worldNoise,front*vec2(2.93,2.38)+skew).br,
+                  texture2D(worldNoise,back*vec2(2.93,2.38)+skew).br,crossfade);
+    float lace=smoothstep(.633,.911,foam.r+foam.g*.166)*smoothstep(.411,.816,foam.b+.29*(salt.x-.5));
+    float meniscus=nearEdge*smoothstep(.397,.764,n+foam.z*.53-.244);
+    float jets=smoothstep(.57,.846,foam.z+.34*noiseC.y+.27*noiseA.z);
+    float cap=.371*wake.w*max(0.,.97+1.93*noiseC.z);
+    float coverage=.414*lace+meniscus*.294+.163*jets*smoothstep(.482,.686,n);
+    float bubbles=smoothstep(.583,.893,salt.x+salt.y*.627-.316+coverage*.346);
+    float froth=clamp(cap+coverage*(.053+1.57*bubbles)*(.384+.481*flow+.179*moisture.y),0.,.87);
+    if(beach>.021){
+      // A breaker runs in from the shelf. The shore distance bends its
+      // foam around points and through the arch. The advancing stripe
+      // leaves a much less coherent layer behind it during the backwash.
+      float roll=sin(.421*p.x+.134*p.z+1.93*time+1.1*(eddy.x-.32));
+      float shoal=1.-smoothstep(.021,.473,min(gap,.13+waterDepth));
+      float wash=max(lee,shoal*.8);
+      float chop=clamp(.56+.31*roll+.417*waves.x+.88*waves.y+.12*airClock.z,.0,1.);
+      vec2 swash=p.xz+vec2(.816,.131)*time+eddy*1.47;
+      vec3 surge=texture2D(worldNoise,swash*vec2(.021,.036)).gab;
+      float pockets=surge.x+.518*(surge.y-.5)+.357*(surge.z-.5);
+      float swashDistance=shore+(surge.z-.5)*.903+1.32*(surge.y-.5)+2.32*(surge.x-.5);
+      float torn=1.-smoothstep(.21,1.836+.76*chop,swashDistance);
+      float run=1.-smoothstep(.04,1.02,abs(swashDistance-1.08-chop*2.186));
+      float curve=smoothstep(.428,.876,pockets+.871*breaker-.29);
+      float swirls=smoothstep(.391,.776,pockets+.12*chop+.14*surge.z);
+      float base=wash*(.207+.353*chop)*swirls;
+      float windward=smoothstep(.136,.742,pockets+eddy.x*.812+eddy.y*.394);
+      float blueWater=breaker*(.201+.319*airClock.z)*curve*windward;
+      float buildup=max(blueWater,max(torn*(.368+.532*chop),.339*shoal)+run*swirls*.45+base);
+      if(buildup>.012){
+        vec2 stretch=(swash+surge.yz*.97+noiseA.yx*.37)*vec2(.107,.226);
+        float cells=membranes(stretch);
+        float filament=membranes(stretch.yx*vec2(1.29,3.83)+vec2(.031,.158)*time);
+        float web=.63*cells+.382*filament+.336*(salt.x-.5);
+        web=mix(web,.416,smoothstep(82.,201.,dist));
+        float holes=smoothstep(.172,.766,web+.56*(pockets-.492)+.464*(buildup-.42));
+        float pieces=smoothstep(.317,.639,web+.131*(surge.z-.423));
+        float coverage=buildup*(.113+.931*holes+.22*pieces);
+        froth=max(froth,beach*min(.92,coverage));
+      }
     }
     colour*=1.-.47*wading.x;
     float collar=wading.y*(.46+.47*noiseB.z+.56*noiseC.y+.38*foam.g);
     froth=clamp(froth+collar*(.41+.38*flow),0.,.89);
-    colour=mix(colour,((.117*horizon+.43*zenith)*tint+.21*sun*sunPower)*(.914+.47*noiseB.x),froth);
+    vec3 foamLight=(.135*horizon+.44*zenith)*tint+.215*sun*sunPower;
+    foamLight+=beach*(.193*zenith+.174*horizon)*tint;
+    colour=mix(colour,foamLight*(.934+.47*noiseB.x),froth);
     if(p.x< -185.){
       // A broken apron of bubbles forms under the falls, then fans out
       // downhill and reconnects with the narrow streaks in the current.
@@ -195,13 +245,14 @@ const fragmentShader=common+heavens+depthSource+sunSource+caustics+rings+reproje
       colour=mix(colour,pale*(.58+.69*milk.z),clamp(volume*pow(aeration,.731),0.,.946));
       colour=mix(colour,vec3(.041,.238,.218)*(.097+.903*airClock.y),.236*(1.-apron)*sqrt(aeration));
     }
-    colour=mix(sand,colour,smoothstep(.0,.053,depth));
+    colour=mix(sand,colour,smoothstep(.0,.022,depth));
     // The strongest contributor follows its own previous position. The
     // stream glides over a still bed, while a wading foot and its virtual
     // reflection can move in an entirely different direction.
     vec3 speed=vec3(.0,.0,1.);
     if(enableHistory>.5){
       vec2 drift=-vec2(.446,.0276)*flow*frameInterval;
+      drift+=vec2(.816,.131)*beach*smoothstep(.07,.53,froth)*frameInterval;
       float dy=swellAt(p.xz+drift,time-frameInterval).x-waves.x;
       speed=pixelMotion(p,vec3(drift.x,dy,drift.y));
       vec2 fromBed=speed.xy;
@@ -304,13 +355,14 @@ export class River {
     const level=waterLevel(p.x,w.weather.flood)
     u.mirrorHeight.value=level
     const h=p.y-level
-    const offset=Math.min(Math.abs(p.z-riverZ(p.x)),Math.abs(p.x-226))
+    const offset=Math.min(Math.abs(p.z-riverZ(p.x)),Math.max(0,226-p.x))
     const local=surface(p.x,p.z,w.time,w.weather.flood)
     u.diving.value=p.y<local?1:0
     if(this.side!==u.diving.value)this.reuse=false
     this.side=u.diving.value
     const above=h*(this.side?-1:1)
-    u.mirrorWeight.value=(1-smooth(31,67,above))*(1-smooth(46,102,offset))*smooth(.014,.153,above)
+    const open=smooth(168,237,p.x)
+    u.mirrorWeight.value=(1-smooth(31+31*open,67+37*open,above))*(1-smooth(46,102,offset))*smooth(.014,.153,above)
   }
   reflect(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,scale:number){
     const u=this.uniforms

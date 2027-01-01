@@ -70,3 +70,7 @@ node --experimental-strip-types tools/art/stacks.mjs --check
 ```
 
 The first tool samples the same height function as the terrain worker at 75 cm spacing and simulates sediment transport. Its WebP stores slope and channel coverage. The second cuts a tunnel through tilted beds, removes disconnected material, builds a welded surface, reduces it with meshoptimizer and integrates sky visibility. Each vertex of `stacks.bin` uses three signed 16-bit coordinates at 1/256 metre followed by two bytes for exposure and rock colour. Omit `--check` to regenerate the files after editing the terrain or the sea arch. Both processes are deterministic and work offline after dependency installation.
+
+## Offshore foam
+
+Run `node --experimental-strip-types tools/art/tidelands.mjs --check` after rebuilding the stack or changing the tidal flats. Omit `--check` to rebuild `foam.webp`. Red and green hold distances to the mean waterline at the coast and rock pillars. Blue holds two scales of cellular film with a repeating bilinear border. The contact atlas has room for this page above the wake texture. Generation is local and uses no source photographs.

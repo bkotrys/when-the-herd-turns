@@ -4,6 +4,8 @@ import {surface} from '../terrain.ts'
 import type {World} from '../sim/world.ts'
 import type {Rig} from './pose.ts'
 import {atWater} from './wading.ts'
+import {pass} from './fullscreen.ts'
+import {shoals,tideWidth,tideHeight} from './tidelands.ts'
 
 const limit=420,resolution=1024,metres=48,grid=metres/resolution
 const waves=768,atlasWidth=resolution+waves
@@ -49,6 +51,7 @@ export const contactSource=`
   }
 `
 
+export const shoalSource=shoals(resolution,waves)
 export const wakeSource=`
   uniform vec3 field;
   vec4 disturbance(vec2 p){
@@ -73,6 +76,28 @@ export class ContactField {
   // and leaves one sampler for blocker distances in the river shader.
   atlas=new T.WebGLRenderTarget(atlasWidth,resolution,{depthBuffer:false,type:T.HalfFloatType})
   uniforms={contactArea:{value:this.area},contactField:{value:this.atlas.texture}}
+  // Feet and wakes occupy two squares. Copy the static coast once into
+  // the unused corner. All three rectangles have independent scissor
+  // windows, and the river stays within sixteen sampled textures.
+  readonly coast=pass(`
+    uniform sampler2D map;
+    void main(){gl_FragColor=texture2D(map,screen);}
+  `,{map:{value:null}})
+  private stamped=false
+  async tidelands(){
+    const image=await new T.ImageBitmapLoader().setOptions({
+      imageOrientation:'none',colorSpaceConversion:'none',premultiplyAlpha:'none'
+    }).loadAsync('/valley/foam.webp')
+    if(image.width!==tideWidth||image.height!==tideHeight)throw Error('Incorrect surf field size')
+    const map=new T.Texture(image)
+    map.name='Shore distances and foam'
+    map.flipY=map.generateMipmaps=false
+    map.minFilter=map.magFilter=T.NearestFilter
+    map.needsUpdate=true
+    this.coast.material.uniforms.map.value=map
+    this.invalidate()
+  }
+  invalidate(){this.stamped=false}
   private bounds=stream()
   private weights=stream()
   private count=0
@@ -147,6 +172,14 @@ export class ContactField {
     this.draw(r,c,this.mesh,0,resolution)
   }
   drawWakes(r:T.WebGLRenderer,c:T.Camera,quads:T.Mesh){
+    if(!this.stamped&&this.coast.material.uniforms.map.value){
+      const target=this.atlas
+      target.viewport.set(resolution,waves,tideWidth,tideHeight)
+      target.scissor.copy(target.viewport)
+      r.setRenderTarget(target)
+      r.render(this.coast,c)
+      this.stamped=true
+    }
     this.draw(r,c,quads,resolution,waves)
   }
   private draw(r:T.WebGLRenderer,c:T.Camera,mesh:T.Mesh,x:number,size:number){

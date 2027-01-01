@@ -148,7 +148,7 @@ node tools/follow.mjs sideview 123456789
 Run one test at a time on the development server at port 5182. Reading pixels stalls the GPU pipeline. Measure frame pacing separately with `benchmark.mjs` on a production build.
 
 ```sh
-for test in surfaces reflectance dermis glints transmission rays bounce bark roots relief water photometry latitude penumbra contacts horizon highlands cloud-bank atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight scree treeline meadow visibility shoreline terraces terrain-stream quality acoustics
+for test in surfaces reflectance dermis glints transmission rays bounce bark roots relief water surf photometry latitude penumbra contacts horizon highlands cloud-bank atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight scree treeline meadow visibility shoreline terraces terrain-stream quality acoustics
 do
   node "tools/$test.mjs" optics || break
 done
@@ -172,6 +172,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `bark` | Parallax on a known height field, a flat reference shadow and disabled relief |
 | `relief` | All nine terrain layers after upload, displacement at an oblique angle and the lit and shaded sides of a footprint |
 | `latitude` | Send brightness steps through the live display pipeline. Check shadow separation, full-range ordering, bloom and halos at hard edges |
+| `surf` | Measure 32,768 GPU wave positions and normals against the CPU swimming surface, check 512 spray sites against the arch and look for changes in the static region after a wake draw |
 | `water`, `photometry` | Fresnel response on both sides of the waterline, total internal reflection, mirrored camera geometry, bloom distribution and exposure adaptation |
 | `penumbra` | Depth comparisons against blocker distance. On land and water, inspect the 10–90% penumbra from 25 cm to 123 m and total light loss under a narrow blocker |
 | `cloud-bank` | Check GPU transmission along 160 rays, near occlusion, two-metre slices, motion over a frame and wind-driven advection |

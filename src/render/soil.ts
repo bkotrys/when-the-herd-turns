@@ -473,7 +473,7 @@ export class Soil {
         if(mesh.receiveShadow)this.tiles.push({x,z,mesh,steps,distance,level:steps})
       }
     })
-    this.ready=Promise.all([maps,tiles]).then(()=>{})
+    this.ready=Promise.all([maps,tiles,this.contacts.tidelands()]).then(()=>{})
   }
 
   /** Paint a low-frequency footprint of the long-lived understorey into

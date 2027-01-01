@@ -13,6 +13,7 @@ import { Silver } from './silver.ts'
 import { Spray } from './spray.ts'
 import { Discharge } from './lightning.ts'
 import { Airborne } from './rain.ts'
+import { Spindrift } from './spindrift.ts'
 import { stacks } from './stacks.ts'
 import { Uplands } from './uplands.ts'
 import { vent } from './vent.ts'
@@ -36,6 +37,7 @@ export class Landscape {
   spray:Spray
   silver:Silver
   soaring!:Soaring
+  spindrift!:Spindrift
   mouthfuls:Mouthfuls
   small:SmallGame
   nursery:Nursery
@@ -76,6 +78,8 @@ export class Landscape {
       this.understorey=new Groundcover(scene,this.leaves,world.habitat,this.soil)
     })
     this.ready=Promise.all([coast,this.soil.ready,this.sky.ready,this.debris.ready,forest,light,flyers]).then(([rock])=>{
+      this.spindrift=new Spindrift(scene,this.sky,rock)
+      this.frame.prime(...this.spindrift.plumes)
       this.understorey.addCrags(crags(this.debris.props))
       this.uplands=new Uplands(scene,this.leaves,this.soil.mountainMap.value!.image.data as Uint8Array,rock)
     })
@@ -99,6 +103,7 @@ export class Landscape {
     this.debris.update(camera,this.views)
     this.silver.update(w,camera)
     this.soaring.update(w)
+    this.spindrift.update(camera)
     this.small.update(w,camera)
     this.nursery.update(w,camera)
     this.spray.update(w,camera,events)

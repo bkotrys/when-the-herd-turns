@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {size,type Patch} from './landform.ts'
+import {offshoreLift} from '../swell.ts'
 import {fallsX} from '../terrain.ts'
 
 // Each four-metre square contains complete groups of terrain triangles,
@@ -43,7 +44,8 @@ export class Shoreline {
   private inside(x:number,z:number,width:number,top:number){
     const p=this.eye
     const pad=.062+this.margin*(Math.abs(x-p.x)+Math.abs(z-p.z)+width+Math.abs(p.y-top))
-    this.box.min.set(x-pad,-.273-pad,z-pad)
+    const trough=x+width>=128?offshoreLift:.273
+    this.box.min.set(x-pad,-trough-pad,z-pad)
     this.box.max.set(x+width+pad,top+pad,z+width+pad)
     return this.view.intersectsBox(this.box)
   }
@@ -79,7 +81,7 @@ export class Shoreline {
     const p=this.eye.copy(c.position)
     // The upper pool has its own plane. Near the surface, and when
     // looking out of the water, keep the full underwater reflection.
-    const high=flood+.273+wake
+    const high=flood+offshoreLift+wake
     if(p.x<fallsX||p.x>halfX-1||Math.abs(p.z)>halfZ-1||p.y<high+.84)return true
     if(pixels<240||this.tiles.size*edge*edge!==nx*nz)return true
     c.updateWorldMatrix(true,false)
@@ -119,7 +121,7 @@ export class Shoreline {
     // Leave over 50 m for interpolation on the widest sheet triangles
     // that straddle those transitions. Only the near sheet has wakes.
     const dx=Math.abs(u+2-p.x),dz=Math.abs(v+2-p.z)
-    const peak=u>=-144&&u<144?.068:.273
+    const peak=u>=128?offshoreLift:u< -144?.273:.068
     const rise=dx<42&&dz<42?wake:0
     const pad=this.margin*.5*(dx+dz+cell)
     const h=exit?p.y:flood+peak+rise+pad

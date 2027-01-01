@@ -1,4 +1,5 @@
 import { clamp, smooth, noise, mix, sq } from './math.ts'
+import {surfHeight} from './swell.ts'
 
 /** x runs east along the river, z runs south, y is height in metres. */
 export const fallsX = -213
@@ -119,10 +120,11 @@ export function plunge(x:number,z:number){
   return (1-smooth(1.13,11.31,Math.abs(x+207.81)))*smooth(-6,-1.7,z)*(1-smooth(17,21,z))
 }
 export function surface(x:number,z:number,time:number,flood:number) {
-  const turbulent=x>-213&&x<-196?plunge(x,z):0
-  return waterLevel(x,flood)+turbulent*(.138*Math.sin(2.07*x+1.73*z-6.31*time)+.066*Math.cos(z*4.68-.71*x-4.133*time)) + (Math.sin(x*.88+z*.51-time*1.9)*.026 +
-    Math.sin(x*.34-z*.77-time*1.44)*.022 + Math.sin(2.07*x-.12*z-time*3.1)*.008)
-    *(1+2.4*smooth(198,267,x))
+  const turbulent=x>=fallsX&&x<-196?plunge(x,z):0
+  const ripple=Math.sin(x*.88+z*.51-time*1.9)*.026+
+    Math.sin(x*.34-z*.77-time*1.44)*.022 + Math.sin(2.07*x-.12*z-time*3.1)*.008
+  const spray=turbulent?turbulent*(.138*Math.sin(2.07*x+1.73*z-6.31*time)+.066*Math.cos(z*4.68-.71*x-4.133*time)):0
+  return waterLevel(x,flood)+spray+surfHeight(x,z,time,flood,ripple)
 }
 export const channelSpeed = (x:number,z:number,flood=0) =>
   (.26+flood*1.1+smooth(-30,-165,x)*.5+(1-smooth(.2,12.41,Math.abs(x-fallsX)))*1.45)*(1-smooth(3,19,Math.abs(z-riverZ(x))))*(1-smooth(145,255,x))

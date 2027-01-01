@@ -330,7 +330,7 @@ export class Frame {
     }
   }
   private get passes(){
-    return [this.mist,this.finish,this.sky.insolation.quad,this.soil.prints.mesh,this.soil.contacts.mesh,
+    return [this.mist,this.finish,this.sky.insolation.quad,this.soil.prints.mesh,this.soil.contacts.mesh,this.soil.contacts.coast,
       this.water.wakes.quads,...this.temporal.passes,...this.photometry.passes]
   }
   release(r:T.WebGLRenderer,scene:T.Scene,decoded:Set<T.Texture>){
@@ -345,6 +345,7 @@ export class Frame {
     this.temporal.invalidate()
     this.water.invalidate()
     this.soil.prints.invalidate()
+    this.soil.contacts.invalidate()
   }
   async prepare(r:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,progress:(value:number)=>void,sampleLimit=4){
     this.modes=sampleModes(r.getContext() as WebGL2RenderingContext)
