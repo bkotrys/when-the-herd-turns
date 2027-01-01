@@ -199,6 +199,7 @@ const display=`
   uniform sampler2D source;
   uniform sampler2D glow;
   uniform sampler2D meter;
+  uniform vec4 airClock;
   uniform vec2 texel;
   void main(){
     float jitter=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -208,12 +209,30 @@ const display=`
     around+=texture2D(source,screen+vec2(0.,texel.y)).rgb+texture2D(source,screen-vec2(0.,texel.y)).rgb;
     vec3 detail=c-around*.25;
     vec3 limit=.148*c+.0021;
-    c+=clamp(detail*.482,-limit,limit);
-    vec3 bloom=texture2D(glow,screen).rgb;
-    c+=bloom*.092;
-    c*=exp2(texelFetch(meter,ivec2(0),0).x);
+    c+=clamp(detail*.412,-limit,limit);
+    // Separate illumination from detail. In the ford the bright sky,
+    // reflected sun and both sides of a jaw can share a single footprint.
+    // Bound the difference before applying a gain to the base alone.
+    vec4 bloom=texture2D(glow,screen);
+    vec3 luma=vec3(.2126,.7152,.0722);
+    float ev=log2(max(.001,dot(c,luma)));
+    float delta=bloom.a-ev;
+    float base=ev+delta*exp2(-13.4*delta*delta);
+    float daylight=airClock.y*(1.-airClock.z*.39);
+    float lift=(1.-smoothstep(-5.95,-1.87,base))*mix(.061,1.103,daylight);
+    // Let deep crevices roll off into the toe. Keep the detail layer
+    // centred on the wider footprint in log space to retain fine texture.
+    lift*=.21+.79*smoothstep(-8.01,-5.11,ev);
+    lift+=.092*daylight*(ev-base)*(1.-smoothstep(-3.,-.841,ev));
+    float shift=texelFetch(meter,ivec2(0),0).x;
+    c*=exp2(lift);
+    // Scattered lens light arrives after shadow adaptation. A small
+    // specular highlight should not be amplified a second time here.
+    c=(c+bloom.rgb*.069)*exp2(shift);
+    float value=dot(c,luma);
+    c=mix(vec3(value),c,1.+.132*daylight*(1.-smoothstep(.19,.71,value)));
     vec2 uv=(screen-.5)*vec2(1.,.823);
-    float vignette=1.-smoothstep(.077,.468,dot(uv,uv))*.257;
+    float vignette=1.-smoothstep(.053,.468,dot(uv,uv))*.328;
     c*=vignette;
     // Small cool lift in shade, warm light and a soft photographic shoulder.
     c=max(vec3(.0),c*vec3(1.019,1.022,.991)+vec3(.00032,.00073,.00121));
@@ -277,7 +296,7 @@ export class Frame {
     this.mist=pass(atmosphere,uniforms)
     const lens={source:{value:this.temporal.frame.texture},texel:this.lighting.params.texel}
     this.photometry=new Photometry({...lens,airClock:sky.params.airClock})
-    this.display=pass(display,{...lens,...this.photometry.params})
+    this.display=pass(display,{...lens,...this.photometry.params,airClock:sky.params.airClock})
     this.finish=pass(finish,uniforms)
   }
   sampling(requested:number,bounce:boolean){

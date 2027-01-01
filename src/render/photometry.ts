@@ -45,12 +45,16 @@ const up=spread+`
   uniform sampler2D broad;
   uniform float fraction;
   void main(){
-    vec3 near=filterAt(screen,1.166/vec2(textureSize(narrow,0))).rgb;
+    vec4 near=filterAt(screen,1.166/vec2(textureSize(narrow,0)));
     vec2 d=.681/vec2(textureSize(broad,0));
     vec2 u=d*vec2(1.,-1.);
-    vec3 far=.25*(texture2D(broad,screen+d).rgb+texture2D(broad,screen-d).rgb+
-      texture2D(broad,screen+u).rgb+texture2D(broad,screen-u).rgb);
-    gl_FragColor=vec4(mix(near,far,fraction),1.);
+    vec4 far=.25*(texture2D(broad,screen+d)+texture2D(broad,screen-d)+
+      texture2D(broad,screen+u)+texture2D(broad,screen-u));
+    // Reconstruct a base layer of log illumination in the unused alpha
+    // channel. Stop a broad footprint crossing a bright sky or waterline.
+    float delta=far.a-near.a;
+    float ev=near.a+.825*delta/(1.+.282*delta*delta);
+    gl_FragColor=vec4(mix(near.rgb,far.rgb,fraction),ev);
   }
 `
 
