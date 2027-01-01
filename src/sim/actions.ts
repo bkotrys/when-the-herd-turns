@@ -172,6 +172,8 @@ export function fatal(w:World,a:Animal){
   a.vertical=Math.min(0,a.vertical)
   a.strainX=a.strainZ=0
   a.rescue=null
+  a.retreat=undefined
+  a.stopTracking()
   a.drive=0
   const amount=clamp(Math.round(a.mass/475),1,24)
   const meat=w.habitat.place('carrion',a.x,a.z,a.y+a.radius*.89,amount)

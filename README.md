@@ -36,6 +36,10 @@ Each bite deals damage once. Pulling drains stamina. Turning the wrong way, hitt
 
 **Watch the other adults.** A wounded Triceratops can draw a nearby herd member into the fight. Listen for a short bellow and look for a raised frill and a stamping forefoot. When **Warn off** appears, press **R** to release your bite and roar toward the guard. This costs stamina and gives the prey time to recover. Once the guard starts charging, the roar is too late. You can also use **Q** to take over the wounded animal and fight back.
 
+**Pick up the trail.** If the wounded adult escapes, watch where it leaves the river. A guard may cover its retreat. If it’s alone it can back away with its horns facing you. Follow the tracks on the bank and look for dark red drops on the injured side.
+
+When **Track scent** appears, hold **F** and walk with **W**. The rex follows the marks at a careful walk. Use **A** or **D** to steer, or release **F** to leave the trail. Rain washes the trail away and open water breaks it. When you see the animal again, keep **F** held and aim with **Q** to switch sides.
+
 If you wait, the animals will start crossing on their own. Follow the river upstream to a rocky crossing and waterfall or downstream to the lagoon.
 
 ## Controls

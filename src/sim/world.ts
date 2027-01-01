@@ -16,7 +16,7 @@ import { Burrows } from './burrows.ts'
 import { Trails } from './trails.ts'
 import { Shoals } from './shoals.ts'
 import { Seasons, protection } from './seasons.ts'
-import { spoor } from './tracking.ts'
+import { leaveTrace, sighting, spoor } from './tracking.ts'
 import { Weather } from './weather.ts'
 
 export const step=1/60
@@ -166,6 +166,7 @@ export class World {
     const a=this.playerAnimal
     a.queued=false
     a.heldGuard=false
+    a.stopTracking()
     releaseBite(a)
     if(a.alive){
       // Keep the dominant animal in front of a released hunting animal in
@@ -204,6 +205,7 @@ export class World {
     if(!this.observer&&this.player!==id)this.release()
     this.player=id
     to.rescue=null
+    to.retreat=undefined
     if(this.time-to.displayAt<.834){
       to.unplantAt=this.time
       to.displayAt=-1e4
@@ -247,6 +249,8 @@ export class World {
         a.alarmAt=-100
         a.warning=null
         a.rescue=null
+        a.retreat=undefined
+        a.stopTracking()
         a.heldOffUntil=-1e4
         a.displayAt=-1e4
         a.interest=-1
@@ -273,7 +277,13 @@ export class World {
       const small=this.burrows.search(this,a,21)
       if(small)consider(small,.52)
     }else if(a.kind==='rex'){
-      for(const b of this.animals)if(b.alive&&b.kind==='trike')consider(b)
+      for(const b of this.animals){
+        if(!b.alive||b.kind!=='trike')continue
+        const d=distance(a,b)
+        const wind=((a.x-b.x)*this.weather.windX+(a.z-b.z)*this.weather.windZ)/Math.max(d,.01)
+        if(d>Math.max(4.5,12+wind*14)*(1-.61*this.weather.rain))continue
+        consider({x:b.x,y:b.y,z:b.z})
+      }
     }else if(a.kind==='para'){
       for(const b of this.animals)if(b.alive&&b.herd===a.herd&&b!==a)consider(b,.067)
     }else if(a.kind==='trike'){
@@ -334,10 +344,14 @@ export class World {
       if(!a.alive)continue
       a.focus=damp(a.focus,input.focus?1:0,6.6,dt)
       if(input.focus&&(!a.scentTarget||this.ticks%14===0)){
-        a.reading=spoor(this,a)
-        a.scentTarget=a.reading??this.closestScent(a)
+        const found=sighting(this,a)
+        if(found&&a.followed)a.followed.at=this.time
+        a.reading=found?undefined:spoor(this,a)
+        if(a.reading?.stain&&a.kind==='rex')a.followed={id:a.reading.source,at:this.time}
+        a.scentTarget=found?found.at(.24*found.species.skull,found.species.chest):
+          a.reading?.stain??a.reading??this.closestScent(a)
       }
-      if(!input.focus){a.scentTarget=null;a.reading=undefined}
+      if(!input.focus)a.stopTracking()
       advanceAction(this,a,dt)
       if(!a.alive)continue
       move(this,a,input,dt)
@@ -361,6 +375,7 @@ export class World {
       const e=this.events[i]
       if(e.type==='step'&&e.material!=='water'&&e.material!=='wood'){
         e.printedAt=this.erosion
+        leaveTrace(this,e)
         this.tracks.push(e)
       }
     }

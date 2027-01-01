@@ -28,6 +28,7 @@ export function fieldNotes(game:Game){
       held:[...game.input.held],pending:[...game.input.pending],yaw:lens.yaw,
       lockFailed:game.input.lockFailed,audio:game.sound.state,
       nearby,print:print?[print.time,print.x,print.z]:null,
+      trace:p.reading?{source:p.reading.source,time:p.reading.time,stain:!!p.reading.stain}:null,
       camera:lens.camera.position.toArray(),forward:lens.camera.getWorldDirection(lens.camera.position.clone()).toArray(),
       food:f?{id:f.id,type:f.type,source:f.source,amount:f.amount}:null,
       animals:w.animals.map(a=>({

@@ -48,6 +48,7 @@ node tools/benchmark.mjs route
 | `quiet`, `defend` | Stalking leaves the family watchful. A rush makes the calf flee. Q transfers control to the adult. The horns stop the bite and the wounded rex remains available after flight |
 | `grip` | A held bite and a backward step move the prey. Switching releases the hold and the adult can land a horn counter |
 | `aid`, `bluff` | A nearby defender warns the hunter. Holding on draws a horn strike. An early roar releases the bite and drives the guard back |
+| `trail` | Let the guard strike and wait for the other adult to withdraw. The rex can pick up successive marks with F and W. Releasing F ends tracking |
 | `hunt` | Turning while pulling trips the shoulder. A second bite lands, the body displaces water and eating reduces the food supply |
 | `miss`, `meal` | A miss causes no injury. A successful flank attack provides a meal |
 | `loss`, `peace` | Survival transfers control after death. Peaceful mode protects the prey during a chase |
@@ -88,6 +89,7 @@ MBPS=18 node tools/showcase.mjs valley
 MBPS=22 node tools/hunt.mjs counter --duel --record
 MBPS=22 node tools/hunt.mjs rescue --aid --record
 MBPS=22 node tools/hunt.mjs bellow --bluff --record
+MBPS=22 node tools/hunt.mjs pursuit --scent --record
 MBPS=22 node tools/hunt.mjs pull --record
 ```
 

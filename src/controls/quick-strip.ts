@@ -13,7 +13,7 @@ const keyboard:Record<string,string[]>={
 function binding([code,label]:Binding){
   let keys=''
   if(code==='Mouse')keys='<span class="look-icon" aria-label="Mouse"></span>'
-  else for(const key of code==='WASD'||code==='AD'?[...code]:[code]){
+  else for(const key of code==='WASD'||code==='AD'||code==='FW'?[...code]:[code]){
     keys+='<kbd data-key="'+key+'">'+key+'</kbd>'
   }
   return '<span class="quick-key" data-bind="'+code+'">'+keys+'<span>'+label+'</span></span>'

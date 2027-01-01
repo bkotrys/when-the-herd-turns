@@ -125,6 +125,7 @@ const paint=`
   float marked=1.-smoothstep(.338,.477,max(abs(stepCoord.x),abs(stepCoord.y)));
   vec2 printUV=stepCoord+.5+(grains.aa+grains.rb-1.)*.023*footprintSpace.z;
   vec3 imprint=vec3(.0);
+  float residue=0.;
   float trackShade=1.;
   float close=reliefDetail*(1.-smoothstep(3.,11.,dst));
   vec3 eyeRay=lateral(worldN,(cameraPosition-vGround)/max(.001,dst));
@@ -141,7 +142,9 @@ const paint=`
         trackShade=mix(1.,stepShadow(printUV,light,trench),close*marked);
       }
     }
-    imprint=textureLod(footprintMap,printUV,.0).rgb*marked;
+    vec4 stamp=textureLod(footprintMap,printUV,.0)*marked;
+    imprint=stamp.rgb;
+    residue=stamp.a;
   }
 
   // Calculate the expected contribution before tracing. Deeply buried
@@ -257,6 +260,14 @@ const paint=`
   float skinOfWater=runoff*retained*max(mud*pool,.982*smoothstep(.21,.89,imprint.x));
   skinOfWater*=smoothstep(-.046,.044,level)*(1.-smoothstep(27.,53.,dst));
   diffuseColor.rgb*=1.-.411*skinOfWater;
+  if(residue>.001){
+    residue*=smoothstep(-.014,.055,level)*(1.-vField.w)*(1.-smoothstep(15.,26.,dst));
+    float deposit=smoothstep(.058,.61,residue+.105*(grains.g-.5));
+    vec3 dried=vec3(.047,.013,.007);
+    vec3 fresh=vec3(.144+.057*focusSense,.009,.006);
+    vec3 stain=mix(dried,fresh,smoothstep(.17,.79,residue))*(.56+.83*grains.b);
+    diffuseColor.rgb=mix(diffuseColor.rgb,stain,deposit*.96);
+  }
 `
 const micro=`
   vec3 axis=normalize(abs(worldN.x)<.995?cross(worldN,vec3(0.,0.,1.)):cross(worldN,vec3(0.,1.,0.)));
@@ -283,6 +294,7 @@ const finish=`
   roughnessFactor=mix(roughnessFactor,.816,imprint.y*.71);
   roughnessFactor=mix(roughnessFactor,.893,1.-smoothstep(-.116,-.014,level));
   roughnessFactor=mix(roughnessFactor,.136+.077*moisture.y+.045*grains.b,skinOfWater);
+  roughnessFactor=mix(roughnessFactor,.258+.134*grains.b,smoothstep(.011,.85,residue));
 `
 
 function canopyMap(habitat:Habitat){

@@ -185,7 +185,9 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const pivot=guard?(a.kind==='trike'?.946:.47):.1
   const rate=charging?.36:a.grip?.59:a.biteContact&&a.progress<.762?.83:sweep?.235:resting?pivot:a.air?mix(1.7,.77,smooth(4,17,a.speed)):
     spec.turn*(1-.63*fraction*fraction)/Math.max(.82,factor)
-  const aim=input.azimuth
+  const trail=a.kind==='rex'&&!w.peaceful&&a.reading?.stain
+  const follow=trail&&input.focus&&input.thrust>0&&!input.steer&&!input.orbit&&!a.fighting
+  const aim=input.azimuth??(follow?a.yaw+clamp(angle(Math.atan2(trail.x-a.x,trail.z-a.z)-a.yaw),-.31,.31):undefined)
   let steer=aim!=null?clamp(angle(aim-a.yaw)*3.1,-rate,rate):input.steer*rate
   if(a.strainX||a.strainZ)steer*=1-.615*Math.hypot(a.strainX,a.strainZ)
   const recovering=w.time-a.stumbleAt
@@ -221,7 +223,8 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   else {
     a.swim=damp(a.swim,smooth(.83,1.04,depth/(a.size*spec.wade)),4,dt)
     const sprint=power&&!careful ? spec.run:spec.walk
-    const top=sprint*factor*hurt*mix(1,.54,careful?1:0)
+    const pace=follow&&!input.creep?.866:careful?.54:1
+    const top=sprint*factor*hurt*pace
     let target=resting?0:top*(input.thrust<0?input.thrust*.48:input.thrust)
     if(a.grip)target=-a.grip.pull*1.94*factor
     else if(a.action==='bite'){

@@ -167,6 +167,7 @@ async function intervention({k,look,read,at,now,page},roar){
     assert.ok(self(end).health<.85)
   }
   console.log('intervention',roar,aim(launch,3).action,dist(aim(end,3),aim(pull,3)),self(end).health)
+  return start
 }
 
 const cases={
@@ -174,6 +175,34 @@ const cases={
   defend:r=>approach(r),
   aid:r=>intervention(r,false),
   bluff:r=>intervention(r,true),
+  trail:async r=>{
+    const start=await intervention(r,false)
+    const {at,k,read,page}=r,keys=page.locator('.quick-keys')
+    await at(start+733)
+    const bank=await read()
+    assert.ok(dist(self(bank),aim(bank,4))>11)
+    assert.match(await keys.innerText(),/Track scent/)
+    await k.down('f')
+    await at(start+765)
+    await k.down('w')
+    const seen=new Set()
+    for(let i=805;i<1260;i+=95){
+      await at(start+i)
+      const {trace}=await read()
+      if(trace?.stain&&trace.source===4)seen.add(trace.time)
+      if(i===995)assert.match(await keys.innerText(),/Follow trail/)
+    }
+    const crossed=await read()
+    assert.ok(seen.size>=2,'follow successive marks')
+    assert.ok(self(crossed).z<self(bank).z-8)
+    await k.up('w')
+    await k.up('f')
+    await at(start+1283)
+    const clear=await read()
+    assert.equal(clear.trace,null)
+    assert.equal(clear.control,0)
+    console.log('trail',seen.size,self(bank).z,self(crossed).z)
+  },
   hunt:async({k,look,read,at,now,page})=>{
     await look(-74)
     await k.down('Shift')

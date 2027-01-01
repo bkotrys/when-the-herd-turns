@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, mix, noise, smooth } from '../math.ts'
 import type { World } from '../sim/world.ts'
 import type { Kind } from '../sim/species.ts'
+import {freshness} from '../sim/tracking.ts'
 
 const soles:Record<Kind,[number,number]>={
   rex:[0,0],trike:[1,5],raptor:[2,2],brachio:[3,6],ptera:[4,4],
@@ -93,17 +94,31 @@ const vertexShader=`
     vec2 relative=(p-footprintSpace.xy)*footprintSpace.z;
     gl_Position=vec4(relative*2.,0.,1.);
     brush=position.xy*vec2(choice.y,1.)*.5+.5;
-    brush.y=(brush.y+choice.x)/${layers}.;
-    pressure=choice.z;
+    if(choice.w<.001)brush.y=(brush.y+choice.x)/${layers}.;
+    pressure=choice.z-choice.w;
   }
 `
 const fragmentShader=`
   varying vec2 brush;
   varying float pressure;
   uniform sampler2D stampMap;
+  float drop(vec2 p,float size){
+    return 1.-smoothstep(size*.54,size*1.23,length(p));
+  }
   void main(){
+    if(pressure<0.){
+      vec2 p=brush*2.-1.;
+      vec2 skew=vec2(1.16,.83);
+      float film=drop((p+vec2(.237,.093))*skew,.178);
+      film=max(film,drop(p+vec2(.156,.207),.109));
+      film=max(film,drop((p-vec2(.137,.248))/skew,.12));
+      film=max(film,drop(p-vec2(-.482,.366),.086));
+      film=max(film,drop(p-vec2(.439,-.082),.064));
+      gl_FragColor=vec4(0.,0.,0.,film*(-pressure));
+      return;
+    }
     vec3 clay=texture2D(stampMap,brush).rgb;
-    gl_FragColor=vec4(clay*pressure,1.);
+    gl_FragColor=vec4(clay*pressure,0.);
   }
 `
 
@@ -187,6 +202,18 @@ export class Prints {
       this.presses.setXYZW(n,e.x,e.z,e.yaw??0,size)
       this.rules.setXYZW(n,id,e.side??1,pressure,0)
       n++
+      // Share the pressure map's unused channel. A stain must never
+      // depress the ground, raise a rim or flatten a plant by itself.
+      if(e.stain&&n<capacity){
+        const fresh=freshness(w,e)
+        if(fresh>.005){
+          const stain=e.stain
+          const r=.372+.175*clamp(size/.48)
+          this.presses.setXYZW(n,stain.x,stain.z,stain.turn,r)
+          this.rules.setXYZW(n,0,e.side??1,0,Math.sqrt(fresh))
+          n++
+        }
+      }
     }
     this.mesh.geometry.instanceCount=n
     this.presses.needsUpdate=this.rules.needsUpdate=true

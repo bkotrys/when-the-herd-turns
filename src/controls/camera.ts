@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { armoured } from '../sim/tails.ts'
 import { challenger } from '../sim/rescue.ts'
+import { sighting } from '../sim/tracking.ts'
 import { Bodies, boom, vantage } from './clearance.ts'
 import { angle, clamp, damp, mix, smooth } from '../math.ts'
 import { dipWeight, tossHead } from '../sim/fishing.ts'
@@ -74,6 +75,9 @@ export class CameraRig {
   private duel=new CameraSpring()
   private intervention=new CameraSpring()
   private rush=new CameraSpring()
+  private breakaway=new CameraSpring()
+  private trailYaw=new CameraSpring()
+  private trailPitch=new CameraSpring()
   private otherSide=0
   private reverseAngle=new CameraSpring()
   private leftFlank=false
@@ -205,6 +209,9 @@ export class CameraRig {
       this.duel.reset()
       this.intervention.reset()
       this.rush.reset()
+      this.breakaway.reset()
+      this.trailYaw.reset()
+      this.trailPitch.reset()
       this.otherSide=0
       this.reverseAngle.reset()
       this.leftFlank=this.inBite=false
@@ -228,7 +235,8 @@ export class CameraRig {
     const study=print&&!w.observer&&!this.reduced&&!a.fighting&&!a.eating?
       a.focus*(1-smooth(.093,.672,Math.abs(this.yaw)))*(1-smooth(.08,.47,Math.abs(this.pitch))):0
     if(print){
-      point.set(print.x,print.y,print.z)
+      const mark=a.kind==='rex'&&print.stain?print.stain:print
+      point.set(mark.x,mark.y,mark.z)
       if(this.reading<.01)this.evidence.copy(point)
       else this.evidence.lerp(point,1-Math.exp(-4.16*dt))
     }
@@ -308,7 +316,7 @@ export class CameraRig {
       }
       // Bring the point of contact past the silhouette of the player's
       // shoulder. Leave the steering bearing and deliberate orbit alone.
-      let opponent=0
+      let opponent=0,flight=0
       const snap=a.kind==='rex'&&a.action==='bite'
       const flank=!this.reduced&&!w.observer&&w.time<this.loadUntil
       const opening=snap&&!this.inBite
@@ -323,6 +331,10 @@ export class CameraRig {
           if(a===b||b.air||(!b.alive&&w.time-b.deadSince>1))continue
           const x=b.x-a.x,z=b.z-a.z
           const along=s*x+c*z,across=Math.abs(c*x-s*z)
+          if(a.kind==='rex'&&b.retreat&&b.alive&&along>1&&along<26&&across<.58*along&&
+            !w.habitat.blocked(a,a.eye,b,b.eye)){
+            flight=Math.max(flight,(1-smooth(11,26,along))*(1-smooth(.352,.58,across/along)))
+          }
           const approach=clamp(a.speed*.48,0,3.8)
           if(along<.12||across>1.82*a.radius+1.5*b.radius)continue
           // A crosswise frill can hide the entire bite. Favour the open
@@ -343,13 +355,14 @@ export class CameraRig {
       if(this.leftFlank&&!flank)opponent=Math.max(opponent,.415)
       // Releasing the bite leaves the horns in play. Avoid sweeping back
       // across the head while the animals are still facing each other.
-      if(lastFlank&&!opening&&!w.observer&&!this.reduced&&a.speed<2.7&&
+      if(lastFlank&&!opening&&!w.observer&&!this.reduced&&a.speed<2.7&&flight<.12&&
         (opponent>.23||Math.abs(a.speed)<.44||a.eating))this.leftFlank=true
       const proximity=this.duel.approach(opponent,7.06,4.39,dt)
       const duel=smooth(0,1.05,proximity)*(1-smooth(.01,.71,Math.abs(this.yaw)))*(1-smooth(.036,.5,Math.abs(this.pitch)))
       const auto=(1-smooth(.096,.95,Math.abs(this.yaw)))*(1-smooth(.036,.5,Math.abs(this.pitch)))
       const reverse=this.reverseAngle.approach(this.leftFlank?1:0,5.75,2.38,dt)*auto
       const direction=1-2*reverse
+      const chase=this.breakaway.approach(flight,4.87,2.669,dt)*auto*(1-.82*duel)
       // Make room for a third animal approaching the far side of the
       // player's ribs. Keep the existing shoulder and the forward axis.
       const guard=this.reduced||w.observer?undefined:challenger(w,a)
@@ -384,7 +397,7 @@ export class CameraRig {
         bearing=angle(this.trackingYaw-a.yaw)+this.trackingBias
         pitch+=a.kind==='ptera'?.094:.214
       }
-      const offset=angle(this.yaw+rear*1.713+probe*.798+direction*mix(impact*.532+duel*.584,.967-.982*defiance-.417*drive,third)+crop*.413+bearing)
+      const offset=angle(this.yaw+rear*1.713+probe*.798+direction*mix(impact*.532+duel*.584+.136*chase,.967-.982*defiance-.417*drive,third)+crop*.413+bearing)
       yaw=a.yaw+offset
       const [rise,dist,side]=a.species.camera
       const f=Math.max(.31,a.size)
@@ -421,7 +434,7 @@ export class CameraRig {
       this.framingHead=head>.0001
       const base=side*f*(a.air?.27:1)*(.78+.22*Math.min(zoom,1.4))
       const breadth=(1+1.41*recompose*(1-.9*duel)+.718*listening+.907*this.reading)*(1-.9*profile)*(1-.329*crop)
-      const shoulder=direction*(base*breadth+impact*f*.962)*(1-.69*third)+probe*f*2.39
+      const shoulder=direction*(base*(breadth+.726*chase)+impact*f*.962)*(1-.69*third)+probe*f*2.39
       const length=(a.species.tail+a.species.muzzle)*f
       const full=length*.733*Math.max(1,1.66/c.aspect)*(1-.312*faceOn)
       const portrait=mix(Math.max(dist*f*k*.936,full)*zoom,Math.max(dist*f*k*zoom,a.species.muzzle*f+.36),faceOn)
@@ -442,6 +455,7 @@ export class CameraRig {
       // The vanishing slope at each end avoids a vertical kick.
       const across=4*reverse*(1-reverse)
       y+=2.32*f*across*across*auto
+      y+=(2.396-1.11*across)*f*chase
       y+=(5.53-2.62*defiance+.693*drive)*f*third
       y=mix(y,this.portraitCentre.y+.394*a.radius+pull*(Math.sin(orbit)-.177),head)
       pivot.set(a.x,anchorY,a.z)
@@ -573,6 +587,28 @@ export class CameraRig {
       const down=Math.atan2(offset.y,Math.hypot(offset.x,offset.z))
       pitch+=clamp(down-pitch,-1.216,.29)*this.reading*(first?.984:.872)
       fov-=this.reading*(first?12:5.4)
+    }
+    // At the end of a trail let the eyes come up to the animal itself.
+    // Both the hunter and the camera need an open sightline. The springs
+    // only change framing, never movement or the rules for switching.
+    if(a.kind==='rex'&&!w.observer&&!this.reduced){
+      const b=sighting(w,a)
+      let horizontal=0,vertical=0
+      if(b&&!a.fighting&&!a.eating&&!print){
+        const x=b.x-a.x,z=b.z-a.z
+        const dist=Math.hypot(x,z)
+        const off=Math.abs(angle(Math.atan2(x,z)-a.yaw))
+        const target=b.at(.24*b.species.skull,b.species.chest)
+        if(!w.habitat.blocked(desired,desired.y,target,target.y)){
+          point.set(target.x,target.y,target.z).sub(desired)
+          const gain=(1-smooth(10.73,12.5,dist))*(1-smooth(1.31,1.49,off))*(1-this.reading)
+          horizontal=clamp(angle(Math.atan2(point.x,point.z)-yaw),-.658,.658)*gain
+          vertical=clamp(Math.atan2(point.y,Math.hypot(point.x,point.z))-pitch,-.48,.29)*gain
+        }
+      }
+      const auto=a.focus*(1-smooth(.06,.537,Math.abs(this.yaw)))*(1-smooth(.04,.31,Math.abs(this.pitch)))
+      yaw+=this.trailYaw.approach(horizontal,5.4,5.4,dt)*auto
+      pitch+=this.trailPitch.approach(vertical,5.4,5.4,dt)*auto
     }
     const near=first?Math.min(.052,.085*a.radius):.07
     if(near!==c.near){c.near=near;c.updateProjectionMatrix()}

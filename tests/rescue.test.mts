@@ -163,3 +163,45 @@ test('the displayed forefoot lands with the splash and a real horn reaches the r
   shield.dispose()
   hunter.dispose()
 })
+
+test('the wounded adult can yield the front and get back to its calf',()=>{
+  const {w,rex,guard,victim,advance}=ford()
+  advance(468)
+  const calf=w.animals.find(b=>b.calf&&b.parent===victim.id)!
+  const gap=distance(calf,victim)
+  assert.ok(victim.retreat?.covered)
+  assert.ok(guard.action==='brace'||guard.action==='charge')
+  assert.ok(victim.speed<0&&gap>11)
+  const injury=victim.vitality
+  advance(872)
+  assert.ok(distance(victim,rex)>21)
+  assert.ok(distance(calf,victim)<gap*.46)
+  assert.equal(victim.vitality,injury)
+  assert.ok(w.tracks.filter(t=>t.source===victim.id&&t.time>8).length>5)
+})
+
+test('an uncovered adult backs out facing its attacker and can stop a renewed rush',()=>{
+  const {w,rex,victim,advance}=ford()
+  advance(617,285)
+  assert.equal(victim.retreat?.covered,false)
+  assert.ok(victim.speed<0&&distance(victim,rex)>7)
+  const held=rex.vitality
+  for(let i=0;i<101;i++)w.tick({...neutral(),thrust:1,run:true})
+  assert.equal(victim.retreat,undefined)
+  assert.ok(rex.vitality<held)
+  assert.ok(w.events.some(e=>e.source===rex.id&&e.type==='hit'&&e.attacker===victim.id))
+})
+
+test('taking the retreating animal or entering peaceful mode cancels its escape order',()=>{
+  for(const mode of ['peace','take']){
+    const {w,victim,advance}=ford()
+    advance(610)
+    assert.ok(victim.retreat)
+    if(mode==='peace')w.peace()
+    else w.possess(victim.id)
+    assert.equal(victim.retreat,undefined)
+    advance(756)
+    assert.equal(victim.retreat,undefined)
+    if(mode==='take')assert.ok(Math.abs(victim.speed)<.04)
+  }
+})

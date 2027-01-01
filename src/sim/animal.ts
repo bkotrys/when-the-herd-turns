@@ -47,6 +47,7 @@ export interface Signal extends Aim {
   yaw?:number
   length?:number
   printedAt?:number
+  stain?:Aim&{strength:number;turn:number}
   material?:'mud'|'water'|'stone'|'leaf'|'wood'
   injury?:Injury
   attacker?:number
@@ -204,6 +205,8 @@ export class Animal implements Aim {
   focus=0
   scentTarget:Aim|null=null
   reading?:Signal
+  followed?:{id:number;at:number}
+  lastDrop=-1e4
   posture=0
   noise=0
   exposed=0
@@ -238,6 +241,8 @@ export class Animal implements Aim {
   answerAt=-1e4
   warning:XZ|null=null
   rescue:Rescue|null=null
+  retreat?:{x:number;z:number;start:number;covered:boolean}
+  lastRetreat=-1e4
   displayAt=-1e4
   heldOffUntil=-1e4
   crossing:XZ|null=null
@@ -296,6 +301,11 @@ export class Animal implements Aim {
     const s=Math.sin(this.yaw),c=Math.cos(this.yaw)
     return {x:this.x+(s*forward+c*side)*this.size,y:this.y+height*this.size,
       z:this.z+(c*forward-s*side)*this.size}
+  }
+  stopTracking(){
+    this.scentTarget=null
+    this.reading=undefined
+    this.followed=undefined
   }
   do(action:Action,duration:number) {
     this.queued=false

@@ -3,6 +3,7 @@ import {canQueue} from '../sim/actions.ts'
 import {canWarnOff,challenger} from '../sim/rescue.ts'
 import {mealInReach} from '../sim/feeding.ts'
 import {shoalBelow} from '../sim/shore.ts'
+import {woundedTrail} from '../sim/tracking.ts'
 import {angle,bearing,distance} from '../math.ts'
 
 export type Binding=readonly [string,string]
@@ -103,8 +104,11 @@ export function quickControls(w:World,follow:boolean):Binding[] {
   }
   const offer=a.action==='drink'?'Drinking':a.action==='eat'?'Eating':a.action==='tend'?'Tending':useHint(w)
   const hunt=approach(w)
-  const pace:Binding=offer?['E',offer]:hunt==='horns'?['AD','Circle horns']:['Shift','Sprint']
   let action=actionHint(w)
+  const trail=!hunt&&!bluff&&a.canAct&&(!offer||offer==='Drink')&&woundedTrail(w,a)
+  if(trail&&a.reading?.stain)return [['FW','Follow trail'],['AD','Steer'],camera,action,select]
+  const pace:Binding=trail?['F','Track scent']:
+    offer?['E',offer]:hunt==='horns'?['AD','Circle horns']:['Shift','Sprint']
   if(hunt==='again'&&(a.canAct||canQueue(a))&&!a.queued&&a.stamina>=.045)action=['B','Bite again']
   else if(a.canAct&&action[0]==='B'){
     if(hunt==='grip')action=['B','Hold to grip']
@@ -139,5 +143,6 @@ export function guidance(w:World,follow:boolean){
   const opportunity=approach(w)
   if(opportunity==='again')return 'The shoulder is exposed. Release B and press it again before the animal regains its footing.'
   if(opportunity==='horns')return 'The lowered horns can stop your bite. Back up with S and circle with A or D to reach the flank.'
+  if(woundedTrail(w,a))return 'Hold F and walk with W to follow the drops. Steer to break away. Rain washes the trail out.'
   return advice[w.playerAnimal.kind]
 }

@@ -2,7 +2,7 @@ import { answer, crossing, front, receiveWarning, regroup, seek, separated, shie
 import { armoured } from './tails.ts'
 import { riverHunter } from './shore.ts'
 import { investigate } from './tracking.ts'
-import { intervene } from './rescue.ts'
+import { fallBack, intervene } from './rescue.ts'
 import { steer } from './steer.ts'
 import { clearance, flight } from './soar.ts'
 import { angle, bearing, clamp, distance, hash, mix, smooth, TAU } from '../math.ts'
@@ -264,6 +264,7 @@ function herd(w:World,a:Animal) {
     seek(a,a.memory,distance(a,a.memory)<13?-1.35:0)
     return
   }
+  if((a.retreat||a.wound>0)&&fallBack(w,a,threat))return
   if(answer(w,a,alert))return
   if(alert) {
     const d=distance(a,a.memory)

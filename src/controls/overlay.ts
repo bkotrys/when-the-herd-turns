@@ -67,7 +67,7 @@ export class Overlay {
     const nest=w.broods.eggInReach(w,a)
     const scent=a.reading
     const find=scent?w.animals[scent.source]:undefined
-    const trace=scent&&find?' · Track · '+find.species.name+(find.calf?' (calf)':''):''
+    const trace=scent&&find?(scent.stain?' · Blood trail · ':' · Track · ')+find.species.name+(find.calf?' (calf)':''):''
     const vitals=[['Health',a.vitality],['Stamina',a.stamina],['Food',1-a.hunger],['Water',1-a.thirst]] as const
     const page=`
       <small><span>${paused?'Paused · ':''}${w.survival?'Survival':'Exploration'}${w.peaceful?' · Peaceful':''}${trace}</span><kbd>H</kbd></small>
