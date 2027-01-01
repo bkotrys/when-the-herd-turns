@@ -12,6 +12,7 @@ import {injuries} from './scar-map.ts'
 import {mantle,lips} from './tyrannosaur.ts'
 import {frill} from './ceratopsian.ts'
 import {eye} from './eye.ts'
+import {BodyShadow,coverLight,coverSource} from './body-shadow.ts'
 import {mucosa} from './palate.ts'
 
 const space=`
@@ -407,9 +408,11 @@ export class Skin {
   remains=new T.Vector2()
   residue=new T.Vector2()
   readonly impacts=new Impacts()
+  readonly cover:BodyShadow
   constructor(a:Animal,meshes:Map<string,T.SkinnedMesh>){
     const scale=({rex:1.04,trike:.81,raptor:4.7,brachio:.618,ptera:2.41,anky:.99,para:1.16,stego:.969,spino:.87})[a.kind]
     const s=meshes.get('Body')!.skeleton
+    this.cover=new BodyShadow(a.kind,s)
     const z=(key:string)=>s.boneInverses[s.bones.findIndex(b=>b.name===key)].clone().invert().elements[14]
     this.profile.set(a.species.radius,z('Hips'),z('Chest'),0)
     this.info=new T.Vector4(a.hue,species.indexOf(a.kind),scale,a.species.chest)
@@ -431,6 +434,7 @@ export class Skin {
       m.aoMapIntensity=.86
       m.customProgramCacheKey=()=>zone===2?'soft tissue':zone===3?'wing relief':'skin relief'
       m.onBeforeCompile=shader=>{
+        this.cover.uniforms(shader)
         shader.uniforms.hideMap={value:scaleRelief()}
         shader.uniforms.creature={value:this.info}
         shader.uniforms.jointFrame={value:this.profile}
@@ -459,7 +463,7 @@ export class Skin {
         `)
         if(zone<2)this.impacts.pressure.patch(shader)
         const layer=zone===3?'#define WING_LAYER\nuniform sampler2D wingMap;\n':''
-        shader.fragmentShader=layer+prelude+shader.fragmentShader
+        shader.fragmentShader=layer+prelude+coverSource+shader.fragmentShader
           .replace('#include <metalnessmap_fragment>','float metalnessFactor=0.;')
           .replace('#include <color_fragment>','#include <color_fragment>\n'+colour)
           .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+tooth)
@@ -471,6 +475,7 @@ export class Skin {
               #include <aomap_fragment>
             }
             ${cavity}
+            ${coverLight}
           `)
           .replace('#include <opaque_fragment>',scatter+'\n#include <opaque_fragment>')
         if(zone===2)microstructure(shader,'shell','(vBind.zy+.53*vBind.x)*8.79','1.',.251,.226)

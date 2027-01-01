@@ -7,6 +7,7 @@ import type { Input } from './controls/input.ts'
 import { CameraRig } from './controls/camera.ts'
 import { Overlay } from './controls/overlay.ts'
 import { Rig } from './render/pose.ts'
+import { coverAnimals } from './render/body-shadow.ts'
 import { Budget, grades, pixelRatio } from './render/budget.ts'
 import { terrainMaps } from './render/soil.ts'
 import { prepareAtlas } from './render/leaves.ts'
@@ -298,6 +299,7 @@ export class Game {
     }
     this.lens.rigs=this.bodies
     this.lens.update(w,this.rigs[p.id]!,dt)
+    coverAnimals(this.bodies,this.lens.camera.position)
     const events=w.consume()
     this.record?.(events)
     for(const rig of this.bodies){

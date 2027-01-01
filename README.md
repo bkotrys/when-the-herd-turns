@@ -77,9 +77,11 @@ The valley brings together animals from different times and continents. Their co
 
 The sun, cloud cover and horizon change through the day. The same HDR panorama lights the scales, trees, ground and water. Normal and roughness maps give wet skin, bark and mud different highlights. Light passes through the Pteranodon’s wings according to the thickness, fibers and vessels in the membrane.
 
+On a close approach, the head, moving jaw and ribs of one animal block light reaching the other. The renderer approximates this with volumes attached to the skeletons and a separate contact pass. The iris appears beneath a reflective cornea and the lids react to a hit.
+
 The river combines an additional reflected view with refraction and depth-dependent absorption. Local reflections on wet surfaces use visible scene geometry, with the HDR panorama as a fallback beyond the frame. The two highest settings also estimate diffuse light bounced from nearby surfaces.
 
-Temporal anti-aliasing and short motion blur track the camera, skeletons, leaves and water. Motion blur switches off during handoffs. Turn on reduced motion in your operating system and refresh to disable blur and limit automatic camera movement. Gradual exposure, restrained bloom and ACES tone mapping handle changes from sun to shade.
+Temporal anti-aliasing and short motion blur track the camera, skeletons, leaves and water. Motion blur switches off during handoffs. Turn on reduced motion in your operating system and refresh to disable blur and limit automatic camera movement. Local exposure preserves detail in backlit encounters. Gradual adaptation, restrained bloom and ACES tone mapping handle changes from sun to shade.
 
 The game adapts drawing distance, shadows, reflections and eventually internal resolution to frame time. Simulation timing and combat rules stay the same. If the browser loses its graphics context, the game pauses. After it recovers, press **Esc** or move to continue. If recovery fails, the page offers a fresh start.
 
