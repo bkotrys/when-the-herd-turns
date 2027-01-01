@@ -4,6 +4,7 @@ import {canQueue} from '../sim/actions.ts'
 import {canWarnOff,challenger} from '../sim/rescue.ts'
 import {canRally,exposedSide} from '../sim/stand.ts'
 import {kin} from '../sim/family.ts'
+import {helpers,withinEarshot} from '../sim/pack.ts'
 import {mealInReach} from '../sim/feeding.ts'
 import {riverDanger,shoalBelow} from '../sim/shore.ts'
 import {woundedTrail} from '../sim/tracking.ts'
@@ -74,10 +75,16 @@ export function quickControls(w:World,follow:boolean,hunt=approach(w)):Binding[]
   if(a.kind==='ptera'&&a.air){
     return [move,['Space','Climb'],['C','Descend'],actionHint(w),select]
   }
+  if(a.stuck>.27&&!a.fighting&&!a.eating&&a.action!=='brace'){
+    const vault=a.kind==='raptor'&&a.facingObstacle?.type==='log'&&!w.peaceful&&a.canAct
+    return [['S','Back away'],['AD','Turn'],['X','Slow walk'],vault?['B','Vault log']:actionHint(w),select]
+  }
   if(riverDanger(w,a))return [move,['Shift','Flee'],['F','Watch rex'],actionHint(w),select]
   if(a.kind==='spino'&&!w.peaceful&&a.catchId<0&&shoalBelow(w,a)){
     const offer=a.action==='drink'?'Drinking':useHint(w)
-    return [move,['F','Find fish'],offer?['E',offer]:camera,actionHint(w),select]
+    const flush:Binding=a.called<=0&&a.canAct&&a.y<a.waterLine-.074?['R','Flush fish']:camera
+    if(offer&&flush[0]==='R')return [move,['E',offer],flush,actionHint(w),select]
+    return [move,['F','Find fish'],offer?['E',offer]:flush,actionHint(w),select]
   }
   const guard=challenger(w,a)
   const bluff:Binding|undefined=guard&&canWarnOff(w,a,guard)?['R','Warn off']:undefined
@@ -115,19 +122,30 @@ export function quickControls(w:World,follow:boolean,hunt=approach(w)):Binding[]
     if(hunt==='grip')action=['B','Hold to grip']
     if(hunt==='bite')action=['B','Bite now']
   }
-  return [move,camera,bluff??pace,action,select]
+  let look:Binding=camera
+  if(a.called<=0&&a.canAct&&!w.peaceful&&!bluff&&!hunt&&!trail){
+    if(a.kind==='raptor'&&w.animals.some(b=>withinEarshot(w,a,b))){
+      const drive=helpers(w,a)&&w.burrows.search(w,a,13)
+      look=['R',drive?'Flush prey':'Call pack']
+    }
+    if(a.kind==='rex'&&(w.time>6.5||offer==='Eat')&&a.motion<1.6&&
+      w.animals.some(b=>b.kind==='raptor'&&b.alive&&distance(a,b)<17*(1-w.weather.rain*.324))){
+      look=['R','Scatter raptors']
+    }
+  }
+  return [move,look,bluff??pace,action,select]
 }
 
 const advice={
   rex:'Hold X to stalk. Circle the horns and bite from the side. Hold B through contact, then press S to pull.',
   trike:'Hold B to brace, then release to charge. Press R to call your calf across the river.',
-  raptor:'Hold F to listen under the ferns. Face the rustle and press B to pounce. Use E to feed.',
+  raptor:'Press R to call your pack. Call again near prey to flush it out. Face the rustle and press B to pounce.',
   brachio:'Hold F to find a low branch. Turn toward it and follow the step cue. Hold E to strip the leaves.',
   ptera:'Climb with Space and descend with C. Skim the water and press B as you approach a shoal.',
   anky:'Hold B to tuck under your armor. Release as the attacker passes your tail.',
   para:'Press B to gather the herd. Listen for family members answering from across the valley.',
   stego:'Hold F to look back. Press B when the attacker comes within reach of your tail.',
-  spino:'Wade into the shallows. Hold F to search for fish, then press B to dip your snout.'
+  spino:'Press R in the water to flush a shoal. Hold F to follow the ripples. Press B to catch a fish.'
 }
 
 export function guidance(w:World,follow:boolean){
@@ -136,6 +154,7 @@ export function guidance(w:World,follow:boolean){
     'Hold Q, center an animal in your view and release to take control.'
   if(w.peaceful)return 'Attacks are off. Press P to restore hunting and defensive strikes.'
   const a=w.playerAnimal
+  if(a.stuck>.27&&!a.air&&!a.fighting)return 'Back away with S and steer with A or D. Hold X to place your steps without automatic turns.'
   if(riverDanger(w,a))return 'A rex is close. Hold B to turn and slash as it comes within reach. Run with Shift and W to escape.'
   const side=exposedSide(w,a)
   if(Math.abs(side)>.27)return 'The rex is circling. Hold B and turn '+(side>0?'left with A':'right with D')+' to keep your horns facing it. Release B to charge.'

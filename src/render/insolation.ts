@@ -34,7 +34,22 @@ const cast=axes+`
     }
     float through=exp(-optical);
     float visible=mix(1.,through,cloudRange(sunDirection.y));
-    gl_FragColor=vec4(vec3(visible),1.);
+    // The solar disc disappears before the broad forward-scattered
+    // light under a rain cloud. Keep its direct transmittance in R.
+    // Estimate the wider lobe from the lower deck on the same rays so
+    // moving bright patches reach the mist, the crowns and the ground.
+    float incident=visible;
+    if(airClock.z>.001){
+      vec3 uv=bottom*shape+vec3(.373,.277,.829);
+      vec4 vapour=textureLod(densityVolume,uv,.0);
+      vec3 ragged=textureLod(densityVolume,uv*3.07+vec3(.146,-airClock.x*.002238,.191),.0).gba;
+      float cover=.59*vapour.r+.23*vapour.b+.18*vapour.g
+        +dot(ragged-.5,vec3(.176,.089,.151));
+      float aperture=1.-smoothstep(.335,.681,cover);
+      float multiple=(.112+.622*aperture)*exp(-.034*min(optical,8.));
+      incident+=airClock.z*(1.-visible)*multiple;
+    }
+    gl_FragColor=vec4(visible,incident,0.,1.);
   }
 `
 
@@ -46,7 +61,7 @@ export const cloudLookup=`
   uniform float beamFilter;
   float cloudSun(vec3 world){
     vec2 uv=vec2(dot(world,beamEast),dot(world,beamUp))/${span}.;
-    float trans=textureLod(beamMap,uv+.5,beamFilter).x;
+    float trans=textureLod(beamMap,uv+.5,beamFilter).y;
     float edge=smoothstep(.42,.5,max(abs(uv.x),abs(uv.y)));
     return mix(trans,1.,edge);
   }

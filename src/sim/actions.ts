@@ -1,5 +1,6 @@
 import type { World } from './world.ts'
 import { rally, trumpet } from './family.ts'
+import { gatherPack, scatterPack } from './pack.ts'
 import { soundGuard } from './stand.ts'
 import { answerRoar, canWarnOff, challenger, distress } from './rescue.ts'
 import { diveDuration, fish, swallow } from './fishing.ts'
@@ -487,7 +488,13 @@ export function advanceAction(w:World,a:Animal,dt:number) {
   if(a.action==='land'&&t>.71)a.air=false
   if(a.action==='call'&&!a.hit&&t>(a.kind==='para'?.241:a.challenge!==null?.116:.16)){
     a.hit=true
-    w.emit(a,'call',a.strength===1?1.38:a.strength<0?.65:1)
+    const voice=w.emit(a,'call',a.strength===1?1.38:a.strength<0?.65:1)
+    if(a.pack&&a.strength<0)voice.replyTo=a.pack.caller
+    if(a.id===w.player&&!w.observer&&a.strength>=0){
+      if(a.kind==='raptor')gatherPack(w,a)
+      if(a.kind==='rex'&&a.challenge===null)scatterPack(w,a)
+      if(a.kind==='spino')w.shoals.flush(w,a)
+    }
     if(a.challenge!==null)answerRoar(w,a)
     if(a.strength>=0)rally(w,a)
   }

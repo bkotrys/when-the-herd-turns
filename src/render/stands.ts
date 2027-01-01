@@ -96,15 +96,18 @@ type FormSet={
 function instance(form:Form,o:Obstacle):Stand{
   const [height,r]=standard[form]
   const q=hash(o.seed,7)
-  const narrow=form==='fern'?1:1.02-.213*hash(o.seed,598)
+  const conifer=form==='spire'||form==='fork'||form==='umbrella'
+  const narrow=form==='fern'?1:conifer?1.112-.337*hash(o.seed,598):1.02-.213*hash(o.seed,598)
   const width=o.r/r*narrow
   const transform=new T.Matrix4().makeRotationY(o.yaw)
   transform.scale(scale.set(width,o.height/height,width*(.932+.116*q)))
   transform.setPosition(o.x,o.y-.063,o.z)
-  const cold=form==='spire'||form==='fork'
   const s=.716+.651*hash(o.seed,361)
   const col=new T.Color(s*(.611+q*.478),s*(.816+.326*q),s*(.761+.156*q))
-  if(cold)col.multiply(new T.Color(.968,.861,1.053))
+  if(conifer){
+    const age=hash(o.seed,157)
+    col.multiply(new T.Color(1.09+.325*age,.934+.057*age,1.126-.479*age))
+  }
   if(o.seed%13===1)col.multiply(new T.Color(1.23,.971,.633))
   const trunk=new T.Color(.813+q*.34,.778+q*.279,.74+q*.306).multiplyScalar(.69+.489*hash(o.seed,11))
   return {loc:o,bounds:new T.Box3(),base:transform,tint:col,trunk}

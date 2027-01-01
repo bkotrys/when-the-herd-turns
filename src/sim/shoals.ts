@@ -18,6 +18,7 @@ export interface Fish extends Food{
   tz:number
   leap:number
   nextLeap:number
+  pulse?:{time:number;x:number;z:number;breach:boolean}
   ringAt:number
   hop:number
   depth:number
@@ -87,6 +88,26 @@ export class Shoals{
       [200,7,23,1.42],[211,-31,16,1.55],[218,1,16,1.24],[224,22,12,1.64]])populate(x,z,n,s)
   }
 
+  // A low call while wading sends a pressure pulse through a shoal.
+  // The fish turn in succession. A few breach, betraying the position
+  // of the school to the hunter or to a flyer coming downriver.
+  flush(w:World,a:Animal){
+    if(a.kind!=='spino'||a.y>a.waterLine-.074)return
+    const origin=a.at(.816)
+    if(ground(origin.x,origin.z)>a.waterLine)return
+    origin.y=surface(origin.x,origin.z,w.time,w.weather.flood)
+    w.emit(a,'splash',.56,origin)
+    const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
+    for(const f of this.fish){
+      if(!f.amount||f.leap>=0||f.pulse)continue
+      const x=f.x-origin.x,z=f.z-origin.z
+      const d=Math.hypot(x,z)
+      if(d>10.9||x*s+z*c<-.54||ground(origin.x+x*.5,origin.z+z*.5)>a.waterLine)continue
+      f.pulse={time:w.time+.124+d*.071+.186*hash(f.id,w.ticks),x:origin.x,z:origin.z,
+        breach:f.depth<.63&&hash(f.id,w.ticks+31)<.424}
+    }
+  }
+
   private fright(f:Fish,a:Animal){
     const dx=f.x-a.x,dz=f.z-a.z
     const radius=a.air?1.86:a.radius+.91+clamp(a.motion*.39,0,1.7)
@@ -120,11 +141,27 @@ export class Shoals{
       const sweep=Math.sin(phase*1.643)*pool.spread
       for(const f of pool.school){
         if(!f.amount){
+          f.pulse=undefined
           if(time-f.lastBite<96||sq(f.x-w.playerAnimal.x)+sq(f.z-w.playerAnimal.z)<48*48||w.observer)continue
           f.amount=1
           f.nextLeap=time+17*f.depth
           f.leap=-1
           f.startle=0
+        }
+        const pulse=f.pulse
+        if(pulse&&pulse.time<=time){
+          f.pulse=undefined
+          const x=f.x-pulse.x,z=f.z-pulse.z
+          const gain=1.86/Math.max(.15,Math.hypot(x,z))
+          f.tx=f.x+x*gain
+          f.tz=f.z+z*gain
+          f.alarm=.917
+          f.startle=1
+          if(pulse.breach&&f.leap<0&&ground(f.x,f.z)<-.49){
+            f.leap=0
+            f.nextLeap=time+15
+            f.startle=.194
+          }else this.ring(w,f,.217)
         }
         const u=f.angle
         if((ticks+f.id)%cadence===0){

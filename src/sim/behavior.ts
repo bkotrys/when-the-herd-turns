@@ -1,5 +1,6 @@
 import { answer, crossing, front, receiveWarning, regroup, seek, separated, shield, warn } from './family.ts'
 import { armoured } from './tails.ts'
+import { flank } from './pack.ts'
 import { riverDanger, riverHunter } from './shore.ts'
 import { investigate } from './tracking.ts'
 import { fallBack, intervene } from './rescue.ts'
@@ -166,7 +167,7 @@ function hunt(w:World,a:Animal){
   }
   if(a.kind==='raptor'&&a.avoidUntil>w.time){
     const danger=w.animals[a.interest]
-    if(danger?.alive&&distance(a,danger)<10.3){
+    if(danger?.alive&&distance(a,danger)<(danger.kind==='rex'?18.7:10.3)){
       const theta=bearing(danger,a)
       a.behavior='evade'
       seek(a,{x:a.x+9*Math.sin(theta),z:a.z+9*Math.cos(theta)},2.52)
@@ -353,6 +354,7 @@ function think(w:World,a:Animal){
   else if(a.kind==='spino')riverHunter(w,a)
   else if(a.species.diet==='meat') {
     if(a.kind==='raptor'&&a.bornAt>=0&&a.size<.32&&regroup(w,a))return
+    if(a.pack&&flank(w,a))return
     if(a.brood>=0&&a.alert<.3&&w.broods.attend(w,a))return
     if(a.kind==='raptor'&&a.action==='none'&&a.alert<.3&&w.seasons.cover(w,a))return
     if(w.peaceful){

@@ -11,6 +11,7 @@ import { V } from './botany.ts'
 import { fadeShadows } from './lighting.ts'
 import { type Sky, skyParams } from './sky.ts'
 import { logShape } from '../sim/timber.ts'
+import { shingle } from './deposits.ts'
 
 const space=`
   varying vec3 vTimber;
@@ -94,6 +95,14 @@ async function surface(sky:Sky){
           }
         }
         vec3 coat=base*vec3(.474,.914,.282)+vec3(.014,.019,.004)*(.142+fleck.y);
+        // Repeated flooding washes the moss from exposed rock. A narrow
+        // oxidised stain remains above the waterline on the dry side.
+        if(mineral){
+          float highWater=h+.138*(fleck.r-.5)+.192*(n.g-.5);
+          green*=smoothstep(.051,.393,highWater);
+          float line=1.-smoothstep(.013,.119,abs(highWater-.181));
+          base*=mix(vec3(1.),vec3(.887,.717,.564),line*.683);
+        }
         diffuseColor.rgb=mix(base,coat,green*.887)*(.847+.327*n.w);
         diffuseColor.rgb*=1.-.427*damp;
       `)
@@ -300,6 +309,13 @@ export class Driftwood {
         }
       }
     }
+    shingle(ix,iz,cells,(x,y,z,r,angle,hue,id)=>{
+      // Flood-polished basalt, pale quartz and ochre fragments lie flat.
+      const rise=r*(.52+.43*hash(x*311,z*177))
+      tint.setRGB(.582+.627*hue,.681+.416*hue,.741+.188*hue)
+        .multiplyScalar(.658+.61*hash(x*379,z*621))
+      this.plant('stone',id,x,z,y-rise*.386,angle,r*2,rise,r*1.526,tint,.93,9+r*62,list)
+    })
     if(this.tiles.size>74)this.tiles.delete(this.tiles.keys().next().value!)
     this.tiles.set(key,list)
     return list

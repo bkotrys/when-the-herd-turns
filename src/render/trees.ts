@@ -132,39 +132,52 @@ function bow(wood:Branches,green:Branches,p:Vec,angle:number,l:number,dy:number,
     slot:number,seed:number,tier:Tier,tone:number){
   const u=random(seed)
   const q=p.clone().add(polar(angle,l,dy))
-  const k=slot===0?1:slot===1?.93:.61
+  const needle=slot===0
+  const k=needle?1:slot===1?.93:.61
   const side=polar(angle+Math.PI*.5,1)
   const lobes=slot===0?9:7
   const cuts=tier===0?7:3
   const {chain,radii}=curved(p,q,cuts,r,.009,sag,.083)
-  const endWidth=(.441+l*.246)*k
+  const endWidth=needle?.29+.274*l:(.441+l*.246)*k
+  const droop=needle?.17+.28*u():0
   if(tier<=1)wood.limb(chain,radii,tier===0?6:3,heart)
-  const color=pigment(tone,slot===0?.81:1,slot===0?.981:1,slot===0?.884:.872)
+  const color=needle?pigment(tone,1.08,.898,.677):pigment(tone,1,1,.872)
+  // Moss hangs from the crook, where a little rain collects. Keep its
+  // anchoring point on the curved limb for each level of detail.
+  if(needle&&l>1.82&&dy<.74&&u()<.236&&tier<2){
+    const index=Math.ceil(cuts*.43)
+    const from=chain[index]
+    const end=from.clone().add(polar(angle+.73,.105+u()*.223,-(.543+u()*1.23)))
+    green.frond(5,from,end,.271+.308*u(),.036,angle+u(),pigment(.861),tier===0?4:2,.047,.427,.00041,.192)
+  }
   if(tier===2){
-    const extent=.341*endWidth
-    const top=q.clone().add(polar(angle,extent,.163))
+    const extent=(needle?.57:.341)*endWidth
+    const top=q.clone().add(polar(angle,extent,needle?.051:.163))
     const near=at(p,q,.055)
-    const breadth=Math.max(endWidth*2.319,l*.713)
+    const breadth=Math.max(endWidth*(needle?2.667:2.319),l*.713)
     if(r>.052)wood.limb([p,at(p,q,.583)],[r,.021],3,heart)
     green.frond(slot,near,top,breadth,sag,.579*(u()-.5),color,1,0,.0)
-    if(l>1.3)green.frond(slot,near,top,breadth*.911,sag,1.516+u()*.542,color,1,0,.0)
+    if(l>(needle?.975:1.3))green.frond(slot,near,top,breadth*(needle?.801:.911),sag,1.216+u()*.742,color,1,0,.0)
     return
   }
   const thick=tier===0
   for(let j=0;j<lobes;j++){
-    const t=.14+j*.841/lobes
+    const t=(needle?.197:.14)+j*(needle?.786:.841)/lobes
     const extend=(.71+.371*Math.sin(t*5.2))*(.791+u()*.391)*endWidth
     const pos=t*cuts
     const base=at(chain[Math.floor(pos)],chain[Math.ceil(pos)],pos%1)
     for(const sign of [-1,1]){
-      const head=base.clone().addScaledVector(side,extend*sign)
+      const span=needle?extend*(.741+u()*.522):extend
+      const head=base.clone().addScaledVector(side,span*sign)
       const angleY=angle+.138*(u()-.5)
-      const rise=(u()-.55)*extend*.67+.11
+      // New shoots turn upwards at the ends. Older fans hang below the
+      // branch, exposing the bark between their scalloped edges.
+      const rise=needle?span*(.594*(u()-.5)-droop+.53*t*t):(.67*u()-.3685)*extend+.11
       head.add(polar(angleY,extend*(.526+.481*u()),rise))
       const tint=color.clone().multiplyScalar((.736+.382*u())*(.693+.373*t))
-      const width=extend*(.86+.234*u())
-      const roll=sign*(.056+u()*.734)
-      const curve=(u()-.42)*.29*extend
+      const width=needle?span*(.714+.384*u()):extend*(.86+.234*u())
+      const roll=sign*(.056+u()*(needle?1.044:.734))
+      const curve=needle?(.224*u()+.036)*span:(u()-.42)*.29*extend
       if(!thick&&j%3!==1)continue
       if(!thick){
         head.add(polar(angle,.27*extend))
@@ -173,7 +186,7 @@ function bow(wood:Branches,green:Branches,p:Vec,angle:number,l:number,dy:number,
         green.frond(slot,base,head,width,curve,roll,tint,3,.183,.183,.00041,.061,sign>0)
         if(j%2===0){
           const tip=at(base,head,.651)
-          tip.y+=extend*.32
+          tip.y+=extend*(needle?j%4===0?-.292:.268:.32)
           green.frond(slot,base,tip,width*.872,curve*.151,roll+.96,tint,2,.141,-.182,.00041,.083,sign<0)
         }
       }
@@ -181,7 +194,7 @@ function bow(wood:Branches,green:Branches,p:Vec,angle:number,l:number,dy:number,
   }
   const stem=at(p,q,.741)
   stem.y+=Math.sin(.741*Math.PI)*sag
-  const tip=q.clone().add(polar(angle,endWidth*.511,.226))
+  const tip=q.clone().add(polar(angle,endWidth*(needle?.667:.511),needle?.052+.118*u():.226))
   for(let i=0;i<2;i++){
     green.frond(slot,stem,tip,endWidth*(i?.69:.911),.066,i*1.46-.13,color,thick?3:1,.17,.171)
   }
@@ -191,9 +204,14 @@ function conifer(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
   const u=random(seed)
   const [height,r]=standard[form]
   const fork=form==='fork',wide=form==='umbrella'
-  const bend=wide?.967:.757
+  const family=random(seed*79+353)
+  // The slope of the leader changes as it escapes the neighbouring crowns.
+  // Never move the foot, which is also the collision and root-bed origin.
+  const wind=TAU*family()
+  const lean=(wide?1.26:.62)*(.23+family())
+  const bend=wide?1.25:.81
   const axis=(t:number)=>V((Math.sin(t*6.3+seed)*.52+.417)*t*bend,height*t,
-    (Math.cos(t*9.1+seed)*.41+.289)*t*bend)
+    (Math.cos(t*9.1+seed)*.41+.289)*t*bend).add(polar(wind,lean*t*t))
   const root=axis(0)
   root.y=-1.87
   const stem=[root],radii=[1.168*r]
@@ -207,7 +225,7 @@ function conifer(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
   }
   wood.limb(stem,radii,tier===0?17:simple?5:9,bark,.00041,.497)
   feet(wood,random(seed*13),r,8,tier)
-  const lower=wide?.548+.118*u():fork?.355:.231+u()*.237
+  const lower=wide?.49+.157*u():fork?.355:.196+u()*.223
   const tints=.96+u()*.35
   // Consume the same age and branch lengths on the simplified crown.
   // Skipping a draw must not change the seed of the next living limb.
@@ -216,32 +234,53 @@ function conifer(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
     const l=.174+u()*.48+(i/18)**3*.94,r=.063+.047*u()
     if(!simple&&i%3!==1)scar(wood,axis(t),radius(t),i*2.41,l*.429,r*.87,tier,seed*29+i)
   }
-  // Alternate clustered whorls with gaps left by old, shed lower branches.
+  // Light-seeking crowns grow on one side of the trunk. A band of old
+  // branches shares its age, exposure and reach. Use one seed per limb so
+  // discarding wood at distance cannot change where the new growth is.
   function leader(skeleton:(t:number)=>Vec,low:number,reach:number,total:number,randomSeed:number){
     const roll=random(randomSeed)
     const start=roll()*TAU
-    let theta=start
+    const bands=wide?9:fork?12:14+Math.floor(roll()*4)
+    const skirt=roll()
+    const taper=wide?.29:.48+.27*skirt
+    const exposed=wide?.307:.121+.13*roll()
+    const dip=wide?.06:.17+.192*roll()
+    const growth=Array.from({length:bands},()=>({
+      phase:TAU*roll(),gap:roll()*.43,size:.73+.364*roll(),lift:.377*(roll()-.51)
+    }))
     for(let i=0;i<total;i++){
-      const v=(i+.536*roll())/total
-      const fraction=low+(1-low)*v
-      const p=skeleton(fraction)
-      const layer=.826+.236*Math.cos(23*v+.817)
-      const size=wide?Math.pow(1.048-v,.337):Math.pow(1.037-v,.554)
-      const length=reach*size*(.782+.345*roll())*layer
-      const y=length*((wide?.173:-.163)+.651*v+.319*(roll()-.5))
-      const sag=length*(wide?-.156+roll()*.168:-.167+roll()*.231)
-      const r0=(.041+.029*length)*(.891+.284*roll())
-      const intensity=(.829+.481*v+.273*roll())*tints
-      theta+=2.364+.93*(roll()-.5)
-      if(simple&&i%3===1&&v<.87)continue
+      const n=Math.floor(i*bands/total)
+      const band=growth[n]
+      const v=(n+band.gap+.541*roll())/bands
+      const p=skeleton(low+(1-low)*v)
+      const theta=start+i*2.39+band.phase+.64*(roll()-.5)
+      const sun=Math.cos(theta-wind)
+      const spread=1+sun*exposed
+      // An old umbrella opens into a flat, spreading crown. The young
+      // spires still have long, pendant lateral branches down the stem.
+      const size=wide?Math.pow(.192+Math.sin(.36+2.641*v),.58):Math.pow(1.047-v,taper)
+      const length=reach*size*(.711+.464*roll())*band.size*spread
+      const slope=wide?.218+.205*v:-dip+.857*v*v
+      const y=length*(slope+band.lift+.294*(roll()-.5))
+      const sag=length*(wide?-.239+roll()*.193:-.213+roll()*.273)
+      const r0=(.033+.028*length)*(.891+.284*roll())
+      const intensity=(.643+.629*v+.312*roll())*tints*(1+.124*sun)
+      const shed=!wide&&v<.435&&roll()<.306-.563*v
+      if(shed){
+        if(!simple)broken(wood,p,theta,length*.628,r0,tier,heart)
+        continue
+      }
+      if(simple&&i%(wide?3:5)===1&&v<.87)continue
       bow(wood,green,p,theta,length,y,sag,r0,0,randomSeed*121+i*3,tier,intensity)
     }
-    const tip=skeleton(.926)
-    for(let i=0;i<3;i++){
-      green.frond(0,tip,skeleton(1.04),.873,.011,i*1.028,pigment(1.28),simple?1:3)
+    const tip=skeleton(.935)
+    for(let i=0;i<4;i++){
+      const a=i*2.39+start
+      const top=skeleton(wide?1.013:1.04).add(polar(a,(wide?.74:.248)*roll(),-.231*roll()))
+      green.frond(0,tip,top,.547+roll()*.323,.011,a,pigment(1.452,1.14,.984,.774),simple?1:3)
     }
   }
-  leader(axis,lower,(wide?4.186:fork?2.846:2.963)*(.963+u()*.23),wide?55:73,seed+7)
+  leader(axis,lower,(wide?4.387:fork?2.978:3.323)*(.963+u()*.23),wide?55:73,seed+7)
   if(fork){
     const p=axis(.322)
     const other=(t:number)=>p.clone().add(V(4.21*(1-(1-t)**3)+.15*t,10.36*t,.433*t+.124*Math.sin(7*t)*t))
@@ -272,50 +311,77 @@ function cypress(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
   wood.limb(chain,rs,tier===0?19:tier===1?11:5,heart,.00042,.628)
   feet(wood,random(seed*13),r,10,tier,true)
   const phase=u()*TAU
-  const spread=draped?4.13:3.162
-  const branches=14
+  const spread=draped?4.01:3.64
   const fine=tier===0,mid=tier===1
-  for(let i=0;i<branches;i++){
-    const t=.216+i/branches*.67
+  // Buttressed trunks break into several competing leaders. The old
+  // limbs turn up into light, then support finer, drooping branchlets.
+  // Interpolate on the drawn segments, including the coarse canopy.
+  function on(path:Vec[],t:number){
+    const atStep=t*(path.length-1)
+    return at(path[Math.floor(atStep)],path[Math.ceil(atStep)],atStep%1)
+  }
+  for(let i=0;i<6;i++){
     const a=phase+i*2.39+u()*.43
-    const p=axis(t)
-    const length=spread*(1.28-.794*t)*(.826+.417*u())
-    const height=length*(.511+.562*u())+t*.714
-    const q=polar(a,length,height).add(p)
-    const rise=(u()-.824)*length*.361
-    const {chain,radii}=curved(p,q,fine?9:mid?4:3,.167-.088*t,.033,rise,.246)
-    wood.limb(chain,radii,fine?9:mid?5:3,pigment(.884))
-    const slot=1
-    const twig=random(seed*271+i)
-    const light=.926+.339*t+.19*u()
-    for(let j=0;j<5;j++){
-      // Attach shoots at the same fraction along the bough, even after
-      // the main branch has been reduced from nine segments to three.
-      const atShot=(.327+j*.119)*(chain.length-1)
-      const start=at(chain[Math.floor(atShot)],chain[Math.ceil(atShot)],atShot%1)
-      const heading=a+1.23*(j%2?1:-1)*(.617+.724*twig())
-      const len=(1.34+.91*twig())*(1.-.231*t)
-      const up=(twig()-.365)*1.044
-      const lift=.523-.47*twig()
-      if(tier===2){
-        const top=start.clone().add(polar(heading,len+.23,up+.27))
-        green.frond(slot,start,top,len*1.178,lift,heading*.89,pigment(light),1)
-      }else bow(wood,green,start,heading,len,up,lift,.063,slot,seed*71+i*7+j,tier,light)
-      if((draped&&j%2===0)||twig()>.812){
-        const end=polar(heading,len*.766,up*.75+.073).add(start)
-        const shroud=V(.237,-(.767+twig()*2.047),-.021).add(end)
-        const width=.596+.439*twig()
-        green.frond(5,end,shroud,width,.017,heading,pigment(.97),fine?4:1,.17,.192,.00041,.169)
-        if(fine)green.frond(5,end,shroud,width*.651,.171,heading+1.55,pigment(.81),3,.14,.217,.00041,.192,true)
+    const t=.249+i*.076+.047*u()
+    const base=axis(t)
+    const length=spread*(1.171-.528*t)*(.748+.51*u())
+    const high=h*(.663+.18*u()+.023*i)
+    const leader=polar(a,length,high-base.y).add(base)
+    const yoke=curved(base,leader,fine?12:mid?6:3,.254-.118*t,.034,-.151*(high-base.y),.287)
+    // The branch traces a crooked elbow out from the bole before
+    // turning upwards. Horn and foot clearance still use the same trunk.
+    for(let k=1;k<yoke.chain.length-1;k++){
+      const bend=Math.sin(Math.PI*k/(yoke.chain.length-1))
+      yoke.chain[k].add(polar(a+.293,bend*.253*length))
+    }
+    wood.limb(yoke.chain,yoke.radii,fine?10:mid?6:4,heart,.00042,.126)
+    const turn=random(seed*37+i)
+    const fans=i%2===0?4:3
+    for(let fan=0;fan<fans;fan++){
+      const progress=(fan+.254+.176*turn())/(fans-.412)
+      const p=on(yoke.chain,progress)
+      const heading=a+.96*(fan%2===0?1:-1)*(.672+.86*turn())
+      const reach=(.927+.979*turn())*(1.-.174*progress)
+      const dy=reach*(.313+.821*progress+.346*(turn()-.5))
+      const q=polar(heading,reach,dy).add(p)
+      const branch=curved(p,q,fine?5:mid?3:2,.091-.028*progress,.016,-.228*reach,.172)
+      wood.limb(branch.chain,branch.radii,fine?7:mid?4:3,heart,.00042)
+      const twig=random(113*seed+17*i+fan)
+      const brightness=.659+.413*t+.367*progress+turn()*.23
+      for(let j=0;j<4;j++){
+        const start=on(branch.chain,.14+.251*j)
+        const az=heading+(j%2?1:-1)*(.311+twig()*.918)
+        const len=(1.237+1.084*twig())*(1.-.327*progress+.117*turn())
+        const up=len*(.683*(twig()-.681)+.171*progress)
+        const lift=.167+.417*twig()
+        const intensity=brightness*(.751+.312*twig()+.043*j)
+        const m=seed*319+i*29+fan*4+j
+        if(tier===2){
+          const top=start.clone().add(polar(az,len+.357,up+.065))
+          green.frond(1,start,top,len*1.231,lift,az*.71,pigment(intensity),1)
+        }else bow(wood,green,start,az,len,up,lift,.052,1,m,tier,intensity)
+        if((draped&&j===0)||twig()>.819){
+          const atBase=.391+twig()*.39
+          const end=polar(az,len*atBase,up*atBase+Math.sin(atBase*Math.PI)*lift).add(start)
+          const shroud=V(.053+.067*twig(),-(.649+twig()*(draped?2.54:1.55)),-.021).add(end)
+          const width=.381+.378*twig()
+          green.frond(5,end,shroud,width,.061,az,pigment(.886),fine?4:1,.17,.192,.00041,.169)
+          if(fine)green.frond(5,end,shroud,width*.651,.171,az+1.55,pigment(.81),3,.14,.217,.00041,.192,true)
+        }
       }
     }
-    bow(wood,green,at(p,q,.921),a,1.116,.637+u()*.65,.328,.059,slot,seed*77+i*3,tier,light)
+    if(tier<2){
+      const o=on(yoke.chain,.139)
+      broken(wood,o,a-.89,.74+.68*u(),.074,tier,heart)
+    }else u()
   }
-  for(let i=0;i<5;i++){
-    const p=axis(.879+.019*i)
-    bow(wood,green,p,i*2.43,1.73,2.13-.171*i,.371,.061,1,seed*83+i*91,tier,1.211)
+  for(let i=0;i<6;i++){
+    const p=axis(.844+.029*i)
+    bow(wood,green,p,.528+i*2.43,1.688,1.49-.177*i,.297,.056,1,seed*83+i*91,tier,1.238)
   }
+
 }
+
 function snag(wood:Branches,green:Branches,seed:number,tier:Tier){
   const u=random(seed)
   const h=6.5

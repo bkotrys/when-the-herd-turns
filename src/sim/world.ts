@@ -206,6 +206,7 @@ export class World {
     if(!to?.alive)return false
     if(!this.observer&&this.player!==id)this.release()
     this.player=id
+    to.pack=undefined
     to.rescue=null
     to.stand=undefined
     to.repelled=undefined
@@ -250,6 +251,7 @@ export class World {
     if(this.peaceful){
       for(const a of this.animals) {
         a.queued=false
+        a.pack=undefined
         a.counter=false
         a.alert=0
         a.alarmAt=-100

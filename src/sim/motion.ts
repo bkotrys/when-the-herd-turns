@@ -1,5 +1,6 @@
 import { angle, approach, clamp, damp, mix, smooth, sq } from '../math.ts'
 import { passBody } from './fallen.ts'
+import { sidestep } from './sidestep.ts'
 import { leavePivot, pivotSteps } from './pivot.ts'
 import { updraft } from './air.ts'
 import { trailing } from './trailing.ts'
@@ -202,7 +203,8 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const trail=a.kind==='rex'&&!w.peaceful&&a.reading?.stain
   const follow=trail&&input.focus&&input.thrust>0&&!input.steer&&!input.orbit&&!a.fighting
   const browse=a.branch&&input.focus&&input.thrust>0&&!input.steer&&!input.orbit&&!resting&&!a.fighting?a.branch:undefined
-  const course=passBody(w.animals,a,input,a.id===w.player&&!w.observer&&!resting)
+  const corpse=passBody(w.animals,a,input,a.id===w.player&&!w.observer&&!resting)
+  const course=sidestep(w,a,input,corpse)
   const counter=a.counter&&!input.steer&&!input.orbit
   const aim=counter?Math.atan2(a.memory.x-a.x,a.memory.z-a.z):course??(browse?Math.atan2(browse.point.x-a.x,browse.point.z-a.z):
     follow?a.yaw+clamp(angle(Math.atan2(trail.x-a.x,trail.z-a.z)-a.yaw),-.31,.31):undefined)
@@ -250,7 +252,7 @@ export function move(w:World,a:Animal,input:Control,dt:number){
       const error=Math.abs(angle(aim!-a.yaw))
       target*=smooth(.0,.65,browse.step)*(1-smooth(.16,.76,error))
     }
-    if(a.detour&&target>0)target*=1-.87*smooth(.37,1.19,Math.abs(angle(aim!-a.yaw)))
+    if((a.detour||a.bypass)&&target>0)target*=1-.87*smooth(.37,1.19,Math.abs(angle(aim!-a.yaw)))
     if(a.grip)target=-a.grip.pull*1.94*factor
     else if(a.action==='bite'){
       target*=.41

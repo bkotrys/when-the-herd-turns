@@ -119,7 +119,11 @@ const paint=`
   float green=smoothstep(.312,.691,verdant);
   float fine=smoothstep(.16,.71,verdant-.531*roof+.224*tuft.a);
   float sandMix=clamp(.321+.41*tuft.g+.48*beach-.48*tracks,0.,1.);
-  float stones=gravel*(.33+.67*shelf);
+  // Gravel sorts into narrow streaks along the high-water mark.
+  // Leave furrows of fine damp silt between their raised edges.
+  float levee=1.-smoothstep(.085,.61,abs(level-.105+.127*(tuft.b-.5)));
+  float sorted=smoothstep(.417,.676,grains.g+.416*(tuft.a-.5)+.182*(grains.b-.5));
+  float stones=mix(gravel*(.33+.67*shelf),.09+.823*sorted,levee*.836*(1.-beach));
   float packedShare=edge*(.47+.461*grains.g);
   float litterMix=.289+.706*needles;
   float duffMix=.276+.694*age;
@@ -185,7 +189,7 @@ const paint=`
   }
   sand.col*=vec3(1.31,1.176,.982);
   silt.col*=vec3(1.026,.918,.81);
-  gravelBed.col*=vec3(.911,.913,.843);
+  gravelBed.col*=vec3(.783,.784,.737);
   litter.col*=vec3(1.26,1.459,1.281);
   moss.col*=vec3(.896,1.221,.812);
   packedBed.col*=vec3(.774,.819,.726);
@@ -205,7 +209,10 @@ const paint=`
   float scuff=smoothstep(.52,.741,tuft.a+.195*(grains.a-.47))*.34*tracks;
   float shade=(.356+.644*exposure.r)*(.684+.316*exposure.g);
   natural*=mix(1.,.51,wet*.83+.17*moistureBand);
-  natural*=1.+.374*soil.elevation*(1.-smoothstep(8.,31.,dst));
+  natural*=1.+(.491+.244*stones)*soil.elevation*(1.-smoothstep(8.,31.,dst));
+  float sediment=(tuft.a-.5)*.854+.47*(grains.a-.5)+.23*(grains.b-.5);
+  natural*=1.+sediment*(.46+.931*levee)*(1.-rock);
+  natural*=mix(vec3(1.),vec3(.794,.813,.621),levee*green*sorted);
   natural*=1.-scuff*.61;
   natural*=shade*(.806+.218*vField.z);
   natural*=mix(vec3(1.),vec3(.927,1.029,.739),green*fringe*(1.-rock)*wood);
@@ -230,8 +237,8 @@ const paint=`
     soil.friction=.54+.314*flake.z;
   }
   float gleam=smoothstep(.448,.863,tuft.g+.33*grains.a+.112*(vein.a-.5))*moistureBand;
-  float slick=wet*wet*(.434+.519*gleam);
-  vec2 mudN=soil.grad*(.929+rock*.312)*(1.-slick*.581);
+  float slick=wet*wet*(.359+.554*gleam)*(1.-.421*stones);
+  vec2 mudN=soil.grad*(1.027+rock*.269+.281*stones)*(1.-slick*.431);
   mudN*=1.-.556*smoothstep(22.,76.,dst);
   ${rockFace}
   vec2 rimSlope=vec2(.0);
@@ -259,7 +266,7 @@ const paint=`
   float mud=1.-.813*green*wood*fringe;
   float depression=.643*tuft.g+.298*grains.g+.14*grains.a+.123*(vein.a-.5);
   float retainedHeight=.106*soil.elevation*(1.-smoothstep(7.,19.,dst));
-  float pool=smoothstep(.621,.688,depression+.096*moistureBand+.084*tracks-.164*imprint.y-retainedHeight);
+  float pool=smoothstep(.641,.691,depression+.096*moistureBand+.084*tracks-.164*imprint.y-retainedHeight-.077*stones);
   float retained=smoothstep(.36,.943,moisture.x+.29*moistureBand);
   float skinOfWater=runoff*retained*max(mud*pool,.982*smoothstep(.21,.89,imprint.x));
   skinOfWater*=smoothstep(-.046,.044,level)*(1.-smoothstep(27.,53.,dst));

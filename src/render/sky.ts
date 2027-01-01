@@ -30,13 +30,23 @@ vec3 skyDome(vec3 dir){
   float light=airClock.y;
   float storm=airClock.z;
   vec3 gradient=mix(horizon,zenith,pow(smoothstep(-.014,.742,up),.35));
-  vec3 incident=airRadiance(dir)*vec3(15.7,17.1,18.3);
+  // Rain removes airborne dust. In clear weather keep the blue
+  // molecular component distinct from the white aerosol aureole.
+  float particles=.216+.294*moisture.w+.158*(1.-smoothstep(.056,.196,solarPath.y));
+  vec3 incident=airRadiance(dir,particles)*vec3(12.1,14.4,17.62);
+  // Expose the sky for its scattered light. The direct disc is a
+  // separate emitter. Preserve chroma in the bright forward lobe.
+  float brightness=dot(incident,vec3(.2126,.7152,.0722));
+  float glare=max(.0,brightness-.398);
+  incident*=(brightness-glare+glare/(1.+1.476*glare))/max(.00001,brightness);
   // Overcast light loses its directionality in the lower cloud layer.
   // Keep the cool airglow and scattered moonlight as the sun sets.
   float direct=smoothstep(-.12,.155,solarPath.y);
-  float veil=(1.-.86*storm);
-  return gradient*(1.-.874*direct*veil)+incident*veil+
+  float veil=(1.-.944*storm);
+  vec3 colour=gradient*(1.-.874*direct*veil)+incident*veil+
     vec3(.064,.112,.187)*light*pow(1.-up,4.);
+  float gap=pow(max(.0,dot(dir,sunDirection)),5.);
+  return colour+storm*light*vec3(.39,.303,.189)*gap;
 }
 `
 // The same low haze attenuates the direct view and the rays leaving the
@@ -49,7 +59,7 @@ export const veil=`
 // crossed by the light.
 vec3 foothillMist(vec3 c,vec3 origin,vec3 ray,float travel){
   float dawn=(1.-smoothstep(.15,.472,sunDirection.y))*airClock.y;
-  float moistureHere=(.18+.68*moisture.x+.24*airClock.z)*(.48+.52*airClock.y);
+  float moistureHere=(.17+.73*moisture.x+.73*airClock.z)*(.48+.52*airClock.y);
   if(travel<=51.)return c;
   float mass=0.;
   float t=51.,width=18.;
@@ -59,13 +69,13 @@ vec3 foothillMist(vec3 c,vec3 origin,vec3 ray,float travel){
     if(p.y>72.&&ray.y>=.0||p.y< -6.&&ray.y<.0)break;
     vec2 uv=p.xz*vec2(.00119,.00183)-windTravel*.00049+vec2(.00019,-.00039)*p.y;
     vec3 flow=textureLod(worldNoise,uv,.61).gab;
-    float lower=14.2+smoothstep(149.,227.,-p.x)*26.;
-    float level=lower+21.4*(flow.x-.427)+6.1*(flow.y-.5);
-    float thickness=1.94+3.73*flow.x;
+    float lower=11.2+smoothstep(149.,227.,-p.x)*26.;
+    float level=lower+28.4*(flow.x-.427)+6.1*(flow.y-.5);
+    float thickness=1.53+3.18*flow.x;
     float blur=width*ray.y;
     float inverse=inversesqrt(thickness*thickness+.113*blur*blur);
     float sheet=(p.y-level)*inverse;
-    float bank=smoothstep(.471,.759,flow.x+.377*(flow.y-.5)+.127*(flow.z-.5));
+    float bank=smoothstep(.401,.703,flow.x+.377*(flow.y-.5)+.197*(flow.z-.5));
     mass+=slice*bank*thickness*inverse*exp2(-sheet*sheet);
     if(t+width>=travel)break;
     t+=width;
@@ -73,9 +83,9 @@ vec3 foothillMist(vec3 c,vec3 origin,vec3 ray,float travel){
   }
   if(mass<.002)return c;
   float facing=max(.0,dot(ray,sunDirection));
-  float opacity=1.-exp(-mass*moistureHere*(.00345+.0028*dawn));
-  vec3 fog=mix(horizon*.877,zenith*.491,.316);
-  fog+=sunPower*(.042+.088*pow(facing,4.)+.184*pow(facing,31.))*cloudSun(origin+ray*126.);
+  float opacity=1.-exp(-mass*moistureHere*(.00406+.0028*dawn+.0037*airClock.z));
+  vec3 fog=mix(horizon*.877,zenith*.691,.316);
+  fog+=sunPower*(.031+.041*pow(facing,4.)+.091*pow(facing,45.))*cloudSun(origin+ray*126.);
   return mix(c,fog,opacity);
 }
 // Integrate an exponential density profile along the actual sightline.
@@ -89,15 +99,18 @@ float heightProfile(float a,float b){
   vec3 valleyAir(vec3 light,vec3 sky,vec3 ray,float travel,float airMass){
     float storm=airClock.z;
     float distant=smoothstep(.0,76.,travel);
-    float density=(.00053+.00174*distant+storm*.0046+moisture.w*.0011)*airMass;
+    // Keep falling rain distinct from saturated air in the distance.
+    // The nearest stand has clear silhouettes, even in a downpour.
+    float downpour=storm*mix(.00026,.00285,smoothstep(12.,112.,travel));
+    float density=(.00022+.00117*distant+downpour+moisture.w*.0011)*airMass;
     vec3 relative=mix(vec3(.924,.995,1.116),vec3(1.),.754*storm);
     vec3 through=exp(-relative*density*max(.0,travel-2.7));
     float facing=clamp(dot(ray,sunDirection),0.,1.);
-    vec3 diffuse=mix(horizon*.826,zenith,.52)*(1.+airClock.w*.42);
-    diffuse+=sunPower*(.009*pow(facing,4.)+.041*pow(facing,34.));
+    vec3 diffuse=mix(horizon*.754,zenith,.57)*(1.+airClock.w*.42);
+    diffuse+=sunPower*(.006*pow(facing,6.)+.021*pow(facing,53.));
     float luminance=dot(sky,vec3(.2126,.7152,.0722));
     vec3 multiple=sky/(1.31+1.12*luminance);
-    vec3 scattered=mix(diffuse,multiple,.487*smoothstep(29.,276.,travel)*(1.-.71*storm));
+    vec3 scattered=mix(diffuse,multiple,.487*smoothstep(29.,276.,travel)*(1.-.31*storm));
     float coast=smoothstep(252.,1180.,travel)*(1.-smoothstep(.012,.26,abs(ray.y)));
     scattered=mix(scattered,sky,coast);
     return mix(scattered,light,through);
@@ -123,7 +136,7 @@ vec3 skyView(vec3 dir){
   float dist=length(dir-solarPath.xyz);
   float pixel=clamp(fwidth(dist)*.64,.00016,.0036);
   float disc=1.-smoothstep(.00465-pixel,.00465+pixel,dist);
-  vec3 solar=sunPower*(disc*37.+pow(sun,1374.)*.257+pow(sun,343.)*.106);
+  vec3 solar=sunPower*(disc*29.+pow(sun,1916.)*.137+pow(sun,533.)*.047);
   colour+=solar*sunDisk*smoothstep(-.015,.009,solarPath.y)*(1.-over)*(1.-smoothstep(.21,.917,storm));
   float lunarDistance=length(dir+solarPath.xyz);
   float lunarPixel=clamp(fwidth(lunarDistance)*.64,.00016,.0036);
@@ -182,7 +195,7 @@ const ambient=new T.Color()
 const noonSky=new T.Color(.146,.354,.648),nightSky=new T.Color(.003,.007,.019)
 const morningSky=new T.Color(.063,.188,.35)
 const morningHaze=new T.Color(.516,.599,.626),noonHaze=new T.Color(.71,.854,1.04),nightHaze=new T.Color(.013,.029,.061)
-const stormy=new T.Color(.193,.233,.267),gloom=new T.Color(.064,.102,.164)
+const stormy=new T.Color(.245,.309,.327),gloom=new T.Color(.044,.094,.122)
 
 export class Sky {
   sun=new T.DirectionalLight()
@@ -282,20 +295,20 @@ export class Sky {
     const length=Math.sqrt(Math.max(.01,1-pitch*pitch))
     const s=p.sunDirection.value
     s.set(Math.sin(azimuth)*length,pitch,-Math.cos(azimuth)*length)
-    this.scene.environmentIntensity=(.113+.149*light)*(.98-.61*storm)*(.411+.589*light)
+    this.scene.environmentIntensity=(.113+.149*light)*(.98-.448*storm)*(.411+.589*light)
     const key=this.sun
     key.color.setRGB(transmission.r,transmission.g*mix(.841,.99,high),transmission.b*mix(.671,.897,high))
     const gain=(5.56-.51*high)/Math.max(.69,transmission.r)
     const moonlight=.467*(1-smooth(-.231,-.087,altitude))
     if(moonlight>0)key.color.copy(moon)
-    key.intensity=(moonlight+gain*(1-lunar))*(1-.953*storm)
+    key.intensity=(moonlight+gain*(1-lunar))*(1-(.922-.297*light)*storm)
     p.sunPower.value.copy(key.color).multiplyScalar(key.intensity)
     // Keep cloud cover and reflected ground light in the existing HDRI
     // balance, but let the changing diffuse spectrum reach the shaded bank.
     ambient.copy(diffuse).multiplyScalar(.916/Math.max(.004,diffuse.b))
     this.fill.color.set('#bcdcf6').lerp(ambient,.294*(1-storm*.78)*light).lerp(moon,(1-light)*.47)
     this.fill.groundColor.set('#ac9870').lerp(gloom,1-light)
-    this.fill.intensity=(1.11+.13*high)*(.248+.752*light)*(1-.323*storm)+c.flash*1.96
+    this.fill.intensity=(1.11+.13*high)*(.248+.752*light)*(1-.288*storm)+c.flash*1.96
     this.radiance.update(this.scene,angle,this.fill)
     this.exposure=mix(2.42,1.138,light)*(.99+.12*storm)
     this.penumbra.update()

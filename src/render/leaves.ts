@@ -228,7 +228,7 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
     float back=max(0.,-d);
     float bright=max(.0,d);
     vec3 diffuse=base*colour;
-    vec3 transmission=vec3(1.16,1.12,.582)*(.101+.591*back+.594*forward);
+    vec3 transmission=vec3(1.144,1.097,.636)*(.101+.536*back+.317*forward);
     if(solid){
       bool fungus=leafUV.x>.574&&leafUV.y<.234;
       // Thin, pale flesh diffuses light around the underside of the cap.

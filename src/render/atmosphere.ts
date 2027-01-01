@@ -56,7 +56,7 @@ export class Atmosphere {
 export const clearAir=`
   uniform highp sampler3D skyVolume;
   uniform vec4 solarPath;
-  vec3 airRadiance(vec3 dir){
+  vec3 airRadiance(vec3 dir,float particles){
     float up=clamp(dir.y,0.,1.);
     float denom=dot(dir.xz,dir.xz)*dot(solarPath.xz,solarPath.xz);
     float azimuth=clamp(dot(dir.xz,solarPath.xz)*inversesqrt(max(1.e-10,denom)),-1.,1.);
@@ -69,6 +69,7 @@ export const clearAir=`
     float path=1.+g*g-2.*g*mu;
     float rayleigh=.059683104*(1.+mu*mu);
     float mie=.079577472*(1.-g*g)*inversesqrt(path)/path;
-    return molecular*rayleigh+aerosol*mie;
+    return molecular*rayleigh+aerosol*(mie*particles);
   }
+  vec3 airRadiance(vec3 dir){return airRadiance(dir,1.);}
 `

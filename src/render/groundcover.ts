@@ -432,6 +432,39 @@ class Colonies {
         result.push({x:a,y,z:b,rot:u()*TAU,plant,hue:u(),height:this.browsed(a,b,size*(.73+.468*u())),shape:u(),pose:undefined})
       }
     }
+    // Rushes spread along wet contours by runners. Keep colonies
+    // coherent in height and autumn colour. Small shoots fill the
+    // margins without closing the wider drinking gaps on the trail.
+    const bank=random(31154+key*937)
+    for(let i=0;i<42;i++){
+      const px=(x+bank())*tileSize,pz=(z+bank())*tileSize
+      const h=ground(px,pz),wet=h-waterLevel(px)
+      if(wet<-.151||wet>1.17||px>197)continue
+      const age=noise(px*.247,pz*.217,641)
+      if(age<-.34)continue
+      const path=trail(px,pz)
+      const size=(.318+.598*bank())*(1-.795*path)*(1-.551*smooth(.37,1.15,wet))
+      const mount=this.browsed(px,pz,size)
+      if(mount<.132)continue
+      const dx=ground(px+.46,pz)-h,dz=ground(px,pz+.46)-h
+      if(Math.hypot(dx,dz)>.16)continue
+      const yaw=Math.atan2(-dx,dz)+.376*(bank()-.5)
+      const along=Math.cos(yaw),across=Math.sin(yaw)
+      const tint=.451+.371*age+.116*bank()
+      const n=6+Math.floor(bank()*7)
+      for(let j=0;j<n;j++){
+        const s=(bank()-.5)*2.93
+        const l=(bank()-.5)*.844+.146*Math.cos(4*s)
+        const a=px+along*s-across*l,b=pz+across*s+along*l,y=ground(a,b)
+        if(Math.abs(y-h)>.149||y-waterLevel(a)<-.121)continue
+        const outer=smooth(.3,1.46,Math.abs(s))
+        const height=mount*(.64+.611*bank())*(1-.68*outer)
+        const young=bank()
+        const plant:Plant=wet<.031?'bank':outer>.72||young<.36?'weed':
+          wet>.288&&young>.84?'scale':wet>.168&&young>.75?'fern':'rush'
+        result.push({x:a,y,z:b,rot:TAU*bank(),plant,hue:clamp(tint+.263*(bank()-.29)),height,shape:bank()})
+      }
+    }
     if(this.nearby.size>=158)this.nearby.delete(this.nearby.keys().next().value!)
     const patch=new Patch(result,plantBounds)
     this.nearby.set(key,patch)
@@ -491,11 +524,13 @@ export class Groundcover {
       const radial=Math.hypot(o.x+8.23-t*4.62,o.z-13.13-t*3.878)
       height*=1-.839*(1-smooth(.79,1.94,radial))
     }
-    const light=.64+.591*o.shape
+    const light=.591+.602*o.shape
     const temperature=mix(.794,1.19,o.hue)
     const colour=new T.Color(light*temperature,light*(.922+.075*o.hue),light*(1.09-.371*o.hue))
     if(o.hue<.072)colour.multiplyScalar(.71)
     if(o.hue>.929)colour.multiply(amber)
+    if(o.plant==='scale'||o.plant==='sprout')colour.multiply(floorGreen)
+    if(o.plant==='rush'||o.plant==='bank')colour.multiply(sedge)
     return {height,colour,upright:new T.Quaternion().setFromAxisAngle(yRotation,o.rot),
       detail:detail(o,this.reach,this.sets[o.plant])}
   }
@@ -585,4 +620,6 @@ export class Groundcover {
     this.generation++
   }
 }
-const amber=new T.Color(1.373,.792,.376)
+const amber=new T.Color(1.384,.789,.326)
+const floorGreen=new T.Color(.846,.861,.823)
+const sedge=new T.Color(1.091,.967,.891)

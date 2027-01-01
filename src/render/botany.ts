@@ -24,13 +24,15 @@ export class Branches {
   texcoords:number[]=[]
   colours:number[]=[]
   motion:number[]=[]
+  arms:number[]=[]
   indices:number[]=[]
-  point(p:Vec,n:Vec,u:number,v:number,c:Vec,lift:number,bend:number){
+  point(p:Vec,n:Vec,u:number,v:number,c:Vec,lift:number,bend:number,joint=p){
     this.positions.push(p.x,p.y,p.z)
     this.normals.push(n.x,n.y,n.z)
     this.texcoords.push(u,v)
     this.colours.push(c.x,c.y,c.z)
     this.motion.push(lift,bend)
+    this.arms.push(p.x-joint.x,p.y-joint.y,p.z-joint.z)
   }
   /** Parallel transport the bark frame so a curved limb never rolls its UVs.
    * Flaring ridges break the cross-section into uneven buttresses at the foot. */
@@ -109,7 +111,7 @@ export class Branches {
       tangent.y+=Math.PI*Math.cos(v*Math.PI)*arch/length
       tangent.normalize()
       across.copy(side).applyAxisAngle(tangent,roll+twist*v)
-      const lift=stiffness*Math.max(0,centre.y)**2
+      const lift=stiffness*Math.max(0,base.y)**2
       for(let i=0;i<=steps;i++){
         const s=i/steps,t=s-.5
         normal.crossVectors(across,tangent).normalize()
@@ -119,7 +121,7 @@ export class Branches {
         normal.addScaledVector(across,2.64*t*fold).normalize()
         const [u0,v0]=atlasTile(slot,flip?1-s:s,v)
         c.copy(tint).multiplyScalar(.628+.372*Math.sqrt(v)+.051*s)
-        this.point(offset,normal,u0,v0,c,lift,flex*(v+.17*Math.abs(t)))
+        this.point(offset,normal,u0,v0,c,lift,flex*v,base)
         if(i>0&&j>0){
           const k=from+j*(steps+1)+i,l=k-steps-1
           this.indices.push(l-1,l,k-1,k-1,l,k)
@@ -135,6 +137,7 @@ export class Branches {
     set('uv',this.texcoords,2)
     set('color',this.colours,3)
     set('flex',this.motion,2)
+    set('bladeArm',this.arms,3)
     g.setIndex(this.indices)
     if(this.indices.length)g.computeBoundingSphere()
     return g

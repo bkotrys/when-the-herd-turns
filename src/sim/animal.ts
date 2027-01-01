@@ -1,4 +1,6 @@
 import type { Pivot } from './pivot.ts'
+import type { Bypass } from './sidestep.ts'
+import type { PackRun } from './pack.ts'
 import { ground } from '../terrain.ts'
 import { hash, smooth, type XZ } from '../math.ts'
 import { traits,type Kind,type Species } from './species.ts'
@@ -152,6 +154,9 @@ export class Animal implements Aim {
   passSide=0
   blockedBy=-1
   detour?:{id:number,side:number,heading:number}
+  pack?:PackRun
+  bypass?:Bypass
+  facingObstacle?:Bypass['obstacle']
   displaced=false
   knockX=0
   knockZ=0

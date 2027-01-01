@@ -54,7 +54,7 @@ const atmosphere=skyParams+depthSource+sunSource+`
     float jitter=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     float storm=airClock.z;
     float air=clamp(dot(ray,sunDirection),0.,1.);
-    float halo=.026+pow(air,6.)*.143+pow(air,46.)*.484;
+    float halo=.021+pow(air,9.)*.092+pow(air,67.)*.231;
     // The thin moving layer hugging wet soil is integrated only across
     // the nearest part of the view ray. It scatters the actual shadowed sun.
     float lengthHere=min(path,under>.5?15.:62.);
@@ -102,7 +102,7 @@ const atmosphere=skyParams+depthSource+sunSource+`
     vec3 spray=mix(horizon*.481,zenith*.91,.438)*(.73+.27*rim)+sunPower*halo*rim*.72;
     vec3 haze=spray*riverFog;
     float dawn=airClock.y*(1.-smoothstep(.19,.427,sunDirection.y));
-    haze+=sunPower*(.00042+.00083*dawn+storm*.00023)*halo*dapple;
+    haze+=sunPower*(.00032+.00059*dawn+storm*.00021)*halo*dapple;
     gl_FragColor=vec4(haze,1.-riverFog);
   }
 `
@@ -229,7 +229,7 @@ const display=`
     c*=exp2(lift);
     // Scattered lens light arrives after shadow adaptation. A small
     // specular highlight should not be amplified a second time here.
-    c=(c+bloom.rgb*.069)*exp2(shift);
+    c=(c+bloom.rgb*mix(.047,.019,daylight))*exp2(shift);
     float value=dot(c,luma);
     c=mix(vec3(value),c,1.+.132*daylight*(1.-smoothstep(.19,.71,value)));
     vec2 uv=(screen-.5)*vec2(1.,.823);

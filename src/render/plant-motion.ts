@@ -3,6 +3,7 @@
 // struck by a foot or a leaf pushed aside by the moving camera.
 export const plantMotion=`
   attribute vec2 flex;
+  attribute vec3 bladeArm;
   attribute vec4 treeBand;
   flat out vec3 crownBlend;
   #if defined(SURFACE_MOTION) && defined(CUTTINGS)
@@ -29,18 +30,44 @@ export const plantMotion=`
     uniform sampler2D oldPrints;
     uniform float printChanged;
   #endif
-  vec3 blowing(vec3 world,vec3 flux,vec2 travel,float t){
+  // A tree has a single wind history, sampled at the root on the slow
+  // side of the gust. Its crown lags the gust front. Along a frond, rotate
+  // the resting chord about its own attachment instead of translating the
+  // two edges independently. The same field drives shadows and velocity.
+  vec3 blowing(vec3 root,vec3 arm,vec3 joint,vec3 flux,vec2 travel,float t){
     vec2 breeze=flux.xy;
-    float speed=.69*flux.z;
-    vec2 uv=world.xz*.0117-travel*.0087+world.y*.002;
-    vec3 pulse=textureLod(worldNoise,uv,1.3).gab;
-    float sway=(.537+pulse.x*1.17+.24*sin(t*1.68+world.y*.18))*speed;
-    vec3 motion=vec3(breeze.x,0.,breeze.y)*flex.x*sway;
+    vec2 crosswind=vec2(-breeze.y,breeze.x);
+    float pressure=flux.z/(1.+.204*flux.z);
+    #ifdef GROUND_LAYER
+      const float response=1.061;
+      const float drag=.69;
+    #else
+      const float response=.816;
+      const float drag=.41;
+    #endif
+    vec2 uv=root.xz*.0117-travel*.0098;
+    vec3 pulse=textureLod(worldNoise,uv,2.64).gab-.5;
+    float seed=dot(root.xz,vec2(.831,-.497));
+    float phase=seed+2.6*pulse.y;
+    float recoil=sin(phase+t*1.196+1.24*pulse.x);
+    float load=(.518+1.117*pulse.x+.316*pulse.y+.094*recoil)*pressure;
+    vec2 sway=breeze*load+crosswind*pressure*(.37*pulse.y+.053*recoil);
+    vec3 motion=vec3(sway.x,0.,sway.y)*flex.x;
     if(flex.y>.0){
-      float pitch=t*3.71+dot(world.xz,vec2(.21,.721))+world.y*.618;
-      float flutter=.36*sin(pitch+3.1*pulse.y)+.41*sin(pitch*1.73)+.84*(pulse.z-.3);
-      motion.xz+=breeze*flex.y*(.57+flutter)*speed;
-      motion.y+=flex.y*flutter*speed*.89;
+      float fan=dot(joint,vec3(1.33,.717,2.14))+seed;
+      float burst=smoothstep(-.212,.305,pulse.x+.327*pulse.y);
+      // A detached twig keeps the same frequency as it travels.
+      float rate=2.86+.84*sin(dot(joint,vec3(1.7,.6,3.8)));
+      float oscillation=sin(t*rate+fan+2.78*pulse.z);
+      float follow=sin(t*1.83-fan*.83+2.6*pulse.y);
+      float trembling=(.123+.221*burst)*oscillation+.232*follow;
+      vec2 gust=sway*drag+pressure*(breeze*trembling+crosswind*(.129*oscillation+.178*follow));
+      vec2 a=gust*(response*flex.y);
+      // Small-angle rotation about an axis normal to the wind. The
+      // second-order term keeps the length stable in strong weather.
+      float toward=dot(arm.xz,a);
+      motion.xz+=a*(arm.y-.5*toward);
+      motion.y-=toward+.5*arm.y*dot(a,a);
     }
     return motion;
   }
@@ -172,7 +199,9 @@ export const plantMotion=`
     vec3 scale2=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
     vec3 world=(plant*vec4(local,1.)).xyz;
     float height=sqrt(scale2.y);
-    vec3 offset=blowing(world,windFlux.xyz,windTravel,airClock.x);
+    vec3 joint=local-bladeArm;
+    vec3 chord=(basis*bladeArm)/max(.0001,height);
+    vec3 offset=blowing(plant[3].xyz,chord,joint,windFlux.xyz,windTravel,airClock.x);
     #ifdef GROUND_LAYER
       float flatNow=imprinted(world,plant[3].xz,height,footprintSpace,footprintMap);
       offset+=brushed(world,local.y,flatNow,movers,eyeGuard,aimGuard,shoulderGuard);
@@ -196,7 +225,12 @@ export const plantMotion=`
           vec3 origin=plant[3].xyz;
           float span=height;
         #endif
-        vec3 before=blowing(point,oldWind,oldTravel,airClock.x-deltaFrame);
+        #ifdef CUTTINGS
+          vec3 oldChord=(mat3(prior)*bladeArm)/max(.0001,span);
+        #else
+          vec3 oldChord=chord;
+        #endif
+        vec3 before=blowing(origin,oldChord,joint,oldWind,oldTravel,airClock.x-deltaFrame);
         #ifdef GROUND_LAYER
           float imprint=flatNow;
           if(printChanged>.5)imprint=imprinted(point,origin.xz,span,oldPrintSpace,oldPrints);

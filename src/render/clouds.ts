@@ -98,16 +98,20 @@ export const clouds=deck+`
       bulk+=2.76*towardSun(uv,z,137.,threshold,1.14);
       vec3 beam=exp(-bulk*vec3(1.,.33,.092));
       float exposure=dot(beam,vec3(.544,.279,.177));
-      float fill=(.163+.374*exposure+.764*z)*(.99-.54*storm);
+      float fill=(.163+.374*exposure+.764*z)*(.99-.263*storm);
       vec3 ambient=mix(horizon*.62,zenith,.45)*fill;
       float gain=phase*beam.x+.11*beam.y+.13*beam.z*(.216+1.11*z);
-      vec3 direct=sunPower*gain*(1.-storm*.64);
+      vec3 direct=sunPower*(gain/(1.+1.172*gain))*(1.-storm*.514);
       vec3 col=ambient+direct;
       col+=vec3(.54,.65,1.)*airClock.w*(.236+.69*exposure);
       scatter+=transmit*col*(1.-through);
       transmit*=through;
       if(transmit<exp(-opaqueDepth))break;
     }
-    return mix(sky,scatter+transmit*sky,cloudRange(y));
+    // The distant overcast is seen through a longer column of rain.
+    // Luminous horizon light softens the dark lower edge of the deck.
+    float horizonAir=storm*exp(-y*6.4);
+    vec3 cell=mix(scatter,(1.-transmit)*horizon*.573,horizonAir)+transmit*sky;
+    return mix(sky,cell,cloudRange(y));
   }
 `
