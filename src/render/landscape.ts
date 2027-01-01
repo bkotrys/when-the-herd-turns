@@ -7,6 +7,7 @@ import { Groundcover } from './groundcover.ts'
 import { Forest } from './stands.ts'
 import { Nursery } from './nursery.ts'
 import { SmallGame } from './scurry.ts'
+import { Soaring } from './soaring.ts'
 import { Silver } from './silver.ts'
 import { Spray } from './spray.ts'
 import { Discharge } from './lightning.ts'
@@ -33,6 +34,7 @@ export class Landscape {
   storm:Discharge
   spray:Spray
   silver:Silver
+  soaring!:Soaring
   mouthfuls:Mouthfuls
   small:SmallGame
   nursery:Nursery
@@ -63,6 +65,7 @@ export class Landscape {
     this.spray=new Spray(scene,this.sky)
     this.debris=new Driftwood(scene,this.sky,world.habitat)
     this.leaves=new Leaves(this.sky,this.soil.prints)
+    const flyers=Soaring.prepare(scene).then(group=>{this.soaring=group})
     const coast=stacks(scene,this.sky).then(arch=>{this.frame.prime(arch);return arch.geometry})
     const forest=Promise.all([Forest.prepare(world.habitat),this.leaves.ready]).then(async ([trees])=>{
       this.crops=new Crops(scene,this.leaves)
@@ -71,7 +74,7 @@ export class Landscape {
       await releaseThread()
       this.understorey=new Groundcover(scene,this.leaves,world.habitat,this.soil)
     })
-    this.ready=Promise.all([coast,this.soil.ready,this.sky.ready,this.debris.ready,forest,light]).then(([rock])=>{
+    this.ready=Promise.all([coast,this.soil.ready,this.sky.ready,this.debris.ready,forest,light,flyers]).then(([rock])=>{
       this.uplands=new Uplands(scene,this.leaves,this.soil.mountainMap.value!.image.data as Uint8Array,rock)
     })
   }
@@ -93,6 +96,7 @@ export class Landscape {
     this.crops.update(w,camera)
     this.debris.update(camera,this.views)
     this.silver.update(w,camera)
+    this.soaring.update(w)
     this.small.update(w,camera)
     this.nursery.update(w,camera)
     this.spray.update(w,camera,events)

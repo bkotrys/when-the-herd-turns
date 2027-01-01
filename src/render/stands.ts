@@ -232,8 +232,13 @@ export class Forest {
             distribute(set,entry,mask,0,hi,near)
             distribute(set,entry,mask,1,-hi,near)
           }else if(Math.abs(d-med)<middle+.8){
-            distribute(set,entry,mask,1,med,middle)
-            distribute(set,entry,mask,2,-med,middle)
+            // Both sides of the second transition use the same distant
+            // crown in the mirror. Draw it once without a screen door.
+            if(mask&2)distribute(set,entry,2,2)
+            if(mask&5){
+              distribute(set,entry,mask&5,1,med,middle)
+              distribute(set,entry,mask&5,2,-med,middle)
+            }
           }else if(d>far-27)distribute(set,entry,mask,2,far-13.5,12)
           else distribute(set,entry,mask,d<hi?0:d<med?1:2)
         }

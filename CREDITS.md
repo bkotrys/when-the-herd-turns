@@ -26,7 +26,7 @@ The [surface preparation script](https://github.com/bkotrys/when-the-herd-turns/
 - **Triceratops.** Frill and skull profile, shortened juvenile horns, planted forelimbs and loaded charge posture.
 - **Velociraptor.** Small scale, individually modelled and rigged feather vanes, opening arm fans and a ballistic leap.
 - **Brachiosaurus.** Throat weights, head and muzzle shape, neck solution for reaching into a moving crown and down to water.
-- **Pteranodon.** Throat weights, membrane reshaping, banking, folding wrists and wingtip clearance during landing, adjusted leg carriage and a diving beak constraint.
+- **Pteranodon.** Throat weights, membrane reshaping, banking, folding wrists and wingtip clearance during landing, adjusted leg carriage and a diving beak constraint. The [distant flight poses](tools/art/soaring.mjs) in `public/valley/soaring.bin` use simplified geometry, colors and wing animation from the same model.
 - **Ankylosaurus.** Broader beak, club lobes, contact across both directions of the swing and a defensive crouch.
 - **Parasaurolophus.** Crest profile and a shorter juvenile crest, mouth and foot corrections, forelimb placement and call timing.
 - **Stegosaurus.** Sculpted plate profiles and tail spikes, paired contact traces and a low cropping motion.

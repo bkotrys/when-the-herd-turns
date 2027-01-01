@@ -106,7 +106,9 @@ export class Habitat {
     // Silhouette landmarks and sheltered food pockets around the crossing.
     prop('conifer',-17,-24,.84,25,.33,true)
     crown(-17,-24,ground(-17,-24)+7.1,1.3,3.8)
-    prop('cypress',21,-18,.514,14.4,1.1)
+    // The high crown leans away from the grazing animal. Keep the low
+    // browsable limb on the river side, within reach of its mouth.
+    prop('cypress',21,-18,.514,14.4,3.456)
     crown(21,-18,ground(21,-18)+9.23,-1.7,2.52)
     prop('snag',-13.6,4,.4,7.1,.38)
     prop('log',-7.5,2.4,.77,1.05,1.32)

@@ -147,7 +147,11 @@ export const plantMotion=`
     // Test each shoot from the axis of its own tree towards the tip.
     // The heavy trunk and the hand-animated feeding bough stay fixed.
     // Wood, foliage and both shadow materials share this displacement.
-    if(world.y>root.y+3. && browsers>0){
+    // Each neck probe is within sqrt(63) metres of a deformed vertex
+    // and the effect ends at 41 metres from the eye. Beyond their sum
+    // neither the current nor previous pose needs the inner joint loop.
+    vec3 eyeDelta=world-eyeGuard.xyz;
+    if(world.y>root.y+3. && browsers>0 && dot(eyeDelta,eyeDelta)<2401.){
       vec2 radial=world.xz-root.xz;
       float reach=length(radial);
       float bend=.0;

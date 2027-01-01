@@ -38,6 +38,7 @@ node tools/prepare-animals.mjs --all
 node tools/art/animals.mjs
 node --experimental-strip-types tools/art/tissue.mjs
 node --experimental-strip-types tools/art/flanks.mjs
+node --experimental-strip-types tools/art/soaring.mjs
 ```
 
 The first script verifies the nine original models and downloads missing files to `.cache/animals`. The second verifies the local files, downsizes material maps and adds two lighter triangle index sets for distant views. The files in `public/animals` keep the source credits, full geometry, skeletons and keyframes. The game adds anatomy adjustments, limb loading and secondary motion in `src/render`.
@@ -46,7 +47,9 @@ The tissue script samples thickness and ambient visibility on the adjusted geome
 
 The `pigment.mjs` helper takes seven samples per triangle, weights them by surface area and averages the color at shared UV boundaries. Run the tissue step again after changing a mesh, body shape or animal texture. All detail levels use the same data. The `--check` flag compares the result without writing.
 
-The last script cuts horizontal sections of the resting bodies at several heights. It stores points on the exposed surface in centimetres in `src/sim/flanks.json`. The simulation can then test reach even for animals outside the camera view. Rebuild the sections after changing the torso, the final pose of a fall or the ground contact adjustment. Use `--check` to verify the current game files.
+The flanks script cuts horizontal sections of the resting bodies at several heights. It stores points on the exposed surface in centimetres in `src/sim/flanks.json`. The simulation can then test reach even for animals outside the camera view. Rebuild the sections after changing the torso, the final pose of a fall or the ground contact adjustment. Use `--check` to verify the current game files.
+
+The soaring script samples the Pteranodon rig at a neutral glide and through fourteen poses of the wingbeat. It stores simplified geometry with the original colors, octahedral normals and positions in `public/valley/soaring.bin`. Run it again after changing the flight animation, wings or source model. Pass `--check` to compare with the current file.
 
 ## Animal portraits
 
