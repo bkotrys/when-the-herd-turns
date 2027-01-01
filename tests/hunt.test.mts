@@ -176,3 +176,37 @@ test('a dry collapse and an airborne impact occur once at the surface',()=>{
     assert.equal(w.habitat.food[a.carcass].y,a.y+a.radius*.89)
   }
 })
+
+test('walking and sprinting out after a meal pass the trunk and resume the chosen heading',()=>{
+  for(const [delay,run] of [[0,true],[9,false],[22,true]] as const){
+    const {w,rex,b,step}=upstream(delay)
+    for(let i=0;i<703;i++)step(i,-1,true,274,321)
+    assert.ok(!b.alive&&b.landed&&b.eaten>0)
+    const x=b.x,z=b.z,heading=rex.yaw
+    let nearest=Infinity,slow=0,longest=0
+    for(let i=0;i<(run?205:296);i++){
+      w.tick({...neutral(),thrust:1,run})
+      nearest=Math.min(nearest,distance(rex,b))
+      slow=rex.motion<.3?slow+1:0
+      longest=Math.max(longest,slow)
+    }
+    assert.ok(nearest>2.3,'stay clear of the trunk '+nearest)
+    assert.ok(longest<24,'immobile for '+longest+' ticks')
+    assert.ok(rex.z<b.z-3)
+    assert.ok(Math.cos(rex.yaw-heading)>.99)
+    assert.equal(b.x,x)
+    assert.equal(b.z,z)
+  }
+})
+
+test('steering, backing up, looking around and creeping override the turn around a body',()=>{
+  for(const input of [{steer:-1},{thrust:-1},{orbit:true},{creep:true},{focus:true}]){
+    const {w,rex,step}=upstream()
+    for(let i=0;i<703;i++)step(i,-1,true,274,321)
+    const run={...neutral(),thrust:1,run:true}
+    w.tick(run)
+    assert.equal(rex.detour?.id,4)
+    w.tick({...run,...input})
+    assert.equal(rex.detour,undefined)
+  }
+})

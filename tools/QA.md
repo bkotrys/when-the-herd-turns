@@ -51,7 +51,7 @@ node tools/benchmark.mjs route
 | `aid`, `bluff` | A nearby defender warns the hunter. Holding on draws a horn strike. An early roar releases the bite and drives the guard back |
 | `trail` | Let the guard strike and wait for the other adult to withdraw. The rex can pick up successive marks with F and W. Releasing F ends tracking |
 | `leaves` | Turn the Brachiosaurus away from the crown. F should suggest a turn. Hold W with F to line up, then strip one serving from the reachable branch with E |
-| `hunt` | Turning while pulling trips the shoulder. A second bite lands, the body displaces water and eating reduces the food supply |
+| `hunt` | Turning while pulling trips the shoulder. A second bite lands, the body displaces water, eating reduces the food supply and the next sprint clears the prone adult |
 | `miss`, `meal` | A miss causes no injury. A successful flank attack provides a meal |
 | `loss`, `peace` | Survival transfers control after death. Peaceful mode protects the prey during a chase |
 | `drink`, `wrong`, `empty` | Water satisfies thirst, an unsuitable food is refused and a plant can be depleted |
@@ -95,6 +95,7 @@ MBPS=22 node tools/hunt.mjs bellow --bluff --record
 MBPS=22 node tools/hunt.mjs pursuit --scent --record
 MBPS=22 node tools/stand.mjs family --record
 MBPS=22 node tools/hunt.mjs pull --record
+MBPS=22 node tools/hunt.mjs pass --pass --record
 ```
 
 The recorder saves the live WebGL canvas and stereo game mix to `captures/` using the browser's MP4 or WebM encoder. It leaves the microphone off. The HTML controls, Q indicator and H guide appear in the game but are outside the canvas stream. Remove `--record` from a `hunt.mjs` command to inspect individual screenshots with the controls. The exact timing of the inputs can change the animals’ responses.

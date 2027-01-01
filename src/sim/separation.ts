@@ -1,5 +1,6 @@
 import type {Animal} from './animal.ts'
 import {body,type Volume} from './anatomy.ts'
+import {fallen} from './fallen.ts'
 import {clamp,smooth} from '../math.ts'
 
 interface Contact {
@@ -85,8 +86,11 @@ function exitDistance(nx:number,nz:number,n:number,t:number,best:number){
 
 function project(a:Animal,b:Animal,p:Contact,q:Contact){
   let gap=0,nx=0,nz=0,n=0
+  // Include the planted foot width against low resting bodies. Let an
+  // elevated skull or a flyer clear them without hitting an upright wall.
+  const extra=a.landed?b.radius*.27:b.landed?a.radius*.27:0
   for(const ca of p.sections)for(const cb of q.sections){
-    const r=ca.core+cb.core
+    const r=ca.core+cb.core+extra
     const dy=ca.y-cb.y
     if(Math.abs(dy)>=r)continue
     const x=ca.x-cb.x,z=ca.z-cb.z
@@ -110,8 +114,8 @@ function project(a:Animal,b:Animal,p:Contact,q:Contact){
     }
     gap=best
   }
-  resist(a,p,b,nx,nz)
-  resist(b,q,a,-nx,-nz)
+  if(a.alive)resist(a,p,b,nx,nz)
+  if(b.alive)resist(b,q,a,-nx,-nz)
   const ma=a.mass*(a.action==='brace'?4:1),mb=b.mass*(b.action==='brace'?4:1)
   const total=Math.min(gap+.0003,p.left+q.left)
   if(total<.00001)return false
@@ -130,15 +134,16 @@ export function separate(animals:Animal[],dt:number){
   for(let i=0;i<animals.length;i++){
     const a=animals[i]
     a.displaced=false
-    if(!a.alive)continue
+    if(!a.alive&&(a.action!=='die'||a.retired))continue
     const p=shapes[i]??(shapes[i]={sections:[],left:0,forward:0,side:0,other:-1})
-    outline(a,p.sections)
-    p.left=dt*clamp(a.species.run+2,5,12)
+    if(a.alive||!a.landed)outline(a,p.sections)
+    else fallen(a,p.sections)
+    p.left=a.alive?dt*clamp(a.species.run+2,5,12):0
     p.forward=0
     p.other=-1
     for(let j=0;j<i;j++){
       const b=animals[j]
-      if(!b.alive)continue
+      if(!b.alive&&(b.action!=='die'||b.retired||!a.alive))continue
       const range=a.species.muzzle*a.size+b.species.muzzle*b.size+1.6
       if(Math.abs(a.x-b.x)>range||Math.abs(a.z-b.z)>range||a.y>b.eye+1||b.y>a.eye+1)continue
       candidates.push(i,j)

@@ -1,4 +1,5 @@
 import { angle, approach, clamp, damp, mix, smooth, sq } from '../math.ts'
+import { passBody } from './fallen.ts'
 import { updraft } from './air.ts'
 import { trailing } from './trailing.ts'
 import { stopShort } from './bite.ts'
@@ -198,7 +199,8 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const trail=a.kind==='rex'&&!w.peaceful&&a.reading?.stain
   const follow=trail&&input.focus&&input.thrust>0&&!input.steer&&!input.orbit&&!a.fighting
   const browse=a.branch&&input.focus&&input.thrust>0&&!input.steer&&!input.orbit&&!resting&&!a.fighting?a.branch:undefined
-  const aim=input.azimuth??(browse?Math.atan2(browse.point.x-a.x,browse.point.z-a.z):
+  const course=passBody(w.animals,a,input,a.id===w.player&&!w.observer&&!resting)
+  const aim=course??(browse?Math.atan2(browse.point.x-a.x,browse.point.z-a.z):
     follow?a.yaw+clamp(angle(Math.atan2(trail.x-a.x,trail.z-a.z)-a.yaw),-.31,.31):undefined)
   let steer=aim!=null?clamp(angle(aim-a.yaw)*3.1,-rate,rate):input.steer*rate
   if(a.strainX||a.strainZ)steer*=1-.615*Math.hypot(a.strainX,a.strainZ)
@@ -210,7 +212,7 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   }
   // Once the shoulders catch, take a step around the other animal.
   // Explicit steering, backing out or planting the feet always wins.
-  if(input.thrust>0&&!input.steer&&!a.air&&!resting&&!a.fighting&&a.pressure>.075){
+  if(input.thrust>0&&!input.steer&&!a.air&&!resting&&!a.fighting&&a.detour?.id!==a.blockedBy&&a.pressure>.075){
     const round=smooth(.075,.29,a.pressure)
     steer=mix(steer,a.passSide*rate*.94,round)
   }
@@ -244,6 +246,7 @@ export function move(w:World,a:Animal,input:Control,dt:number){
       const error=Math.abs(angle(aim!-a.yaw))
       target*=smooth(.0,.65,browse.step)*(1-smooth(.16,.76,error))
     }
+    if(a.detour&&target>0)target*=1-.87*smooth(.37,1.19,Math.abs(angle(aim!-a.yaw)))
     if(a.grip)target=-a.grip.pull*1.94*factor
     else if(a.action==='bite'){
       target*=.41

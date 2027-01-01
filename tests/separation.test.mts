@@ -45,7 +45,7 @@ test('interlocked herds settle without a jump or persistent oscillation',()=>{
   }
 })
 
-test('a flyer passing above a herd does not displace it and corpses are not solid',()=>{
+test('a flyer above the herd and an inactive animal without a death pose do not displace it',()=>{
   const a=new Animal(9,'trike',0,10,0),b=new Animal(12,'ptera',0,10,0)
   b.air=true;b.y=a.eye+8
   separate([a,b],step)
@@ -75,5 +75,27 @@ test('a sustained sprint can break past the ford guard with or without repeated 
     assert.ok(hunter.vitality<1&&hunter.alive)
     assert.ok(maximum<30,'seconds stalled against the defender '+maximum*step)
     assert.ok(hunter.z<guard.z,'actually passed the defender')
+  }
+})
+
+test('all nine resting poses are stationary, can be passed and stop obstructing after removal',()=>{
+  for(const kind of species)for(const yaw of [0,.83,Math.PI]){
+    const a=new Animal(7,kind,0,9,yaw)
+    const b=new Animal(9,'rex',0,9,0)
+    a.deadSince=0
+    a.do('die',2)
+    a.elapsed=2
+    a.landed=true
+    const x=a.x,z=a.z
+    assert.ok(settle([b,a],90),kind)
+    assert.equal(a.x,x)
+    assert.equal(a.z,z)
+    if(kind!=='ptera'&&kind!=='raptor')assert.ok(distance(a,b)>.6*a.radius,kind)
+    b.x=x;b.z=z;b.y=a.eye+5;b.air=true
+    separate([a,b],step)
+    assert.equal(distance(a,b),0)
+    b.y=a.y;b.air=false;a.retired=true
+    separate([a,b],step)
+    assert.equal(distance(a,b),0)
   }
 })

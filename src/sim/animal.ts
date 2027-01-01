@@ -133,6 +133,7 @@ export class Animal implements Aim {
   pressure=0
   passSide=0
   blockedBy=-1
+  detour?:{id:number,side:number,heading:number}
   displaced=false
   knockX=0
   knockZ=0

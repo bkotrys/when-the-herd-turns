@@ -291,7 +291,24 @@ const cases={
     const fed=await read()
     one(fed,0,'eat')
     assert.ok(aim(fed,4).eaten>0&&self(fed).hunger<self(held).hunger)
-    console.log('hunt',self(pull).torque,aim(open,4).stumbleAt,aim(fed,4).eaten)
+    await at(start+708)
+    await k.down('Shift')
+    await k.down('w')
+    const body=aim(fed,4)
+    let nearest=Infinity
+    for(let i=768;i<=839;i+=10){
+      await at(start+i)
+      const a=self(await read())
+      nearest=Math.min(nearest,Math.hypot(a.x-body.x,a.z-body.z))
+    }
+    await at(start+923)
+    await k.up('w')
+    await k.up('Shift')
+    const past=await read()
+    assert.equal(aim(past,4).x,body.x)
+    assert.equal(aim(past,4).z,body.z)
+    assert.ok(nearest>2&&self(past).z<body.z-6,'clear the fallen adult and leave the ford')
+    console.log('hunt',self(pull).torque,aim(open,4).stumbleAt,body.eaten,nearest)
   },
   grip:async({k,look,read,at,now,page})=>{
     // Swing past the horns and tackle the adult upstream. Keep holding
