@@ -1,8 +1,8 @@
-# Jak sprawdzić grę
+# Testing the game
 
-Do uruchomienia gry i testów wystarczą Node 24 lub 26, npm oraz Chrome z WebGL 2. Testy przeglądarkowe uruchamiają oddzielny profil Chrome przez `playwright-core`. W systemach bez kanału `chrome` zainstaluj najpierw zwykły Google Chrome. Skrypty uruchamiaj z katalogu głównego projektu.
+Use Node.js 24 or 26, npm and Chrome with hardware acceleration, WebGL 2 and floating-point render targets. The browser scripts run an isolated Chrome profile through `playwright-core`. Install Google Chrome if the `chrome` channel is unavailable. Run these commands from the project root.
 
-## Wersja produkcyjna
+## Production build
 
 ```sh
 npm ci
@@ -11,7 +11,7 @@ npm run build
 npm run preview -- --port 4192 --strictPort
 ```
 
-Otwórz [lokalną grę](http://127.0.0.1:4192/) lub w drugim terminalu uruchom kolejno
+[Open the game](http://127.0.0.1:4192/) or run the checks below one at a time in a second terminal.
 
 ```sh
 node tools/cold.mjs start
@@ -32,29 +32,31 @@ node tools/wildlife.mjs wild
 node tools/benchmark.mjs route
 ```
 
-- **Start.** Otwórz świeżą kartę. Od razu przytrzymaj W i przeciągnij mysz z prawym przyciskiem. Powtórz bez wejścia. Przed pierwszym kadrem trwa odczyt zasobów. Znaczniki `valley.controls`, `valley.connected`, `valley.first-draw` i `valley.live` rozdzielają włączenie obsługi wejścia, przekazanie ruchu do gry, pierwsze rysowanie i pracującą pętlę. Skrypt `startup.mjs` opóźnia pobranie modułu gry o 300 ms, żeby sprawdzić wciśnięcie W, jego wcześniejsze puszczenie oraz wybór O i V jeszcze przed pierwszym kadrem.
-- **Spotkania.** `release.mjs` otwiera świeżą przeglądarkę dla każdego scenariusza. Można ograniczyć zestaw, np. `node tools/release.mjs quiet defend loss peace`. Domyślne ziarno świata to 22193, krok symulacji wynosi 1/60 s. Testy obserwują dane z `?sample`. Wysyłają zdarzenia myszy i klawiatury, a zegarem steruje gra.
-- **Widoczność.** `sightline.mjs` przemieszcza obserwatora za drzewo, celuje w tyranozaura i puszcza Q. Obserwacja powinna trwać. Po odsunięciu się w bok cel znów staje się dostępny. Porównaj obrazy `conifer-hidden.jpg` i `conifer-clear.jpg` w `.cache/review`.
-- **Sterowanie.** Sprawdź pierwsze kliknięcie, tryb przeciągania, szybkie zmiany ciała, zmianę rozmiaru okna, H, Esc, utratę i odzyskanie aktywności. W zwykłej przeglądarce przytrzymaj też W, zmień kartę, wróć i puść W. W tle przeglądarki bez okna nie wszystkie zdarzenia widoczności występują tak samo.
-- **Podpowiedzi i wczytywanie.** `guidance.mjs` opóźnia odpowiedź serwera z modułem gry, utrwala ilustrację i wysyła W przed pierwszym kadrem. Następnie sprawdza pasek przy wodzie, szarżę, zmianę ciała, lot, krótkie i długie H, kliknięcie pomocy, pauzę, obserwację, tryb spokojny, małe okno i pamięć ustawienia I. `retry.mjs` blokuje jeden model, a potem ponawia wczytywanie. `loading.mjs` mierzy czas oczekiwania na główny wątek. Opcja `--trace` rejestruje też zapytania do sterownika GPU i wpływa na wyniki.
-- **Odzyskiwanie obrazu.** `recover.mjs` wymusza przez `WEBGL_lose_context` dwie przerwy w dostępie do GPU w jednej karcie po odłączeniu sieci. Sprawdza obraz po pauzie, stan wszystkich zwierząt i śladów, wznowienie lotu po zmianie wielkości okna oraz osobno komunikat na urządzeniu bez obsługi buforów HDR.
-- **Populacja.** Przez pierwsze 60 s nie dotykaj sterowania. Potem włącz obserwację i śledzenie przez O i V na pięć minut. Skrypt zapisuje liczebność, ślady, pogodę, użycie sterty i liczbę zasobów renderera w `.cache/review/wild-watch.json`. Liczba zasobów może wzrosnąć przy pierwszej wizycie w kolejnym rejonie.
-- **Płynność.** Zamknij inne obciążające GPU programy. Pomiar obejmuje 60 s ruchu przez bród, stado, korony i podszyt w oknie 1920 × 1080 bez zapisu wideo. Plik `.cache/review/route-route.json` zawiera nazwę renderera WebGL, rozmiary bufora i czasy między kolejnymi wywołaniami `requestAnimationFrame`. Sprawdź medianę, 95. percentyl i najdłuższy odstęp. To pomiar przeglądarki, bez pomiaru opóźnienia monitora.
+- **Cold start** — Open a fresh tab, hold W immediately and drag with the right mouse button. Repeat without touching the controls. The marks `valley.controls`, `valley.connected`, `valley.first-draw` and `valley.live` separate input capture, connection to the simulation, first draw and the live loop. `startup.mjs` delays the game module by 300 ms to test an early W press, a press and release, and O and V before the first frame.
+- **Encounters** — `release.mjs` opens a fresh browser for each route. To run a subset, try `node tools/release.mjs quiet defend grip hunt`. The default world seed is 22193 and the simulation step is 1/60 s. The scripts use mouse and keyboard events and read snapshots from `?sample`. The game advances its own clock.
+- **Visibility** — `sightline.mjs` moves the observer behind a tree, aims at the rex and releases Q. The player should remain in observer mode until moving sideways clears the line of sight. Compare `conifer-hidden.jpg` and `conifer-clear.jpg` in `.cache/review/`.
+- **Controls** — Check first click, drag, rapid body switches, resizing, H, Esc, focus loss and recovery. In a visible browser, hold W, switch tabs, return and release W. Tab visibility events can differ in headless mode.
+- **Hints and loading** — `guidance.mjs` delays the game module, captures the opening illustration and presses W before the first frame. It tests the shoreline prompt, charge, body switch, flight, tap and hold H, the Help button, pause, observation, peaceful mode, small windows and the saved I preference. `retry.mjs` blocks one model and retries loading. `loading.mjs` measures main thread delays. Its optional `--trace` also tracks driver queries and affects timing.
+- **Graphics recovery** — `recover.mjs` uses `WEBGL_lose_context` twice on an offline page. It checks the paused image, animals, tracks, flight after resize and a separate fallback message when HDR targets are unavailable.
+- **Wildlife** — Leave the game alone for 60 seconds, then observe and follow with O and V for five minutes. The script records population, tracks, weather, heap use and renderer resource counts in `.cache/review/wild-watch.json`. Counts can rise on the first visit to a new area.
+- **Frame pacing** — Close other GPU-intensive programs. The 60-second run travels through the ford, herd, canopy and undergrowth in a 1920 × 1080 viewport with recording off. The file `.cache/review/route-route.json` includes the WebGL renderer, buffer dimensions and intervals between `requestAnimationFrame` callbacks. Check the median, 95th percentile and longest interval. Display latency is outside this measurement.
 
-### Próby na świeżej stronie
+### Scenarios on a fresh page
 
-| Nazwa | Oczekiwany wynik |
+| Scenario | Expected result |
 | --- | --- |
-| `quiet`, `defend` | Skradanie pozostawia rodzinę czujną. Po biegu młode ucieka. Q przejmuje obrońcę. Rogi powstrzymują atak, a po locie można wrócić do rannego łowcy |
-| `miss`, `meal` | Chybienie nie zadaje obrażeń. Ugryzienie z boku pozwala zdobyć i zjeść mięso |
-| `loss`, `peace` | Śmierć i przejęcie ocalałego w przetrwaniu. Spokojny tryb w trakcie tej samej pogoni chroni ofiarę |
-| `drink`, `wrong`, `empty` | Picie w wodzie, odmowa niewłaściwego pokarmu i ograniczony zapas na roślinie |
-| `pounce`, `browse` | Mały łowca chwyta zdobycz, brachiozaur obrywa gałąź |
-| `dive`, `land` | Połów pteranodona, lądowanie w zakręcie i ponowny start |
-| `club`, `plates`, `crest`, `shore` | Obrona maczugą, uderzenie kolcami, odpowiedź na zew parazaurolofa i połów spinozaura |
-| `observer` | Lot, puste wskazanie Q, śledzenie i odzyskanie kontroli |
+| `quiet`, `defend` | Stalking leaves the family watchful. A rush makes the calf flee. Q transfers control to the adult. The horns stop the bite and the wounded rex remains available after flight |
+| `grip` | A held bite and a backward step move the prey. Switching releases the hold and the adult can land a horn counter |
+| `hunt` | Turning while pulling trips the shoulder. A second bite lands, the body displaces water and eating reduces the food supply |
+| `miss`, `meal` | A miss causes no injury. A successful flank attack provides a meal |
+| `loss`, `peace` | Survival transfers control after death. Peaceful mode protects the prey during a chase |
+| `drink`, `wrong`, `empty` | Water satisfies thirst, an unsuitable food is refused and a plant can be depleted |
+| `pounce`, `browse` | A small hunter catches prey and the Brachiosaurus strips leaves |
+| `dive`, `land` | A Pteranodon catches a fish, lands in a turn and takes off again |
+| `club`, `plates`, `crest`, `shore` | A club strike, a tail spike strike, a reply to the Parasaurolophus and a Spinosaurus catch |
+| `observer` | Free flight, empty Q selection, following and regaining control |
 
-## Pomiary geometrii
+## Geometry checks
 
 ```sh
 node --experimental-strip-types tools/gait.mjs
@@ -62,28 +64,32 @@ node --experimental-strip-types tools/ford-steps.mjs
 node --experimental-strip-types tools/eye-clearance.mjs
 ```
 
-Pierwszy skrypt mierzy przesunięcie punktu na odkształconej skórze stopy od początku pełnego obciążenia do kolejnych klatek tej samej fazy na płaszczyźnie. Porównaj `driftPct` z celem 5% długości stopy. Drugi mierzy podparcie stóp podczas starcia nad rzeką. Trzeci bada położenie obiektywu względem animowanych trójkątów podczas zmian widoku. Wynik dotyczy badanych trajektorii.
+The first script follows a point on the skin of a planted foot from full weight bearing through the rest of the same stance on a flat surface. Compare `driftPct` with the target of 5% of foot length. The second script measures foot support during the river encounter. The third checks camera clearance against animated triangles during view changes. These measurements cover the sampled paths.
 
-## Jak odtworzyć ujęcia
+The hunt regression in `tests/hunt.test.mts` checks the lower jaw against the wound on the posed animal. It also checks the distance to the nearest sampled rib vertex during three feeding strokes. The test verifies both the pressure and the release of the skin.
 
-Na serwerze produkcyjnym z portu 4192 uruchom oddzielnie
+## Reproducing the footage
+
+With the production server on port 4192, run each take separately.
 
 ```sh
 MBPS=18 node tools/showcase.mjs ford --short
 MBPS=18 node tools/showcase.mjs valley
+MBPS=22 node tools/hunt.mjs counter --duel --record
+MBPS=22 node tools/hunt.mjs pull --record
 ```
 
-Skrypt zapisuje ciągły obraz z powierzchni WebGL oraz dźwięk gry do lokalnego katalogu `captures/`. Używa enkodera MP4 lub WebM dostępnego w Chrome. Nie włącza mikrofonu. Wskaźnik Q i pomoc H to nakładki HTML, więc pojawiają się w grze, ale nie w strumieniu WebGL. Przebieg spotkania może nieznacznie różnić się między próbami, bo decyzje zwierząt zależą od chwili naciśnięcia klawisza.
+The recorder saves the live WebGL canvas and stereo game mix to `captures/` using the browser's MP4 or WebM encoder. It leaves the microphone off. The HTML controls, Q indicator and H guide appear in the game but are outside the canvas stream. Remove `--record` from the last two commands to inspect individual screenshots with the controls. The exact timing of the inputs can change the animals’ responses.
 
-Przy kolejnym zapisie wybierz nową nazwę pliku. Opcjonalny argument `--faststart` wykorzystuje lokalne `ffmpeg` (lub ścieżkę z `FFMPEG_BIN`) do umieszczenia indeksu MP4 z przodu pliku. Obraz i dźwięk przechodzą bez ponownego kodowania.
+Choose a new filename for each take. The optional `--faststart` flag uses local `ffmpeg` or `FFMPEG_BIN` to move the MP4 index to the start of the file without re-encoding either stream.
 
-Do oglądania kolejnych klatek i pojedynczych ujęć podczas prac użyj osobnego serwera deweloperskiego
+For individual frames and repeatable camera angles, start a separate development server.
 
 ```sh
 npm run dev -- --port 5182 --strictPort
 ```
 
-W drugim terminalu można teraz powtórzyć spotkanie, zbadać trop po zmianie strony, przejść trasę od laguny albo porównać klatki z różnych kątów. Obrazy trafiają do `.cache/review/`. Tryb `?fixed` do kontrolowanych kroków i `?inspect` do inspekcji dostępne są wyłącznie w wersji deweloperskiej.
+In a second terminal, repeat the encounter, investigate a track after changing sides, travel from the lagoon or compare camera angles. Frames go to `.cache/review/`. The `?fixed` clock and `?inspect` mode are available only in development.
 
 ```sh
 node tools/encounter.mjs ford --live
@@ -93,12 +99,12 @@ node tools/passage.mjs coast --film --walk
 node tools/follow.mjs sideview 123456789
 ```
 
-## Kontrola renderowania
+## Rendering and audio checks
 
-Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
+Run one test at a time on the development server at port 5182. Reading pixels stalls the GPU pipeline. Measure frame pacing separately with `benchmark.mjs` on a production build.
 
 ```sh
-for test in surfaces reflectance dermis glints transmission rays bounce bark roots relief water photometry penumbra contacts horizon atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility shoreline terraces terrain-stream quality
+for test in surfaces reflectance dermis glints transmission rays bounce bark roots relief water photometry penumbra contacts horizon atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility shoreline terraces terrain-stream quality acoustics
 do
   node "tools/$test.mjs" optics || break
 done
@@ -110,35 +116,36 @@ LEVEL=2 node tools/stability.mjs optics2
 LEVEL=4 node tools/reconstruction.mjs optics4
 ```
 
-| Próba | Co można sprawdzić |
+| Test | What to check |
 | --- | --- |
-| `surfaces`, `rays` | Kierunki normalnych, szorstkość i odbicie materiału. Przy stałej kamerze wyłącz i włącz osobno odbicia oraz krótkie cienie. Dwa pomiary przy identycznych ustawieniach powinny dać taki sam obraz |
-| `reflectance` | Ocena odbić liści, tafli wodospadu i pobliskich obiektów na 768 próbkach. Porównanie całki dla źródła o jednolitej radiancji z tabelą GGX używaną przez materiały standardowe i własne programy cieniujące |
-| `dermis` | Odczyt szorstkości skóry każdego z dziewięciu gatunków. Zmiana wyłącznie zielonego kanału mapy powinna dać odpowiedni kierunek zmiany połysku. Skóra zmoczona w deszczu ma pośrednią szorstkość między skórą suchą a zanurzoną |
-| `glints` | Stabilność refleksów na suchej i mokrej skórze triceratopsa. Kamera przesuwa się o ćwierć piksela na klatkę. Test mierzy lokalny kontrast i drganie jasności przed wygładzeniem czasowym i po nim |
-| `transmission` | Przepuszczanie światła przez poruszane kośćmi skrzydło. Zmiany grubości przy identycznej pozie i porównanie trzech kanałów liniowego obrazu HDR. `node tools/membrane.mjs lot` zapisuje też widoki z czterech stron w trzech fazach lotu i przy trzech położeniach słońca |
-| `bounce` | Wymianę rozproszonego światła przy gnieździe. Test pozostawia oświetlenie i geometrię sceny bez zmian. W drugim przebiegu bada kolejno odbicie czerwieni, zieleni i błękitu, kontrolując pozostałe kanały w liniowym obrazie HDR |
-| `roots` | Terrain contact at the base of every tree and fern, including the shadow pass and normals |
-| `bark` | Paralaksę na powierzchni o znanych wysokościach, cień na jednolitej płaszczyźnie i zachowanie przy wyłączeniu wypukłości |
-| `relief` | Wszystkie dziewięć warstw podłoża po przesłaniu na GPU, kierunek przesunięcia przy patrzeniu pod kątem oraz oświetloną i zacienioną stronę wgłębienia po stopie |
-| `water`, `photometry` | Współczynniki Fresnela po obu stronach wody, całkowite wewnętrzne odbicie, geometria odbitej kamery, rozkład poświaty i czas reakcji ekspozycji |
-| `penumbra` | Zgodność porównania głębokości z odległością od przeszkody. Dla lądu i wody sprawdza półcień między 10 a 90% światła w odległości od 25 cm do 123 m oraz całkowity ubytek światła pod wąską przeszkodą |
-| `contacts` | Mapy kontaktu i fal we wspólnej teksturze. Każdy zapis i ponowne czyszczenie sąsiedniego obszaru porównuje z osobnymi obrazami o tej samej rozdzielczości |
-| `clouds` | Zgodność widocznej chmury i rzucanego cienia w 12 warunkach pogodowych i porach dnia. Przesunięcie obserwatora wzdłuż promienia powinno dać tę samą przepuszczalność światła w obu widokach. Test mierzy także poziome pasy na niebie po 0 i 305 sekundach |
-| `insolation`, `skylight` | Ruch cieni chmur, odczyt danych o prześwitach nieba w trójwymiarowej teksturze |
-| `atmosphere` | 165 888 składowych światła odczytanych z GPU przy 96 różnych wysokościach słońca. Kontrola energii, kierunku oświetlenia i wygaszenia cieni przy przejściu od dnia do nocy i z powrotem |
-| `horizon` | Odczyt obu map cieni z jednego atlasu. Każde odświeżenie ma zachować poprzednią mapę i odpowiadające jej położenie światła |
-| `dew` | Czy krople rosy zmieniają kierunek odbicia, jasność i szorstkość liści przy dwóch poziomach jakości. Test porównuje ujęcia przy trzech poziomach wilgotności |
-| `fronds` | Kierunek światła na obu stronach liścia w spoczynku, na wietrze i pod naciskiem. Odblask powinien pozostać po oświetlonej stronie. Po ustaniu nacisku wracają pierwotne kierunki powierzchni |
-| `velocity`, `fragments`, `brush` | Przesunięcia szkieletu i skóry, odłamków skorupy, pędów oraz liści przygniecionych krokiem zwierzęcia. Przy nieruchomym obiekcie w nieruchomym powietrzu wynik powinien być bliski zeru |
-| `shutter`, `stability` | Ruch kamery i odbicia, wyłączenie rozmycia przy cięciu i ograniczeniu ruchu, zmienność krawędzi podczas przesunięć o ułamek piksela |
-| `reconstruction` | Różnica względem wzorca z 16 przesuniętych projekcji sceny. Porównanie igliwia, liści, skóry i wody w bezruchu oraz przy przesuwaniu kadru o 0,25 i 1,25 piksela na klatkę. Pomiar w przestrzeni kompresji HDR przed rozmyciem |
-| `disocclusion`, `flyby` | Pozostałość po ruchomej krawędzi na jasnym i ciemnym tle. Druga próba ustawia kamerę pod lecącym pteranodonem i porównuje właśnie odsłonięte piksele nieba przed i po wygładzeniu czasowym |
-| `afterlight` | Reakcja na wyładowanie nad brodem. Najjaśniejsza klatka ma pokrywać się z błyskiem, a po jego wygaśnięciu jasność wrócić do poziomu z bieżącej klatki |
-| `shoreline` | Próby nad grzbietami, na brzegach i w przechylonym locie. Odbicie można pominąć jedynie za zasłoną terenu lub poza polem widzenia. Test porównuje gotową warstwę wody HDR z pełnym renderowaniem przy trzech poziomach rzeki. Opcja `--sweep` zwiększa liczbę kamer i rozdzielczość |
-| `treeline`, `meadow`, `visibility` | Zmianę sylwetki drzew i 13 rodzajów roślin podszytu między poziomami szczegółów. Obraz HDR sceny, odbicia i mapę cieni porównuje się z rysowaniem wszystkich grup obiektów w zasięgu. Opcja `--sweep` powtarza porównanie w 17 ujęciach i pięciu warunkach, także nocą, podczas ulewy i przy wysokim stanie rzeki. Test wykrywa też nieprawidłowe wartości liczbowe w obu obrazach HDR |
-| `terraces` | Porównanie 18 par kadrów przy zmianie siatki gruntu. Przy zablokowanej kamerze sprawdza widok HDR, aktywne odbicia i najbliższą mapę cieni |
-| `terrain-stream` | Wcześniejsze przygotowanie siatek w drugim wątku. Porównanie buforów podczas ruchu i po skoku kamery przy zatrzymanym wątku pomocniczym |
-| `quality` | Wielokrotne przejście przez pięć poziomów jakości, dostępne tryby MSAA, stabilność liczby tekstur i szczegółowość ciała gracza. Czas `first` obejmuje odczyt piksela po pierwszej klatce danego poziomu. Test sprawdza, czy niższe poziomy wykorzystują jeden z dwóch układów buforów z pierwszej klatki. Opcje `--two-samples` i `--no-msaa` ograniczają raportowane możliwości WebGL w próbnej przeglądarce |
+| `surfaces`, `rays` | Normals, roughness and material reflections. Toggle reflections and short contact shadows separately with a fixed camera. Identical settings should produce the same image |
+| `reflectance` | Compare 768 samples from leaves, falling water and nearby surfaces under uniform radiance with the GGX lookup used by standard and custom shaders |
+| `dermis` | Read roughness on all nine species. Change only the green map channel and check the response. Rain should leave the hide between dry and submerged roughness |
+| `glints` | Move a quarter pixel per frame past dry and wet Triceratops skin. Compare local contrast and luminance jitter before and after temporal filtering |
+| `transmission` | Change wing thickness in an identical skinned pose and compare all three linear HDR channels. Run `node tools/membrane.mjs flight` for four views at three wing phases and three sun positions |
+| `bounce` | Keep the nest lighting and geometry fixed and vary red, green and blue diffuse bounce separately. Check the unaffected channels in linear HDR |
+| `roots` | Terrain contact at tree and fern bases, including the shadow pass and normals |
+| `bark` | Parallax on a known height field, a flat reference shadow and disabled relief |
+| `relief` | All nine terrain layers after upload, displacement at an oblique angle and the lit and shaded sides of a footprint |
+| `water`, `photometry` | Fresnel response on both sides of the waterline, total internal reflection, mirrored camera geometry, bloom distribution and exposure adaptation |
+| `penumbra` | Depth comparisons against blocker distance. On land and water, inspect the 10–90% penumbra from 25 cm to 123 m and total light loss under a narrow blocker |
+| `contacts` | Compare the shared contact and ripple atlas with separate buffers at the same resolution after each write and adjacent clear |
+| `clouds` | Compare clouds and their shadows in 12 weather and daylight conditions. Moving the observer along a ray should preserve transmittance. Inspect horizontal sky bands at 0 and 305 seconds |
+| `insolation`, `skylight` | Cloud shadow motion and access to sky visibility in the 3D texture |
+| `atmosphere` | Read 165,888 light components from the GPU across 96 sun elevations. Check energy, light direction and shadow transitions at dusk and dawn |
+| `horizon` | Read both shadow maps in one atlas. Each refresh must preserve the previous map and corresponding light position |
+| `dew` | Compare dew reflections, brightness and roughness on leaves at two quality settings and three moisture levels |
+| `fronds` | Lighting on both sides of a frond at rest, in wind and under pressure. Highlights should stay on the lit side. The normals should return to rest after release |
+| `velocity`, `fragments`, `brush` | Motion of bones, hide, shell fragments, stems and leaves under an animal. Stationary objects in still air should have near-zero velocity |
+| `shutter`, `stability` | Camera and reflection motion, blur suppression after cuts and with reduced motion, and edge stability during subpixel movement |
+| `reconstruction` | Compare foliage, skin and water to 16 jittered projections at rest and at 0.25 and 1.25 pixels per frame. Measure compressed HDR before blur |
+| `disocclusion`, `flyby` | Check trails behind moving edges over bright and dark backgrounds. Follow a Pteranodon and compare newly exposed sky pixels before and after temporal filtering |
+| `afterlight` | Lightning above the ford. The brightest frame should coincide with the flash. Brightness should return to the current frame once the flash fades |
+| `shoreline` | Compare the HDR water layer against full reflections over ridges, on banks and during banked flight at three river levels. Skip reflections only outside the view or behind terrain. Use `--sweep` for more cameras and higher resolution |
+| `treeline`, `meadow`, `visibility` | Check tree silhouettes and 13 understory types across detail levels. Compare the HDR scene, reflection and shadow map to all groups in range. The visibility sweep covers 17 views across five conditions including night, heavy rain and high water. It checks both HDR buffers for invalid values |
+| `terraces` | Compare 18 pairs of terrain detail settings using a fixed view, active reflections and the nearest shadow map |
+| `terrain-stream` | Compare terrain buffers while a worker prepares meshes ahead of movement and after a camera jump with the worker stalled |
+| `quality` | Cycle all five levels, check MSAA modes, texture counts and player detail. The `first` timing includes a pixel readback. Lower levels must reuse one of the two framebuffer configurations used on the opening frame. The `--two-samples` and `--no-msaa` flags constrain the WebGL modes exposed by the test browser |
+| `acoustics` | Fill the 52-voice pool with water sounds. The impact, strain and distress calls should remain audible. The pull should change with load. Cancelling a meal should silence the remaining chewing sounds |
 
-Przy porównywaniu dwóch wersji wybierz różne prefiksy zamiast `optics`. W długiej sesji użyj `node tools/benchmark.mjs profile --profile` do osobnego zapisu profilu CPU. Domyślna trasa trwa 60 s. Zmienna `SECONDS_TO_TEST` wydłuża pomiar po ostatnim poleceniu ruchu. Powtórz go bez profilera przed podaniem wyniku.
+Use different prefixes in place of `optics` to compare builds. Run `node tools/benchmark.mjs profile --profile` for a separate CPU profile. The default route lasts 60 seconds. Set `SECONDS_TO_TEST` to extend it beyond the last movement command. Repeat without profiling before reporting frame times.

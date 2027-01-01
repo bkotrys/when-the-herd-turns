@@ -1,8 +1,8 @@
-# Odtworzenie materiałów doliny
+# Rebuilding the valley assets
 
-Gra korzysta z gotowych plików w `public/valley`. Te narzędzia przydadzą się do zmiany wyglądu terenu, roślin i obiektów na brzegu. Zwykła instalacja gry ich nie wymaga.
+The game uses prepared files from `public/valley`. These optional tools let you edit the terrain, plants and riverbank props.
 
-W głównym katalogu projektu zainstaluj zależności przez `npm ci`. Następnie uruchom poniższe polecenia. Potrzebne są Node.js obsługujący `--experimental-strip-types`, npm i curl.
+Run `npm ci` in the project root first. Use Node.js 24 or 26 with type stripping, npm and curl. Run the following commands from the same directory.
 
 ```sh
 npm ci --prefix tools/art
@@ -10,27 +10,28 @@ node --experimental-strip-types tools/art/prepare.mjs --check
 node --experimental-strip-types tools/art/prepare.mjs --offline
 ```
 
-Pierwszy przebieg skryptu pobierze około 86 MB oryginałów z Poly Haven do `.cache/haven`. Sprawdzi rozmiar i sumę SHA-256 z [listy źródeł](sources.json). Drugi zastąpi przygotowane pliki w `public/valley`. Pojedyncze wywołanie bez opcji wykona oba kroki. Opcja `--check` pomija przetwarzanie, a `--offline` wyłącza pobieranie.
+The first asset pass downloads about 86 MB of original files from Poly Haven into `.cache/haven`. It checks the byte count and SHA-256 digest of each file against the [source manifest](sources.json). The second pass replaces prepared files in `public/valley`. Running the script with no flags does both. Use `--check` to skip processing and `--offline` to disable downloads.
 
-- `floor.mjs` pakuje dziewięć podłoży i oświetlenie otoczenia. Każde podłoże ma własny zakres wysokości. Mapa `heights.webp` zachowuje te dane osobno do chwili połączenia z mapą normalnych i szorstkości w grze. Wywołuje `timber.mjs`, który przygotowuje kolor i wypukłości kory w rozdzielczości 2048 × 2048.
-- `leaves.mjs` tworzy atlas z fragmentów roślin i proceduralnie rysowanych liści. Podczas generowania obraca wypukłości zgodnie z kierunkiem listków paproci. `understorey.mjs` wypełnia pozostałe miejsce w polu trzcin osobnymi próbkami łodygi i kłosa skrzypu, trzonu, blaszek oraz kapelusza grzyba. Granice próbek i marginesy obu map określa `src/render/understorey-maps.ts`.
-- `relief.mjs` przygotowuje poziomy szczegółowości drewna, skał i korzeni oraz ich mapy powierzchni.
+- `floor.mjs` packs nine ground materials and the environment lighting. Each surface has its own height range. `heights.webp` preserves these values until the game combines them with normal and roughness data. The script calls `timber.mjs` for bark color and relief at 2048 × 2048.
+- `leaves.mjs` builds an atlas from plant samples and procedural leaves. It rotates the relief to follow each fern leaflet. `understorey.mjs` fills unused space in the reed tile with separate samples of horsetail stems and cones, mushroom stems, gills and caps. The sample bounds and padding for both maps live in `src/render/understorey-maps.ts`.
+- `relief.mjs` builds detail levels and surface maps for logs, rocks and roots.
+- `stipes.mjs` generates original materials for tree fern stems, old frond bases and root mantles. Run `node tools/art/stipes.mjs` to rebuild both WebP files.
 
-Źródła, autorów i zmiany opisuje [CREDITS.md](../../CREDITS.md).
+See [CREDITS.md](../../CREDITS.md) for the sources, authors and adaptations. The [opening artwork notes](ford.md) include the prompt for the T. rex and Triceratops illustration.
 
-## Atmosfera
+## Atmosphere
 
 ```sh
 node --experimental-strip-types tools/art/atmosphere.mjs --check
 ```
 
-Skrypt oblicza rozpraszanie na cząsteczkach powietrza i aerozolach, pochłanianie przez warstwę ozonu oraz przybliżony udział światła rozproszonego wielokrotnie. Dla każdej z 96 wysokości słońca zapisuje 48 kątów wzniesienia i 12 kierunków względem słońca. Dwie części tekstury zawierają osobne składowe światła, żeby gra mogła obliczyć ostrą poświatę wokół tarczy również pomiędzy próbkami. Kanały alfa zawierają dane o oświetleniu na poziomie gruntu.
+The script estimates molecular and aerosol scattering, ozone absorption and the contribution from multiple scattering. For each of 96 sun elevations it samples 48 view elevations and 12 directions relative to the sun. The texture separates two light components so the game can preserve the sharp glow near the solar disc between samples. The alpha channels carry lighting data at ground level.
 
-Opcja `--check` porównuje gotowe dane z wynikiem obliczeń. Po zmianie parametrów w `optics.mjs` lub `src/render/scattering.ts` pomiń tę opcję, aby ponownie zapisać `public/valley/air.bin`. Parametry dobrano dla wyglądu wilgotnej doliny.
+Use `--check` to compare calculated and prepared data. After changing `optics.mjs` or `src/render/scattering.ts`, omit the flag to write `public/valley/air.bin`. The current parameters aim for a humid river valley.
 
-## Modele
+## Animals
 
-Gra i testy korzystają z przetworzonych plików w `public/animals`. Żeby powtórzyć ich przygotowanie, zainstaluj zależności jak wyżej i w głównym katalogu wykonaj kolejno poniższe polecenia.
+The game and tests use the adapted models in `public/animals`. To rebuild those files, install the dependencies above and run these commands in order.
 
 ```sh
 node tools/prepare-animals.mjs --all
@@ -38,8 +39,8 @@ node tools/art/animals.mjs
 node --experimental-strip-types tools/art/tissue.mjs
 ```
 
-Pierwszy skrypt weryfikuje sumy kontrolne dziewięciu oryginałów i pobiera brakujące pliki do `.cache/animals`. Drugi sprawdza jeszcze raz lokalne kopie, zmniejsza mapy materiałów, dopisuje dwa lżejsze zestawy indeksów trójkątów na potrzeby dalszych planów, zachowuje autorstwo i zapisuje modele w `public/animals`. Pełna siatka, szkielet i klatki kluczowe pozostają dostępne. Kod w `src/render` modeluje anatomię, obciążenie kończyn i ruch w czasie gry.
+The first script verifies the nine original models and downloads missing files to `.cache/animals`. The second verifies the local files, downsizes material maps and adds two lighter triangle index sets for distant views. The files in `public/animals` keep the source credits, full geometry, skeletons and keyframes. The game adds anatomy adjustments, limb loading and secondary motion in `src/render`.
 
-Ostatni skrypt mierzy grubość tkanki i widoczność otoczenia z powierzchni modeli po zmianie ich geometrii. Używa 13 promieni skierowanych w głąb i 36 na zewnątrz. Na otwartym brzegu błony skrzydła odległość wyznaczają pary wierzchołków o tych samych współrzędnych UV. Dwa bajty na wierzchołek w `public/valley/tissue.bin` przechowują grubość i prześwit. Na głowie i tułowiu kolejne cztery bajty opisują barwę skóry i odległość od łączenia siatek szyi. Skrypt `pigment.mjs` pobiera po siedem próbek z każdego trójkąta, waży je polem powierzchni i uśrednia barwę na wspólnych krawędziach obu map UV. Powtórz ten etap po zmianie siatki, kształtu ciała lub tekstury zwierzęcia. Wszystkie poziomy szczegółów korzystają z tych samych danych. Opcja `--check` porównuje wynik bez zapisu.
+The final script samples tissue thickness and ambient visibility on the adjusted geometry with 13 inward and 36 outward rays. At the open wing membrane edge, paired vertices with matching UV coordinates provide the distance. Two bytes per vertex in `public/valley/tissue.bin` store thickness and visibility. Four additional bytes on the head and torso describe skin color and distance from the neck seam.
 
-The tree fern stem, old frond bases and root mantle use original procedural materials generated by `stipes.mjs`. Rebuild both WebP files with `node tools/art/stipes.mjs`.
+The `pigment.mjs` helper takes seven samples per triangle, weights them by surface area and averages the color at shared UV boundaries. Run the tissue step again after changing a mesh, body shape or animal texture. All detail levels use the same data. The `--check` flag compares the result without writing.
