@@ -12,7 +12,9 @@ await desktop(async ({page:p,shot})=>{
     g.budget.level=level
     g.quality(level)
     g.render(0)
-    const {width:w,height:h}=r.domElement
+    // The presentation surface stays fixed when quality changes. Both
+    // the subpixel reference and readback use the HDR history size.
+    const {width:w,height:h}=taa.a
     const base=c.projectionMatrix.clone()
     const bytes=new Uint16Array(w*h*4),value=new Float16Array(bytes.buffer)
     const present=new Float32Array(w*h)
