@@ -99,6 +99,8 @@ export class CameraRig {
   canopy=0
   crossing=0
   crowd=1
+  private gathering=new CameraSpring()
+  private lastBearing=0
   blendFov=51
   eyeLive=false
   gaze=0
@@ -194,6 +196,7 @@ export class CameraRig {
       this.canopy=0
       this.crossing=0
       this.crowd=1
+      this.gathering.reset()
       // O and V can arrive in the same display frame. The second input
       // still means "follow" even before the first observer frame is drawn.
       this.follow=death||w.observer&&this.follow
@@ -416,6 +419,21 @@ export class CameraRig {
       const f=Math.max(.31,a.size)
       this.distance=damp(this.distance,this.requestedDistance,9.3,dt)
       const zoom=this.distance*(track?(a.kind==='brachio'?1.294:1.158):1)
+      // Dense groups can close on both sides. Retain the user's bearing
+      // while keeping the camera clear of the backs and horns around it.
+      let bodies=0
+      if(!w.observer&&!this.reduced&&!a.air){
+        for(const b of w.animals){
+          if(b===a||b.air||!b.alive)continue
+          const x=b.x-a.x,z=b.z-a.z
+          const range=a.radius*2.7+b.radius*3.1
+          bodies+=smooth(.24,.79,b.radius)*(1-smooth(range*range,3.8*range*range,x*x+z*z))
+        }
+      }
+      const gathered=this.gathering.approach(smooth(1.65,2.65,bodies),5,2.5,dt)
+      // Respect close inspections, wide views and deliberate vertical looks.
+      const cluster=gathered*smooth(.6,.96,zoom)*(1-smooth(1.38,2.3,zoom))*(1-smooth(.59,1.05,Math.abs(this.pitch)))
+      const room=cluster*(1-group)
       const k=a.air?1.38:1
       const dive=dipWeight(a)
       const holding=a.catchId>=0
@@ -452,7 +470,7 @@ export class CameraRig {
       const full=length*.733*Math.max(1,1.66/c.aspect)*(1-.312*faceOn)
       const portrait=mix(Math.max(dist*f*k*.936,full)*zoom,Math.max(dist*f*k*zoom,a.species.muzzle*f+.36),faceOn)
       const bodyPull=mix(dist*f*zoom*k*(1-.38*recompose),portrait,profile)*(1+rear*(a.kind==='anky'?.427:.326))*(1-probe*.354)*(1+.136*shield)*(1-.221*crop)
-      const pull=mix(bodyPull*(1-.397*this.reading)*(1+(.231*shield-.091)*duel),Math.max(dist*f*k*zoom,2.787*a.radius),head)+(6.24*group+2.86*circle)*f
+      const pull=mix(bodyPull*(1-.397*this.reading)*(1+(.231*shield-.091)*duel),Math.max(dist*f*k*zoom,2.787*a.radius),head)+(6.24*group+2.86*circle+1.43*room)*f
       const jump=a.action==='pounce'?smooth(.138,.481,a.progress)*(1-smooth(.61,.976,a.progress)):0
       const anchorY=this.lastAltitude+Math.min(a.species.chest*1.03,rise*.89)*a.size+a.spring+.283*f*jump
       const relative=(rise-Math.min(a.species.chest*1.03,rise*.89))*f
@@ -488,6 +506,8 @@ export class CameraRig {
       const behind=pull*Math.cos(orbit)/.952
       desired.copy(pivot).addScaledVector(forward,-behind).addScaledVector(right,shoulder)
       desired.y=Math.max(y,ground(desired.x,desired.z)+.47,surface(desired.x,desired.z,w.time,w.weather.flood)+.35)
+      const baseHeight=anchorY+.56*pull
+      desired.y+=.84*cluster*(1-.58*group)*clamp(baseHeight-desired.y,0,6.7)
       socket.copy(pivot)
       // A low log can sit higher than a swimmer's shoulder. Look over it,
       // with room for the tip of the muzzle and for one frame of motion.
@@ -533,9 +553,28 @@ export class CameraRig {
       }
       this.canopy=damp(this.canopy,crown,crown>this.canopy?6.26:3.34,dt)
       desired.y+=this.canopy
-      const above=a.air?0:this.bodies.crossingRise(socket,desired,a.id)
+      let needed=a.air?0:this.bodies.crossingRise(socket,desired,a.id)
+      const turn=changed?0:clamp(angle(yaw-this.lastBearing)*.285/Math.max(dt,.001),-.455,.455)
+      this.lastBearing=yaw
+      if(cluster>.001){
+        point.setFromMatrixPosition(rig.bones.get('Head')!.matrixWorld)
+        const headRise=this.bodies.crossingRise(point,desired,a.id)
+        needed=Math.max(needed,headRise*cluster)
+        if(Math.abs(turn)>.006){
+          // Check a short distance ahead on the current arc. Start lifting
+          // while there's still time to clear a passing muzzle smoothly.
+          const x=desired.x-pivot.x,z=desired.z-pivot.z
+          const cos=Math.cos(turn),sin=Math.sin(turn)
+          eye.set(pivot.x+cos*x+sin*z,desired.y,pivot.z+cos*z-sin*x)
+          const crossing=this.bodies.crossingRise(socket,eye,a.id)
+          const face=this.bodies.crossingRise(point,eye,a.id)
+          needed=Math.max(needed,cluster*Math.max(face,crossing))
+        }
+      }
+      const limit=Math.max(.31,anchorY+1.02*pull-desired.y)
+      const above=mix(needed,Math.min(needed,limit),room)
       const rate=above>this.crossing?7.46:1.84
-      const travel=(above>this.crossing?6.53:1.86)*dt
+      const travel=(above>this.crossing?6.53+cluster:1.86)*dt
       const nextHeight=damp(this.crossing,above,rate,dt)
       this.crossing+=clamp(nextHeight-this.crossing,-travel,travel)
       desired.y+=this.crossing
@@ -545,7 +584,7 @@ export class CameraRig {
       clear=Math.min(clear,this.crowd)
       // When the lens is already lifting over an animal, letting a branch
       // pull it sharply forward as well would create a second acceleration.
-      const raised=smooth(.0,1.63*f,this.crossing)
+      const raised=Math.max(room,smooth(.0,1.63*f,this.crossing))
       const calm=track?1:raised
       const response=clear<this.lastShoulder?mix(15.8,7.46,calm):mix(6,4.64,calm)
       const slew=dt*mix(3.88,1.18,calm)
