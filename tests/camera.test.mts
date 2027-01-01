@@ -196,3 +196,39 @@ test('a crossing predator stays in the foreground without engulfing the shoulder
   assert.ok(occluded<18&&peak<.25&&offscreen===0,JSON.stringify(metrics))
   assert.ok(largest>1&&lens.crossing<.02,JSON.stringify(metrics))
 })
+
+test('both sides of the ford keep the eyes and jaws in frame during contact',async()=>{
+  const models=await Promise.all(['tyrannosaurus-rex','triceratops'].map(name=>readRig(name)))
+  for(const defend of [false,true]){
+    const w=new World(),lens=new CameraRig()
+    const pair=models.map((m,i)=>new Rig({
+      scene:m.scene,clips:new Map(m.animations.map(c=>[c.name,c])),speeds:new Map()
+    },w.animals[i]))
+    lens.rigs=pair
+    lens.resize(1920,1080)
+    const previous=new Vector3()
+    let maximum=0
+    for(let i=0;i<270;i++){
+      const c=neutral()
+      if(defend){
+        if(i===153)w.possess(1)
+        if(i>=60&&i<147)Object.assign(c,{thrust:1,run:true})
+        if(i>=175&&i<=212)Object.assign(c,{primary:i<212,release:i===212})
+      }else Object.assign(c,{thrust:1,run:true,pressed:i===108})
+      w.tick(c)
+      for(const r of pair)r.update(w.time)
+      lens.update(w,pair[w.player],step)
+      const camera=lens.camera
+      const ray=camera.getWorldDirection(new Vector3())
+      if(i>2&&!lens.transition)maximum=Math.max(maximum,ray.angleTo(previous)/step)
+      previous.copy(ray)
+      if(defend?i<207||i>252:i<120||i>196)continue
+      const rex=pair[0]
+      for(const p of [rex.eye(new Vector3()),rex.bones.get('Jaw_End')!.getWorldPosition(new Vector3())]){
+        p.project(camera)
+        assert.ok(Math.abs(p.x)<.97&&Math.abs(p.y)<.96,JSON.stringify({defend,i,p}))
+      }
+    }
+    assert.ok(maximum<2.55,'peak camera radians per second '+maximum)
+  }
+})

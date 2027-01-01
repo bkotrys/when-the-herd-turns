@@ -13,6 +13,22 @@ const pivot=new T.Vector3(),point=new T.Vector3(),socket=new T.Vector3()
 const euler=new T.Euler(0,0,0,'YXZ')
 const q=new T.Quaternion()
 
+// Exact solution of a critically damped spring over one variable render
+// step. Reversing an aim changes the acceleration, never the velocity.
+class CameraSpring {
+  private value=0
+  private rate=0
+  reset(){this.value=this.rate=0}
+  approach(target:number,rise:number,fall:number,dt:number){
+    const omega=target>this.value?rise:fall
+    const error=this.value-target,drift=this.rate+omega*error
+    const decay=Math.exp(-omega*dt)
+    this.value=target+(error+drift*dt)*decay
+    this.rate=(this.rate-drift*omega*dt)*decay
+    return this.value
+  }
+}
+
 export class CameraRig {
   camera=new T.PerspectiveCamera(51,1,.045,1460)
   first=false
@@ -53,7 +69,8 @@ export class CameraRig {
   frameAction=0
   watchRear=0
   watchFish=0
-  watchStrike=0
+  private watchStrike=new CameraSpring()
+  private duel=new CameraSpring()
   watchMeal=0
   private reading=0
   private neckRise=0
@@ -177,7 +194,8 @@ export class CameraRig {
       this.frameAction=0
       this.watchRear=0
       this.watchFish=0
-      this.watchStrike=0
+      this.watchStrike.reset()
+      this.duel.reset()
       this.watchMeal=0
       this.reading=0
       this.neckRise=0
@@ -270,9 +288,31 @@ export class CameraRig {
       const close=a.kind==='rex'?a.action==='bite'||a.action==='eat':
         a.kind==='trike'&&(a.action==='charge'||a.action==='brace'||a.action==='toss')
       if(close)this.loadUntil=w.time+(a.action==='bite'&&a.goal?1.13:.461)
+      // Bring the point of contact past the silhouette of the player's
+      // shoulder. Leave the steering bearing and deliberate orbit alone.
+      let opponent=0
+      if(!this.reduced&&!w.observer&&!a.eating&&(a.kind==='rex'||a.kind==='trike'||a.kind==='spino')){
+        const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
+        const inReach=a.species.muzzle*a.size
+        for(const b of w.animals){
+          if(a===b||b.air||(!b.alive&&w.time-b.deadSince>1))continue
+          const x=b.x-a.x,z=b.z-a.z
+          const along=s*x+c*z,across=Math.abs(c*x-s*z)
+          const approach=clamp(a.speed*.48,0,3.8)
+          if(along<.12||along>inReach+4.7*b.radius+2.6+approach||across>1.82*a.radius+1.5*b.radius)continue
+          const contact=a.fighting||a.action==='brace'||a.pain>.07||b.fighting||b.action==='brace'||b.pain>.17
+          if(!contact)continue
+          const near=1-smooth(inReach+2.42*b.radius+approach*.73,inReach+4.7*b.radius+2.6+approach,along)
+          const alignment=1-smooth(.97*a.radius+b.radius,1.82*a.radius+1.5*b.radius,across)
+          opponent=Math.max(opponent,near*alignment*(a.fighting||a.pain>.047||a.action==='brace'?1:.52))
+        }
+      }
+      const proximity=this.duel.approach(opponent,7.46,4.39,dt)
+      const duel=smooth(0,1.05,proximity)*(1-smooth(.01,.71,Math.abs(this.yaw)))*(1-smooth(.036,.5,Math.abs(this.pitch)))
       const flank=!this.reduced&&!w.observer&&w.time<this.loadUntil
-      this.watchStrike=damp(this.watchStrike,flank?1:0,flank?(a.kind==='trike'?3.74:2.512):2.15,dt)
-      const impact=smooth(0,1.15,this.watchStrike)*(1-smooth(.097,1,Math.abs(this.yaw)))
+      const arc=flank?1:opponent*.32
+      const swing=this.watchStrike.approach(arc,a.kind==='trike'?7.15:4.08,4.17,dt)
+      const impact=smooth(0,1.15,swing)*(1-smooth(.097,1,Math.abs(this.yaw)))
       const shield=a.kind==='trike'?impact:0
       const browsing=a.species.diet==='fern'&&a.action==='eat'&&!this.reduced&&!w.observer
       this.watchMeal=damp(this.watchMeal,browsing?1:0,browsing?2.36:2.167,dt)
@@ -288,7 +328,7 @@ export class CameraRig {
         bearing=angle(this.trackingYaw-a.yaw)+this.trackingBias
         pitch+=a.kind==='ptera'?.094:.214
       }
-      const offset=angle(this.yaw+rear*1.713+probe*.798+impact*.532+crop*.413+bearing)
+      const offset=angle(this.yaw+rear*1.713+probe*.798+impact*.532+duel*.584+crop*.413+bearing)
       yaw=a.yaw+offset
       const [rise,dist,side]=a.species.camera
       const f=Math.max(.31,a.size)
@@ -323,12 +363,12 @@ export class CameraRig {
         else this.portraitCentre.lerp(eye,1-Math.exp(-11.62*dt))
       }
       this.framingHead=head>.0001
-      const shoulder=side*f*(a.air?.27:1)*(.78+.22*Math.min(zoom,1.4))*(1+1.41*recompose+.718*listening+.907*this.reading)*(1-.9*profile)*(1-.329*crop)+probe*f*2.39+impact*f*.962
+      const shoulder=side*f*(a.air?.27:1)*(.78+.22*Math.min(zoom,1.4))*(1+1.41*recompose*(1-.9*duel)+.718*listening+.907*this.reading)*(1-.9*profile)*(1-.329*crop)+probe*f*2.39+impact*f*.962
       const length=(a.species.tail+a.species.muzzle)*f
       const full=length*.733*Math.max(1,1.66/c.aspect)*(1-.312*faceOn)
       const portrait=mix(Math.max(dist*f*k*.936,full)*zoom,Math.max(dist*f*k*zoom,a.species.muzzle*f+.36),faceOn)
       const bodyPull=mix(dist*f*zoom*k*(1-.38*recompose),portrait,profile)*(1+rear*(a.kind==='anky'?.427:.326))*(1-probe*.354)*(1+.136*shield)*(1-.221*crop)
-      const pull=mix(bodyPull*(1-.397*this.reading),Math.max(dist*f*k*zoom,2.787*a.radius),head)
+      const pull=mix(bodyPull*(1-.397*this.reading)*(1+(.231*shield-.091)*duel),Math.max(dist*f*k*zoom,2.787*a.radius),head)
       const jump=a.action==='pounce'?smooth(.138,.481,a.progress)*(1-smooth(.61,.976,a.progress)):0
       const anchorY=this.lastAltitude+Math.min(a.species.chest*1.03,rise*.89)*a.size+a.spring+.283*f*jump
       const relative=(rise-Math.min(a.species.chest*1.03,rise*.89))*f
@@ -339,9 +379,10 @@ export class CameraRig {
       if(a.kind==='ptera'&&a.action==='land')y+=.48
       const graze=a.species.diet==='fern'&&a.kind!=='trike'?recompose:0
       y+=(graze*.778-probe*1.81-1.153*crop)*f
+      y-=duel*relative*(.72-.329*shield)
       y=mix(y,this.portraitCentre.y+.394*a.radius+pull*(Math.sin(orbit)-.177),head)
       pivot.set(a.x,anchorY,a.z)
-      const lead=profile*mix(a.species.skull*f*.12,(a.species.muzzle-a.species.tail)*f*.43,smooth(.62,1.128,zoom))*(1-faceOn)-rear*a.species.tail*f*.62+probe*f*4.227+impact*f*a.species.muzzle*.648+crop*f*a.species.feedReach*.857
+      const lead=profile*mix(a.species.skull*f*.12,(a.species.muzzle-a.species.tail)*f*.43,smooth(.62,1.128,zoom))*(1-faceOn)-rear*a.species.tail*f*.62+probe*f*4.227+Math.max(impact*.648,duel*1.06)*f*a.species.muzzle+crop*f*a.species.feedReach*.857
       pivot.x+=Math.sin(a.yaw)*lead
       pivot.z+=Math.cos(a.yaw)*lead
       pivot.lerp(this.portraitCentre,head)
@@ -426,10 +467,11 @@ export class CameraRig {
       const call=a.action==='call'?.128*smooth(.031,.28,a.progress)*(1-smooth(.736,.97,a.progress)):0
       const mid=a.air?1:a.species.height*((a.kind==='brachio'?.479:.518)+apex+call)
       const eyeLine=this.lastAltitude+mix(mid,a.species.eye,faceOn*smooth(1.11,.58,zoom))*a.size+a.spring+
-        (shield*1.669-crop*a.species.chest*.239)*f+rear*(a.kind==='anky'?.917:.19)*f+probe*f*(-1.16+1.414*a.swim+.862*tossHead(a))
+        (shield*(1.669-duel*.337)-crop*a.species.chest*.239)*f+rear*(a.kind==='anky'?.917:.19)*f+probe*f*(-1.16+1.414*a.swim+.862*tossHead(a))
       const toBody=Math.atan2(mix(eyeLine,this.portraitCentre.y,head)-desired.y,Math.hypot(desired.x-pivot.x,desired.z-pivot.z))
       pitch=clamp(mix(-pitchTo+this.pitch*.62-(a.air?.073:0),toBody,faceBody),-1.37,1.12)
       fov+=smooth(.4,1,a.exertion)*3.2+shortened*10.4+shield*5.87+rear*(a.kind==='anky'?5.4:2.33)
+      fov-=duel*(5.08-shield*2.7)
       if(a.air)pitch-=.139*dive+.122*a.focus
       else if(a.kind==='raptor')pitch-=.117*recompose*(1-profile)
       else pitch-=.128*graze*(1-profile)
