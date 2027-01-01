@@ -89,17 +89,35 @@ function geometry(type:Plant,tier:Tier){
       }
     }
   }else if(type==='bay'){
-    const n=19
-    for(let i=0;i<n;i++){
-      const t=i/n
-      const theta=i*2.397
-      const p=polar(theta,.11*u(),.129*t-.053)
-      const tip=polar(theta,(.42+.59*u())*(1.-t*.517),.591+.371*u()+t*1.07)
-      const width=.714+.356*u()
-      const c=pigment(.728+.572*t,1.02,1.05,.843)
-      const roll=(u()-.5)*1.99
-      if(tier===2&&i%3!==1||mid&&i%3===2)continue
-      g.frond(2,p,tip,width*(near?1:1.13),.128,roll,c,lift,folds,.297,.039,.127,i%2===1)
+    // Fork the stems before the first flush of leaves. A few leading
+    // shoots grow above the crown, with older branches extending sideways.
+    // Keep the same tips and branch axes as each level loses fine detail.
+    for(let i=0;i<7;i++){
+      const a=i*2.38+.646*(u()-.5)
+      const age=i/6,r=.77-.48*age+.19*u(),h=.316+.937*age+.341*u()
+      const base=polar(a,.103*u(),-.073)
+      const elbow=polar(a-.172,r*.327,h*.232)
+      const fork=polar(a+.152,r*.617,h*.475)
+      const tint=.69+.257*age+.174*u()
+      if(near)g.stalk('culm',[base,elbow,fork],[.033,.026,.014],5,pigment(tint,1.74,.841,.539),.014)
+      for(let j=0;j<3;j++){
+        const side=j===0?0:j===1?-1:1
+        const length=(.511+.46*(1-age)+u()*.316)*(side?.81:1)
+        const axis=a+side*(.557+.424*u())
+        const up=h*(side?.327:.595)+.082*u()
+        const tip=polar(axis,length,up).add(fork)
+        const roll=(u()-.5)*1.34+.271*side
+        const width=(.527+.327*u())*(side?.795:1)
+        const colour=pigment(tint*(side?.991:1.176),1.064,1.016,.86)
+        const start=near?fork:elbow
+        if(near||mid&&j!==2||j===0)
+          g.frond(2,start,tip,width*(near?1:mid?1.27:1.71),.128+.104*(1-age),
+            roll,colour,near?4:mid?2:1,folds,.47,.029,.109,i%2===1)
+        if(side===1){
+          const end=polar(axis+.169,.218+.116*u(),.096+age*.124).add(tip)
+          if(near)g.frond(i%2?9:6,tip,end,.134,.052,-.476*roll,pigment(1.11,1.24,1.06,.886),3,.25,.631,.029,.13)
+        }
+      }
     }
   }else if(type==='horsetail'){
     // A ribbed spore stem and nine whorls of progressively smaller shoots.
@@ -292,6 +310,48 @@ class Colonies {
       const y=ground(x,z)
       if(y>-.38&&y<.56)put('bank',x,z,.511+.623*u())
     }
+    // At the high-water line the long-lived ferns spread along the
+    // contour. Keep them out of drinking gaps, active nests and trails.
+    // Separate seeds let a bed change without moving any of the trees.
+    const colony=(x:number,z:number,r:number,yaw:number,n:number,size:number,bank:()=>number)=>{
+      const tint=.12+.48*bank()
+      const dx=Math.cos(yaw),dz=Math.sin(yaw)
+      for(let i=0;i<n;i++){
+        const t=bank()*2-1,k=(bank()-.5)*.81+.158*Math.sin(t*5)
+        const px=x+r*(t*dx-k*dz),pz=z+r*(t*dz+k*dx)
+        const h=ground(px,pz),water=h-waterLevel(px)
+        if(water<.041||water>54)continue
+        // A shelf too steep for soil uses the separate hanging growth.
+        if(Math.hypot(ground(px+.46,pz)-h,ground(px,pz+.46)-h)>.256)continue
+        const open=trail(px,pz)
+        if(open>.59)continue
+        const outer=smooth(.41,1.06,Math.abs(t)+.47*Math.abs(k))
+        const sizeHere=size*(1-.64*outer)*(.56+.648*bank())*(1-.82*open)
+        if(sizeHere<.159)continue
+        const seed=bank()
+        const kind:Plant=water<.35?seed<.69?'bank':'horsetail':
+          seed<.143?'lotus':seed<.236?'cycad':seed<.318?'horsetail':'fern'
+        const height=this.browsed(px,pz,sizeHere)
+        const hue=clamp(tint+.133*outer+.362*(bank()-.5))
+        this.grid.add({x:px,y:h,z:pz,plant:kind,rot:TAU*bank(),hue,height,shape:bank()})
+        if(height>.51)soil.shelterPlant(px,pz,height*.721)
+      }
+    }
+    for(const [x,z,r,a,n,s] of [[-12.31,-12.1,4.89,.12,31,.91],[-8,-19.94,5.75,-.318,28,.776],
+      [10.26,-22.28,5.32,.483,34,.844],[14.18,-10.65,7.263,-.473,39,.915],
+      [-9.67,-30.657,8.5,.275,49,1.261],[11.216,-31.12,8.63,.092,52,1.41],
+      [8.36,12.85,4.74,.34,31,1.136],[-7.16,12.63,3.98,-.198,26,.76],
+      [-20.72,13.61,7.17,.23,40,1.16],[13.46,21.32,6.35,.187,32,1.12]])
+      colony(x,z,r,a,n,s,random(Math.round(x*1259+z*3779)))
+    for(const o of habitat.obstacles){
+      if(o.basalt||o.y<.03||o.y>54||o.r<.348||o.type==='log')continue
+      const bank=random(o.seed+2416)
+      if(bank()>.378)continue
+      const side=bank()*TAU
+      const radius=o.r+.51
+      colony(o.x-Math.sin(side)*radius,o.z+Math.cos(side)*radius,
+        1.21+bank()*2.13,side,5+Math.floor(bank()*7),.508+bank()*.551,bank)
+    }
     const seeds=random(33177)
     for(const o of habitat.obstacles){
       if(!o.basalt)continue
@@ -470,10 +530,11 @@ export class Groundcover {
       const d=Math.sqrt(d2)
       let h=pose.height
       if(o.food)h*=.238+.762*o.food.amount/o.food.initial
-      const width=h*(.814+.394*o.shape)
+      const bush=o.plant==='bay'
+      const width=h*(bush?.772+.428*o.shape:.814+.394*o.shape)
       const vanish=d>.79*far-.71?far:0
       const dx=o.x,dz=o.z
-      scale.set(width,h,width*(.714+.48*o.hue))
+      scale.set(width,h*(bush?1.21-.612*o.shape:1),width*(.714+.48*o.hue))
       place.set(o.x,o.y-(micro?.004:.031*h+.015),o.z)
       let orientation=pose.upright
       if(d<37&&!o.ledge){
