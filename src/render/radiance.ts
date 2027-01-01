@@ -43,7 +43,18 @@ export class Radiance {
     const generator=new T.PMREMGenerator(r)
     const loading=this.panorama??new HDRLoader().loadAsync('/valley/canopy.hdr')
     try{
-      generator.compileEquirectangularShader()
+      // PMREM draws to a linear target. Queue that variant rather than
+      // compiling an unused display-space program while the HDR decodes.
+      const current=r.getRenderTarget()
+      const linear=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
+      try{
+        r.setRenderTarget(linear)
+        generator.compileEquirectangularShader()
+        r.getContext().flush()
+      }finally{
+        r.setRenderTarget(current)
+        linear.dispose()
+      }
       // Only the prefiltered map is kept on the GPU. Retain the decoded
       // pixels for reconstruction, even if the network is now offline.
       const source=this.panorama=await loading
