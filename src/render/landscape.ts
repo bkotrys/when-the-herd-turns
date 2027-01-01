@@ -10,6 +10,7 @@ import { Silver } from './silver.ts'
 import { Spray } from './spray.ts'
 import { Discharge } from './lightning.ts'
 import { Airborne } from './rain.ts'
+import { Uplands } from './uplands.ts'
 import { vent } from './vent.ts'
 import { Whitewater } from './whitewater.ts'
 import { Views } from './visibility.ts'
@@ -35,6 +36,7 @@ export class Landscape {
   leaves:Leaves
   debris:Driftwood
   forest!:Forest
+  uplands!:Uplands
   understorey!:Groundcover
   crops!:Crops
   ready:Promise<unknown>
@@ -64,7 +66,9 @@ export class Landscape {
       await releaseThread()
       this.understorey=new Groundcover(scene,this.leaves,world.habitat,this.soil)
     })
-    this.ready=Promise.all([this.soil.ready,this.sky.ready,this.debris.ready,forest,light])
+    this.ready=Promise.all([this.soil.ready,this.sky.ready,this.debris.ready,forest,light]).then(()=>{
+      this.uplands=new Uplands(scene,this.leaves,this.soil.mountainMap.value!.image.data as Uint8Array)
+    })
   }
   update(w:World,camera:T.PerspectiveCamera,events:Signal[]=[],following=!w.observer){
     this.soil.update(camera.position)
@@ -79,6 +83,7 @@ export class Landscape {
     }
     this.views.update(camera,this.sky.sun,water.uniforms)
     this.forest.update(w,camera,this.views)
+    this.uplands.update(camera,this.views)
     this.understorey.update(camera,w.time,this.views)
     this.crops.update(w,camera)
     this.debris.update(camera,this.views)

@@ -1,0 +1,117 @@
+import * as T from 'three'
+import {clamp,mix,noise,random,smooth,TAU} from '../math.ts'
+import {volcano,waterLevel} from '../terrain.ts'
+import {Branches,polar,V,pigment} from './botany.ts'
+import {catchment} from './watershed.ts'
+import {Grid} from '../sim/habitat.ts'
+import {cluster,type Patch,type Views} from './visibility.ts'
+import {Batches} from './instances.ts'
+import type {Leaves} from './leaves.ts'
+
+/** Outside the inhabited valley. The three-metre watershed samples give
+ * every stem a root, a drainage area and an exposure on the same slope. */
+export function highGroves(pixels:Uint8Array){
+  const u=random(9031),offset=random(4329)
+  const {x:x0,z:z0,width:w,height:h,spacing}=catchment
+  const height=(i:number)=>(pixels[4*i]*256+pixels[4*i+1])/128-40
+  const trees=[]
+  for(let j=12;j<h-12;j++)for(let i=12;i<w-12;i++){
+    const x=x0+(i+.5)*spacing,z=z0+(j+.5)*spacing
+    if(z< -527||z>487||x< -552||x>266)continue
+    const excess=Math.max(Math.abs(z)-264,-327-x)
+    if(excess<0)continue
+    const k=j*w+i,y=height(k)
+    if(y<waterLevel(x)+2||y>107)continue
+    const depth=height(k+1)-height(k-1),across=height(k+w)-height(k-w)
+    const grade=Math.hypot(depth,across)/(2*spacing)
+    if(grade>1.174)continue
+    const relief=.6*noise(x*.019,z*.021,87)+.33*noise(x*.071,z*.069,411)+.39*pixels[4*k+3]/255
+    const ridge=smooth(171,253,Math.hypot(x-volcano.x,z-volcano.z))
+    const cover=smooth(-.262,.431,relief)*ridge*(1-smooth(.416,1.176,grade))
+    const roof=(1-smooth(54,99,y-14*relief))*smooth(0,14,excess)
+    if(u()>.668*cover*roof)continue
+    const scale=3.21+roof*(.68+.46*cover)*(4.7+7.61*u()**1.424)
+    const light=clamp(.24+.647*pixels[4*k+2]/255+.2*u()+.172*relief,.364,1.08)
+    const width=mix(.72,1.18,u())
+    const tint=u()
+    const yaw=u()*TAU
+    const dx=(offset()-.5)*.711,dz=(offset()-.5)*.711
+    const base=y+.5*(depth*dx+across*dz)
+    trees.push({x:x+dx*spacing,y:base,z:z+dz*spacing,scale,width,light,tint,yaw})
+  }
+  return trees
+}
+
+// Radial, overlapping sprays. Preserve an irregular side profile and gaps
+// between whorls, even when the sun and the lens are on opposite slopes.
+function shape(){
+  const wood=new Branches(),green=new Branches()
+  wood.limb([V(.14,-4.55),V(.23,9.64)],[.398,.037],3,pigment(.719))
+  const u=random(177)
+  for(let i=0;i<13;i++){
+    const t=(i+u()*.43)/13
+    const yaw=i*2.39+.623*u(),y=2.734+6.991*t
+    const span=(.81+1.231*(1-t))*(.714+.657*u())
+    const tip=polar(yaw,span,span*(.626*t-.107+.552*u()))
+    const p=V(.23*t,y,0)
+    green.frond(0,p,p.clone().add(tip),span*1.893,.0,(u()-.5)*2.917,
+      pigment(.82+.461*t,.88,1,.793),1,0,0,.00048,.027)
+  }
+  for(let i=0;i<2;i++)green.frond(0,V(.16,7.99),V(.21,10.48),1.758,.0,i*1.471,pigment(1.37),1,0,0)
+  return [wood.build(),green.build()]
+}
+
+type Seedling={
+  x:number;y:number;z:number;radius:number;limit:number
+  matrix:T.Matrix4;bark:T.Color;needles:T.Color
+}
+
+export class Uplands {
+  private trunk:Batches
+  private crown:Batches
+  private patches:Patch<Seedling>[]
+  private revision=-1
+
+  constructor(scene:T.Scene,leaves:Leaves,pixels:Uint8Array){
+    const [wood,spray]=shape()
+    this.trunk=new Batches(scene,wood,leaves.wood,2384,true)
+    this.crown=new Batches(scene,spray,leaves.needles,2384,true)
+    for(const part of [this.trunk,this.crown]){
+      part.mesh.name='Upland conifers'
+      part.split(part,false)
+    }
+    const cells=new Grid<Seedling>(35)
+    const scale=V()
+    for(const o of highGroves(pixels)){
+      const {x,y,z,scale:height,light,width,tint:colour,yaw}=o
+      const matrix=new T.Matrix4().makeRotationY(yaw)
+      matrix.scale(scale.set(.1*height*width,.1*height,.1*height*(width+.193*colour)))
+      matrix.setPosition(x,y-.13,z)
+      const bark=new T.Color(.633,.587,.567).multiplyScalar(light)
+      const needles=new T.Color(.59+.51*colour,.827+.214*colour,.967-.241*colour).multiplyScalar(light)
+      cells.add({x,y,z,matrix,bark,needles,radius:height*.531+1.82,limit:351+height*22})
+    }
+    this.patches=cluster(cells.buckets,(o,b)=>{
+      b.min.set(o.x-o.radius,o.y-o.radius,o.z-o.radius)
+      b.max.set(o.x+o.radius,o.y+2.42*o.radius,o.z+o.radius)
+      return o.limit+1
+    })
+  }
+  update(c:T.PerspectiveCamera,views:Views){
+    if(views.generation===this.revision)return
+    this.revision=views.generation
+    const {trunk,crown}=this,p=c.position
+    trunk.begin()
+    crown.begin()
+    const draw=(o:Seedling,mask:number)=>{
+      if(!(mask&3))return
+      const x=o.x-p.x,z=o.z-p.z,y=o.y-p.y
+      if(x*x+z*z+y*y>(o.limit+1)*(o.limit+1))return
+      trunk.select(mask,o.matrix,o.bark,0,0,1,o.limit)
+      crown.select(mask,o.matrix,o.needles,0,0,1,o.limit)
+    }
+    for(const patch of this.patches)patch.visit(views,p,draw)
+    trunk.end()
+    crown.end()
+  }
+}

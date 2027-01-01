@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {volcano} from '../src/terrain.ts'
-import {initialTerrain,patchData,size} from '../src/render/landform.ts'
+import {highGroves} from '../src/render/uplands.ts'
+import {initialTerrain,levels,patchData,size,subdivisions} from '../src/render/landform.ts'
 import {catchment,watershed} from '../src/render/watershed.ts'
 
 // Evaluate the same texel centres and diagonal as in the actual mesh.
@@ -54,4 +55,30 @@ test('normal vectors respect the different north and east spacing of a perimeter
     assert.ok(Math.abs(2*size*8/n*normal[k]+dx*normal[k+1])<delta)
     assert.ok(Math.abs(2*size*7/n*normal[k+2]+dz*normal[k+1])<delta)
   }
+})
+
+test('upland trees stay rooted when the slope changes subdivision',()=>{
+  const tiles=initialTerrain()
+  const trees=highGroves(watershed(tiles))
+  let checked=0
+  for(const {x,z,steps,bed,distance} of tiles){
+    const stems=trees.filter(t=>t.x>=x&&t.z>=z&&t.x<bed.pos[3*steps]&&t.z<bed.pos[3*(steps+1)*steps+2])
+    if(!stems.length)continue
+    checked+=stems.length
+    const densities=Number.isFinite(distance)?[...levels.map(l=>l.steps),subdivisions(Infinity)]:[steps]
+    for(const n of densities){
+      const p=(n===steps?bed:patchData(x,z,size,n)).pos,l=n+1
+      for(const tree of stems){
+        const col=(tree.x-x)*n/(p[n*3]-x),row=(tree.z-z)*n/(p[3*n*l+2]-z)
+        const i=Math.floor(col),j=Math.floor(row),u=col-i,v=row-j,k=3*(i+j*l)+1
+        const height=u+v<=1?p[k]*(1-u-v)+p[k+3]*u+p[k+l*3]*v:
+          p[k+3*l+3]*(v+u-1)+p[k+3*l]*(1-u)+p[k+3]*(1-v)
+        // The lowest ring sits 45.5% of the tree's scale below its pivot.
+        assert.ok(tree.y-.13-.455*tree.scale<height,`floating tree at ${tree.x}, ${tree.z}`)
+        assert.ok(tree.y-.13+tree.scale>height,'buried crown')
+      }
+    }
+  }
+  assert.ok(checked>5000)
+  assert.equal(checked,trees.length)
 })
