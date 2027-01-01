@@ -322,7 +322,9 @@ export class CameraRig {
     }else{
       this.lastAltitude=damp(this.lastAltitude,a.y,a.air?12:9,dt)
       if(!w.observer && this.elapsed-this.lastLook>1.3 && a.motion>.6) {
-        this.pitch=damp(this.pitch,0,1.06,dt)
+        // Ease the initial scenic angle out before the animals meet.
+        // Leave the slower return alone after a deliberate look.
+        this.pitch=damp(this.pitch,0,this.lastLook<0?2.74:1.06,dt)
       }
       // F checks the approach along the tail. The preview does not rotate
       // the feet or change the bearing the player chose. A manual orbit wins.
@@ -864,7 +866,7 @@ export class CameraRig {
       if(radial>size+.128*d)continue
       if(w.habitat.blocked(from,from.y,p,p.y)&&w.habitat.blocked(from,from.y,a,a.eye))continue
       const u=point.add(from).project(cam)
-      list.push({a,score:Math.max(0,(radial-size*.68)/d)+.041*radial/size+d*.00038,
+      list.push({a,score:Math.max(0,(radial-size*.68)/d)+.041*radial/size+d*.00116,
         d,size,x:u.x*this.camera.aspect,y:u.y})
     }
     list.sort((a,b)=>a.score-b.score)

@@ -278,3 +278,25 @@ test('the open side of a moving frill stays visible from the first bite through 
   }
   assert.ok(total>60&&hidden===0&&maxY<.3&&maxRate<2.55,JSON.stringify({total,hidden,maxY,maxRate}))
 })
+
+test('running down from the opening view puts the braced defender inside the selection cone',async()=>{
+  const model=await readRig('tyrannosaurus-rex')
+  for(const start of [0,60,180,420]){
+    const w=new World(),a=w.animals[0],lens=new CameraRig()
+    lens.resize(1920,1080)
+    const rig=new Rig({scene:model.scene,clips:new Map(model.animations.map(c=>[c.name,c])),speeds:new Map()},a)
+    rig.update(0)
+    lens.update(w,rig,0)
+    const direction=lens.camera.getWorldDirection(new Vector3())
+    assert.ok(direction.y>-.11&&direction.y<.02,'the opening horizon must stay in view')
+    for(let i=0;i<start+104;i++){
+      const move=i>=start&&i<start+87
+      w.tick({...neutral(),thrust:move?1:0,run:move})
+      rig.update(w.time)
+      lens.update(w,rig,step)
+      if(i<start+87)continue
+      assert.equal(w.animals[1].action,'brace')
+      assert.equal(lens.target(w),w.animals[1],'selection changed at tick '+i+' for start '+start)
+    }
+  }
+})
