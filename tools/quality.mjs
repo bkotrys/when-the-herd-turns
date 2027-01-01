@@ -45,7 +45,7 @@ await desktop(async ({page,shot})=>{
       const animal=g.rigs[g.world.player]
       const {dry,exchange,water}=g.terrain.frame
       const layout=target=>[target.samples,...target.textures.map(t=>[t.type,t.format])]
-      return {level,first,layout:layout(dry),mirror:layout(water.reflection),internal:[c.width,c.height],msaa:dry.samples,shadow:g.terrain.sky.sun.shadow.map.width,
+      return {level,first,layout:layout(dry),mirror:layout(water.reflection),output:[c.width,c.height],internal:[dry.width,dry.height],msaa:dry.samples,shadow:g.terrain.sky.sun.shadow.map.width,
         targets:dry.textures.length,exchange:exchange.value,
         frames,textures,hero:animal.silhouette.tier,detail:g.rigs.filter(r=>r.root.visible&&r.silhouette.tier===0).length,
         error:r.getContext().getError()}
@@ -53,6 +53,9 @@ await desktop(async ({page,shot})=>{
     if(!warm)console.log(stats)
     else console.log('repeat',tier,stats.textures.at(-1),stats.internal,stats.first)
     assert.equal(stats.error,0)
+    assert.deepEqual(stats.output,[1920,1080])
+    const scale=[1,1,.881,.763,.623][tier]
+    assert.deepEqual(stats.internal,stats.output.map(n=>Math.floor(n*scale)))
     assert.equal(stats.targets,tier<2?4:3)
     assert.equal(stats.exchange,tier<2?1:0)
     if(cap!==undefined)assert.ok(stats.msaa<=cap)

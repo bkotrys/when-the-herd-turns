@@ -53,8 +53,12 @@ await desktop(async ({page})=>{
       p.t=(now-p.start)*.001
       if(now>p.last)p.log.push([p.t,now-p.last])
       p.last=now
-      if(p.width!==canvas.width||p.height!==canvas.height){
-        p.width=canvas.width;p.height=canvas.height
+      // Report the dimensions the scene is shaded at. The final display
+      // transform keeps the canvas itself at presentation resolution.
+      const scale=Number(canvas.dataset.renderScale)||1
+      const w=Math.floor(canvas.width*scale),h=Math.floor(canvas.height*scale)
+      if(p.width!==w||p.height!==h){
+        p.width=w;p.height=h
         p.size.push([p.t,p.width,p.height])
       }
       if(!p.done)requestAnimationFrame(poll)

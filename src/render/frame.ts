@@ -350,6 +350,7 @@ export class Frame {
       water.reflection,this.soil.contacts.atlas,sky.insolation.field,sky.range.atlas,
       ...this.soil.prints.buffers,...this.photometry.buffers]
     if(sky.sun.shadow.map)buffers.push(sky.sun.shadow.map)
+    this.soil.pool.clear()
     releaseGraphics(r,[scene,this.composite,sky.range.scene,this.display,...this.passes],buffers,decoded)
     this.sky.range.last=-1
     this.sky.insolation.invalidate()
@@ -399,9 +400,10 @@ export class Frame {
       o.frustumCulled=false
     }
   }
-  render(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera){
+  render(renderer:T.WebGLRenderer,scene:T.Scene,c:T.PerspectiveCamera,scale:number){
     const sky=this.sky
-    const {width:w,height:h}=renderer.domElement
+    const w=Math.max(1,Math.floor(renderer.domElement.width*scale))
+    const h=Math.max(1,Math.floor(renderer.domElement.height*scale))
     this.dry.setSize(w,h)
     this.wet.setSize(w,h)
     this.air.setSize(Math.ceil(w*.5),Math.ceil(h*.5))
@@ -418,7 +420,7 @@ export class Frame {
     renderer.render(scene,c)
     this.lighting.update(c,sky,w,h)
     sky.params.sampleCount.value=0
-    this.water.reflect(renderer,scene,c,this.mirrorScale)
+    this.water.reflect(renderer,scene,c,this.mirrorScale*scale)
     if(this.primed.length){
       for(const o of this.primed)o.frustumCulled=true
       this.primed.length=0
@@ -430,7 +432,7 @@ export class Frame {
     renderer.setRenderTarget(this.temporal.frame)
     renderer.render(this.finish,c)
     this.temporal.end(renderer,c)
-    this.photometry.render(renderer,c,sky.params.airClock.value.x,this.temporal.cut)
+    this.photometry.render(renderer,c,sky.params.airClock.value.x,this.temporal.cut,w,h)
     renderer.setRenderTarget(null)
     renderer.render(this.display,c)
     this.motion.end()

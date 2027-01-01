@@ -48,7 +48,7 @@ export class TerrainStream {
       this.task.postMessage({id,x:tile.x,z:tile.z,steps:request.steps})
     }
   }
-  anticipate(tiles:Tile[]){
+  anticipate(tiles:Tile[],resident:(tile:Tile,steps:number)=>boolean){
     if(this.offline)return
     this.waiting.length=0
     for(const tile of tiles){
@@ -58,7 +58,7 @@ export class TerrainStream {
         steps=subdivisions(d-12,last)
         if(steps===last)steps=subdivisions(d+12,last)
       }
-      if(steps===last){
+      if(steps===last||resident(tile,steps)){
         this.cache.delete(tile)
         continue
       }

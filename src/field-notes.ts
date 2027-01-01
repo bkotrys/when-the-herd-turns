@@ -17,7 +17,7 @@ export function fieldNotes(game:Game){
     const nearby=w.habitat.food.filter(v=>Math.hypot(v.x-mouth.x,v.z-mouth.z)<2)
       .map(v=>({id:v.id,type:v.type,amount:v.amount}))
     const print=w.tracks.find(t=>t.source===0)
-    const canvas=r.domElement
+    const target=game.terrain.frame.dry
     const {triangles,calls}=r.info.render
     const {textures,geometries}=r.info.memory
     return {
@@ -43,7 +43,7 @@ export function fieldNotes(game:Game){
       events:events.map(e=>({...e})),tracks:w.tracks.length,
       impressions:w.tracks.slice(-80).map(t=>[t.source,t.time,t.x,t.z]),
       rain:w.weather.rain,storm:w.weather.storm,thunder:w.storms,
-      render:{width:canvas.width,height:canvas.height,level:game.budget.level,triangles,calls,textures,geometries}
+      render:{width:target.width,height:target.height,level:game.budget.level,triangles,calls,textures,geometries}
     }
   }})
   return (batch:Signal[])=>{

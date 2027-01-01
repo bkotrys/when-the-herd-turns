@@ -120,15 +120,15 @@ export class Game {
     frame.water.stagger=level>0
     frame.water.uniforms.waterDetail.value=level<2?1:0
     frame.sampling(samples,level<2)
-    if(this.scale!==ratio){
-      this.scale=ratio
-      this.resize()
-    }
+    // Keep the presentation buffer and the HUD fixed. Changing the
+    // canvas width while the GPU is busy can drain several queued frames.
+    this.scale=ratio
+    this.renderer.domElement.dataset.renderScale=String(ratio)
   }
   resize(){
-    this.renderer.setPixelRatio(pixelRatio(window.innerWidth,window.innerHeight,window.devicePixelRatio,this.scale))
-    this.renderer.setSize(window.innerWidth,window.innerHeight,false)
-    this.lens.resize(window.innerWidth,window.innerHeight)
+    const w=window.innerWidth,h=window.innerHeight
+    this.renderer.setDrawingBufferSize(w,h,pixelRatio(w,h,window.devicePixelRatio,1))
+    this.lens.resize(w,h)
     if(this.paused&&this.firstDraw&&!this.input.suspended)this.compose()
   }
   async start(progress:(amount:number)=>void){
@@ -335,13 +335,13 @@ export class Game {
       dioptres=mix(dioptres,1/Math.max(.285,Math.hypot(p.x-f.x,p.y-f.y,p.z-f.z)),this.lens.peck)
     }
     const aperture=close?.000677:this.world.observer?.00118:.00151
-    this.terrain.particles.mesh.material.uniforms.px.value=1/this.renderer.domElement.height
+    this.terrain.particles.mesh.material.uniforms.px.value=1/Math.max(1,Math.floor(this.renderer.domElement.height*this.scale))
     this.terrain.frame.glass.set(dioptres,aperture*(1+actor.focus*.661))
     this.terrain.frame.temporal.reduced=this.lens.reduced||this.lens.transition>0
     this.terrain.soil.prints.render(this.renderer,this.lens.camera)
     this.terrain.soil.contacts.render(this.renderer,this.lens.camera,this.bodies,this.world)
     this.terrain.soil.morph.begin(this.lens.camera.position)
-    this.terrain.frame.render(this.renderer,this.scene,this.lens.camera)
+    this.terrain.frame.render(this.renderer,this.scene,this.lens.camera,this.scale)
     for(const rig of this.bodies)if(rig.root.visible)rig.skin.impacts.pressure.remember()
     this.terrain.soil.morph.remember()
     this.terrain.leaves.remember()

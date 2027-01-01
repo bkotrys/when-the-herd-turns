@@ -63,7 +63,9 @@ export class Landscape {
     this.small=new SmallGame(scene)
     this.nursery=new Nursery(scene,world,this.sky.params.worldNoise.value)
     const near=this.nursery.nests[0]
-    this.frame.prime(...this.rapids.group.children)
+    // The first turn towards the herd can reveal the entire gorge.
+    // Upload its stationary joints with the rest of the waterfall.
+    this.frame.prime(this.soil.cliff,...this.rapids.group.children)
     if(near?.pieces.length)this.frame.prime(near.group.children[0],near.pieces[0].lower)
     this.spray=new Spray(scene,this.sky)
     this.debris=new Driftwood(scene,this.sky,world.habitat)

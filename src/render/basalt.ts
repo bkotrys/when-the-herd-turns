@@ -28,8 +28,8 @@ export function columns(habitat:Habitat,material:T.Material,gardens:RockPlant[]=
       n.normalize()
       for(const p of [a,b,c]){
         vertices.push(p.x,p.y,p.z)
-        normals.push(n.x,n.y,n.z)
-        field.push(.64,0,light,pigment)
+        normals.push(Math.round(n.x*32767),Math.round(n.y*32767),Math.round(n.z*32767))
+        field.push(163,0,Math.round(light*255),Math.round(pigment*255))
       }
     }
     const skew=(u()-.5)*.323,dip=(u()-.5)*.427
@@ -95,8 +95,10 @@ export function columns(habitat:Habitat,material:T.Material,gardens:RockPlant[]=
   }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
-  geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
-  geo.setAttribute('bed',new T.Float32BufferAttribute(field,4))
+  // Keep the seams and plant attachments at world precision. Facet
+  // normals and material weights are bounded and can be normalised on read.
+  geo.setAttribute('normal',new T.Int16BufferAttribute(normals,3,true))
+  geo.setAttribute('bed',new T.Uint8BufferAttribute(field,4,true))
   const cliff=new T.Mesh(geo,material)
   cliff.name='Split basalt'
   cliff.receiveShadow=cliff.castShadow=true

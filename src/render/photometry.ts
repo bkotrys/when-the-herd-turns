@@ -117,8 +117,7 @@ export class Photometry {
   }
   get passes(){return [this.extract,this.reduce,this.combine,this.adjust]}
   get buffers(){return [...this.mip,...this.coat,this.before,this.after]}
-  render(r:T.WebGLRenderer,c:T.PerspectiveCamera,time:number,cut:boolean){
-    const {width:w,height:h}=r.domElement
+  render(r:T.WebGLRenderer,c:T.PerspectiveCamera,time:number,cut:boolean,w=r.domElement.width,h=r.domElement.height){
     let x=Math.ceil(w/4),y=Math.ceil(h/4)
     for(let i=0;i<levels;i++){
       const target=this.mip[i]

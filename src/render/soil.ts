@@ -1,11 +1,12 @@
 import * as T from 'three'
 import {smooth,sq} from '../math.ts'
 import type {Habitat} from '../sim/habitat.ts'
-import {size,subdivisions,tileDistance,type Patch} from './landform.ts'
+import {size,subdivisions,tileDistance} from './landform.ts'
 import {Shoreline} from './shoreline.ts'
 import {catchment} from './watershed.ts'
 import {hillLight,rockFace} from './hill-light.ts'
 import {TerrainStream} from './terrain-stream.ts'
+import {patch,TerrainPool} from './terrain-pool.ts'
 import {linkParent,TerrainMorph} from './terrain-morph.ts'
 import { Sky, skyParams } from './sky.ts'
 import { fadeShadows } from './lighting.ts'
@@ -365,41 +366,6 @@ function canopyMap(habitat:Habitat){
 }
 
 type Tile={x:number;z:number;mesh:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;steps:number;distance:number;level:number}
-const indexCache=new Map<number,Uint16Array>()
-
-function patch(n:number,bed:Patch){
-  const pos=new T.BufferAttribute(bed.pos,3)
-  const normal=new T.BufferAttribute(bed.normal,3)
-  const data=new T.BufferAttribute(bed.data,4)
-  const l=n+1,rows=l*l
-  let index=indexCache.get(n)
-  if(!index){
-    const indices:number[]=[]
-    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
-      const k=j*l+i
-      indices.push(k,k+l,k+1,k+1,k+l,k+l+1)
-    }
-    for(let i=0;i<n;i++){
-      const rim=[i,i*l+n,rows-1-i,(n-i)*l],d=[1,l,-1,-l]
-      for(let edge=0;edge<4;edge++){
-        const a=rim[edge],b=a+d[edge],c=rows+edge*l+i
-        indices.push(a,b,c,c,b,c+1)
-      }
-    }
-    index=new Uint16Array(indices)
-    indexCache.set(n,index)
-  }
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',pos)
-  g.setAttribute('normal',normal)
-  g.setAttribute('bed',data)
-  // Share the CPU storage. Each GPU binding must survive the disposal of
-  // an unrelated neighbour that happens to have the same subdivision.
-  g.setIndex(new T.BufferAttribute(index,1))
-  linkParent(g,bed.parent)
-  g.computeBoundingSphere()
-  return g
-}
 
 export class Soil {
   gardens:RockPlant[]=[]
@@ -410,12 +376,14 @@ export class Soil {
   terrain:T.MeshStandardMaterial
   tiles:Tile[]=[]
   ring:T.Group
+  cliff:T.Mesh
   shelter:T.DataTexture
   ready:Promise<void>
   private lastX=1e5
   private lastZ=1e5
   private pending:Tile[]=[]
   private stream=new TerrainStream()
+  pool=new TerrainPool()
   mountainMap={value:null as T.DataTexture|null}
   constructor(scene:T.Scene,sky:Sky,habitat:Habitat){
     const material=this.terrain=new T.MeshStandardMaterial({roughness:.78})
@@ -423,7 +391,7 @@ export class Soil {
     const ring=this.ring=new T.Group()
     ring.name='Watershed'
     scene.add(ring)
-    const basalt=columns(habitat,material,this.gardens)
+    const basalt=this.cliff=columns(habitat,material,this.gardens)
     linkParent(basalt.geometry,null)
     ring.add(basalt)
     const mountainMap=this.mountainMap
@@ -477,7 +445,7 @@ export class Soil {
       map.magFilter=map.minFilter=T.LinearFilter
       map.needsUpdate=true
       for(const {x,z,steps,distance,bed} of sections){
-        const mesh=new T.Mesh(patch(steps,bed),material)
+        const mesh=new T.Mesh(patch(steps,bed,Number.isFinite(distance)),material)
         mesh.receiveShadow=Number.isFinite(distance)
         if(mesh.receiveShadow){
           this.shoreline.set(x,z,steps,bed)
@@ -523,18 +491,18 @@ export class Soil {
         tile.level=subdivisions(d,last)
         if(tile.level!==last)this.pending.push(tile)
       }
-      this.stream.anticipate(this.tiles)
+      this.stream.anticipate(this.tiles,this.pool.has)
       this.pending.sort((a,b)=>b.distance-a.distance)
     }
     for(let i=0;i<3;i++){
       const item=this.pending.pop()
       if(!item)break
-      const old=item.mesh.geometry
+      const geometry=this.pool.take(item,item.level,()=>this.stream.take(item))
+      this.pool.give(item,item.steps,item.mesh.geometry)
       item.steps=item.level
-      const bed=this.stream.take(item)
-      this.shoreline.set(item.x,item.z,item.steps,bed)
-      item.mesh.geometry=patch(item.steps,bed)
-      old.dispose()
+      item.mesh.geometry=geometry
+      const pos=geometry.getAttribute('position').array as Float32Array<ArrayBuffer>
+      this.shoreline.set(item.x,item.z,item.steps,{pos})
       if(item.steps>=48)break
     }
   }
