@@ -50,6 +50,12 @@ The rex may circle after its first bite. Turn with **A** or **D** to keep your h
 
 Press **R** without bracing to call the calves and lead them away. If you switch into a calf, **R** calls its parent.
 
+## Find a feeding tree
+
+Press **4** to switch to a Brachiosaurus. Hold **F** to look for leaves it can reach. If the branch is behind you, use **A** or **D** to turn toward it. Watch the control row for **W** to approach or **S** to step back. A branch directly overhead can be too close for the neck to bend.
+
+With **F + W** held, the animal slows as it reaches the branch. Release **F** or steer to keep walking. When **Strip leaves** appears, hold **E** and watch the bough bend as you pull. Each mouthful takes leaves from that tree.
+
 ## Controls
 
 | Input | Action |
@@ -76,7 +82,7 @@ You start in **Exploration**. Other animals hunt and forage, but your hunger and
 | **1** | Tyrannosaurus rex | Tap **B** to snap. Hold **B** to grip, back up with **S** and turn to unbalance the prey. Hold **E** at a carcass |
 | **2** | Triceratops | Tap **B** to toss your horns or hold to brace and release to charge. Graze on low ferns |
 | **3** | Velociraptor | Pause under the leaves, listen with **F**, pounce on a rustle and feed with **E** |
-| **4** | Brachiosaurus | Reach for a low branch with **E**. Turn away from a threat and swing your tail |
+| **4** | Brachiosaurus | Find a branch with **F** and strip leaves with **E**. Turn away from a threat and swing your tail |
 | **5** | Pteranodon | Find rising air above sunlit slopes. Drop with **C** and skim a shoal with **B** |
 | **6** | Ankylosaurus | Check behind with **F**, hold **B** to tuck under your armor and release to swing the club |
 | **7** | Parasaurolophus | Call the calf with **R** or rally the family with **B**. Listen for answers from across the water |
@@ -91,7 +97,7 @@ The sun, cloud cover and horizon change through the day. The same HDR panorama l
 
 On a close approach, the head, moving jaw and ribs of one animal block light reaching the other. The renderer approximates this with volumes attached to the skeletons and a separate contact pass. The iris appears beneath a reflective cornea and the lids react to a hit.
 
-The river combines an additional reflected view with refraction and depth-dependent absorption. Local reflections on wet surfaces use visible scene geometry, with the HDR panorama as a fallback beyond the frame. The two highest settings also estimate diffuse light bounced from nearby surfaces.
+The river combines an additional reflected view with refraction and depth-dependent absorption. Each submerged leg leaves a wake that changes direction as the leg moves against the current. A falling animal displaces water along its body from shoulder to hip. Local reflections on wet surfaces use visible scene geometry, with the HDR panorama as a fallback beyond the frame. The two highest settings also estimate diffuse light bounced from nearby surfaces.
 
 Temporal anti-aliasing and short motion blur track the camera, skeletons, leaves and water. Motion blur switches off during handoffs. Turn on reduced motion in your operating system and refresh to disable blur and limit automatic camera movement. Local exposure preserves detail in backlit encounters. Gradual adaptation, restrained bloom and ACES tone mapping handle changes from sun to shade.
 

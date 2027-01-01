@@ -510,7 +510,10 @@ export class Leaves {
       this.movers[i++].set(neck.x+(a.goal.x-neck.x)*f,neck.y+(a.goal.y+.171*a.size-neck.y)*f,
         neck.z+(a.goal.z-neck.z)*f,a.radius*.979)
     }
+    if(a.kind==='brachio'&&a.alive&&!w.observer)
+      this.movers[i++].set(a.x,a.y+.518*a.radius,a.z,a.radius*1.161)
     for(const animal of w.animals){
+      if(animal===a&&a.kind==='brachio'&&!w.observer)continue
       if(!animal.alive||animal.air||Math.abs(animal.x-p.x)+Math.abs(animal.z-p.z)>19)continue
       this.movers[i++].set(animal.x,animal.y+.518*animal.radius,animal.z,animal.radius*1.161)
       if(i===5)break

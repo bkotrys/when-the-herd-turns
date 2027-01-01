@@ -98,6 +98,24 @@ export const plantMotion=`
     return motion;
   }
   #else
+  vec3 sapling(vec3 world,vec3 root,float scale,vec4 movers[5]){
+    float h=world.y-root.y;
+    if(scale>.163||h<.04)return vec3(.0);
+    vec2 lean=vec2(.0);
+    float contact=.0;
+    for(int i=0;i<5;i++){
+      vec4 body=movers[i];
+      if(body.w<1.78||abs(body.y-root.y)>2.47)continue;
+      vec2 side=root.xz-body.xz;
+      float r=length(side);
+      float brush=1.-smoothstep(.42*body.w,body.w+.64,r);
+      lean+=side*(brush/max(.53,r));
+      contact=max(contact,brush);
+    }
+    float blade=(1.-smoothstep(.126,.163,scale))*smoothstep(.02,.85,h);
+    lean*=blade*min(1.09,.77*h)/max(1.,length(lean));
+    return vec3(lean.x,-.74*h*contact*blade,lean.y);
+  }
   vec3 browsed(vec3 world,vec3 root,int browsers,vec4 neck[18],vec4 eyeGuard){
     // Test each shoot from the axis of its own tree towards the tip.
     // The heavy trunk and the hand-animated feeding bough stay fixed.
@@ -161,6 +179,9 @@ export const plantMotion=`
       offset*=height;
     #else
       offset=height*offset+browsed(world,plant[3].xyz,browsers,neck,eyeGuard);
+      #ifndef CUTTINGS
+        offset+=sapling(world,plant[3].xyz,height,movers);
+      #endif
     #endif
     #ifdef SURFACE_MOTION
       vPreviousShift=vec3(.0);
@@ -183,6 +204,9 @@ export const plantMotion=`
           before*=span;
         #else
           before=span*before+browsed(point,origin,oldBrowsers,oldNeck,oldEye);
+          #ifndef CUTTINGS
+            before+=sapling(point,origin,span,oldMovers);
+          #endif
         #endif
         vPreviousShift=(point-world)+(before-offset);
       }

@@ -13,6 +13,56 @@ export function compatible(a:Animal,f:Food) {
 
 const dist3=(a:Aim,b:Aim)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 
+// Measure from the base of the neck as well as the mouth. A crown
+// directly overhead can be too close for a long neck to fold under.
+function reachesCrown(a:Animal,f:Food,x:number,y:number,z:number,yaw:number){
+  const s=Math.sin(yaw),c=Math.cos(yaw)
+  const dx=(f.x-x)/a.size,dz=(f.z-z)/a.size,dy=(f.y-y)/a.size
+  const forward=s*dx+c*dz,side=c*dx-s*dz
+  const reach=Math.hypot(forward-2.84,side,dy-6.53)
+  return reach<=6.91&&reach>=4.06&&dy>=4.94&&Math.abs(Math.atan2(side,forward))<=.49&&
+    Math.hypot(forward-a.species.feedReach,side)<=2.8
+}
+
+/** When the player holds focus, look for a visible, edible branch and
+ * a reachable stance along that bearing. A tree trunk is not a meal.
+ * The player still chooses how to turn and when to step or bite. */
+export function findBranch(w:World,a:Animal){
+  if(a.kind!=='brachio'||a.eating||a.fighting)return
+  let choice:Animal['branch'],best=Infinity
+  w.habitat.forage.near(a.x,a.z,28,f=>{
+    if(f.type!=='crown'||!compatible(a,f))return
+    const d=distance(a,f)
+    if(d>28||d<1||w.habitat.blocked(a,a.eye,f,f.y+.24))return
+    const yaw=bearing(a,f)
+    if(reachesCrown(a,f,a.x,a.y,a.z,a.yaw)){
+      const score=-3+Math.abs(angle(yaw-a.yaw))
+      if(score<best){
+        best=score
+        choice={id:f.id,step:0,point:f}
+      }
+      return
+    }
+    const turn=Math.abs(angle(yaw-a.yaw))
+    const bias=turn*3.47-(a.branch?.id===f.id?2.36:0)
+    if(bias>best)return
+    for(const range of [d/a.size,7.23,7.86,8.48,6.65,5.83,9.12,5.03]){
+      const step=d-range*a.size
+      const score=bias+Math.abs(step)*(step<0?1.67:1)+.227*Math.abs(range-7.5)
+      if(score>=best)continue
+      const x=a.x+step*Math.sin(yaw),z=a.z+step*Math.cos(yaw)
+      const y=ground(x,z)
+      if(!reachesCrown(a,f,x,y,z,yaw))continue
+      const stance={x,z}
+      if(w.habitat.blocked(stance,y+(a.eye-a.y),f,f.y+.24)||
+        w.habitat.blocked(a,a.y+a.radius*1.25,stance,y+a.radius*1.25,a.radius*.67))continue
+      best=score
+      choice={id:f.id,step,point:f}
+    }
+  })
+  return choice
+}
+
 function rib(w:World,a:Animal,f:Food) {
   const b=w.animals[f.source]
   const p=a.at(a.species.feedReach)
@@ -35,10 +85,7 @@ export function biteLocation(w:World,a:Animal,f:Food):Aim|undefined {
   const p=a.at(a.species.feedReach)
   let goal:Aim
   if(f.type==='crown'){
-    const base=a.at(2.84,6.53)
-    const reach=dist3(base,f)/a.size
-    if(reach>6.91||reach<4.06||f.y-a.y<4.94*a.size||Math.abs(angle(bearing(a,f)-a.yaw))>.49)return
-    if(distance(p,f)>2.8*a.size)return
+    if(!reachesCrown(a,f,a.x,a.y,a.z,a.yaw))return
     goal={x:f.x,y:f.y,z:f.z}
   }else if(f.type==='fern'){
     // A frond can be cropped anywhere within its diminishing crown.

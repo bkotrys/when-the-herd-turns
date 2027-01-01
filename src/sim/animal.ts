@@ -88,6 +88,8 @@ export class Animal implements Aim {
   yawRate=0
   tailLag=0
   tailBend=0
+  tailCurl=0
+  tailLift=0
   trunk=-1
   readonly timber:Timber[]=[]
   rise=0
@@ -204,6 +206,7 @@ export class Animal implements Aim {
   harmless=false
   focus=0
   scentTarget:Aim|null=null
+  branch?:{id:number;step:number;point:Aim}
   reading?:Signal
   followed?:{id:number;at:number}
   lastDrop=-1e4
@@ -309,6 +312,7 @@ export class Animal implements Aim {
   }
   stopTracking(){
     this.scentTarget=null
+    this.branch=undefined
     this.reading=undefined
     this.followed=undefined
   }

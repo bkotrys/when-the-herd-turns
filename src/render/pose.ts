@@ -526,10 +526,12 @@ export class Rig {
         const tail=this.bones.get('Tail'+i)
         if(tail) {
           const deflect=i===1?.527:i===2?.388:i===3?.239:i===4?-.044:-.133
-          tail.rotateY(folded*.597+deflect*bend+natural*swing*(-drift*.066+.016*Math.sin(time*(1.42+a.hue)-i*.75)))
+          const curl=a.tailCurl*(i===1?.069:i===2?.138:i===3?.2:i===4?.217:.188)
+          tail.rotateY(folded*.597+(deflect+curl)*bend+natural*swing*(-drift*.066+.016*Math.sin(time*(1.42+a.hue)-i*.75)))
           const loose=a.kind==='rex'?.089:a.kind==='raptor'?.032:.044
           const curve=i===1?-.82:i===2?-.58:i===3?.62:1
-          tail.rotateX(swing*.022*Math.sin(time*1.31+i*.61)+curve*loose*(1-active))
+          const lift=a.tailLift*(i===1?.71:i===2?.37:i===3?.17:-.112)
+          tail.rotateX(lift+swing*.022*Math.sin(time*1.31+i*.61)+curve*loose*(1-active))
           tail.rotateY(natural*(1-active)*.046*Math.sin(i*.97+time*.87+a.hue*7))
         }
       }

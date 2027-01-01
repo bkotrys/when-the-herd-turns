@@ -113,10 +113,16 @@ export function quickControls(w:World,follow:boolean):Binding[] {
   let action=actionHint(w)
   const trail=!hunt&&!bluff&&a.canAct&&(!offer||offer==='Drink')&&woundedTrail(w,a)
   if(trail&&a.reading?.stain)return [['FW','Follow trail'],['AD','Steer'],camera,action,select]
+  if(a.branch&&!offer&&a.canAct){
+    const side=angle(bearing(a,a.branch.point)-a.yaw)
+    const hint:Binding=Math.abs(side)>.18?[side>0?'A':'D',side>0?'Turn left':'Turn right']:
+      a.branch.step<-.01?['S','Step back']:['W','Approach']
+    return [hint,['F','Find leaves'],camera,action,select]
+  }
   const family=a.kind==='trike'&&!w.peaceful&&a.called<=0&&(a.canAct||a.action==='brace'&&!a.hit)&&
     w.animals.some(b=>kin(a,b)&&(a.calf?b.id===a.parent:b.calf)&&distance(a,b)<35)
   const pace:Binding=trail?['F','Track scent']:
-    offer?['E',offer]:family?['R',a.calf?'Call parent':'Call calves']:
+    offer?['E',offer]:a.kind==='brachio'?['F','Find leaves']:family?['R',a.calf?'Call parent':'Call calves']:
       hunt==='horns'?['AD','Circle horns']:['Shift','Sprint']
   if(hunt==='again'&&(a.canAct||canQueue(a))&&!a.queued&&a.stamina>=.045)action=['B','Bite again']
   else if(a.canAct&&action[0]==='B'){
@@ -130,7 +136,7 @@ const advice={
   rex:'Hold X to stalk. Circle the horns and bite from the side. Hold B through contact, then press S to pull.',
   trike:'Hold B to brace, then release to charge. Press R to call your calf across the river.',
   raptor:'Hold F to listen under the ferns. Face the rustle and press B to pounce. Use E to feed.',
-  brachio:'Face a low branch. When you see E, hold it to strip the leaves.',
+  brachio:'Hold F to find a low branch. Turn toward it and follow the step cue. Hold E to strip the leaves.',
   ptera:'Climb with Space and descend with C. Skim the water and press B as you approach a shoal.',
   anky:'Hold B to tuck under your armor. Release as the attacker passes your tail.',
   para:'Press B to gather the herd. Listen for family members answering from across the valley.',

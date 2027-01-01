@@ -4,7 +4,7 @@ import { condition } from './condition.ts'
 import { advanceAction, controls } from './actions.ts'
 import { followBite, loadBite, releaseBite } from './bite.ts'
 import { Animal, neutral, type Aim, type Control, type Signal } from './animal.ts'
-import { compatible } from './feeding.ts'
+import { compatible, findBranch } from './feeding.ts'
 import { brain } from './behavior.ts'
 import { families } from './family.ts'
 import { Habitat } from './habitat.ts'
@@ -350,7 +350,12 @@ export class World {
       condition(this,a,human,dt)
       if(!a.alive)continue
       a.focus=damp(a.focus,input.focus?1:0,6.6,dt)
-      if(input.focus&&(!a.scentTarget||this.ticks%14===0)){
+      if(human&&a.kind==='brachio'&&input.focus){
+        if(!a.scentTarget||this.ticks%6===0||a.branch&&this.habitat.food[a.branch.id].amount<1){
+          a.branch=findBranch(this,a)
+          a.scentTarget=a.branch?.point??this.closestScent(a)
+        }
+      }else if(input.focus&&(!a.scentTarget||this.ticks%14===0)){
         const found=sighting(this,a)
         if(found&&a.followed)a.followed.at=this.time
         a.reading=found?undefined:spoor(this,a)

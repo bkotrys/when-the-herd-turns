@@ -33,6 +33,16 @@ function resolveScenery(w:World,a:Animal) {
   const budget=clamp(travel+Math.abs(a.yawRate)*forward/60,.023,a.air?.31:.155)
   a.timber.length=0
   w.habitat.solid.near(x+half*s,z+half*c,half+4.4+r,ob=>{
+    // A knee-high sapling bends below the shoulder. It cannot push a
+    // sauropod sideways several metres as its neck turns overhead.
+    if(a.kind==='brachio'&&ob.r<.093*a.size&&ob.height<2.08*a.size&&
+      (ob.type==='cypress'||ob.type==='conifer')){
+      if(sq(ob.x-x)+sq(ob.z-z)<sq(r*1.13)&&w.time-a.brushAt>.92&&Math.abs(a.speed)>.21){
+        a.brushAt=w.time
+        w.emit(a,'rustle',.43,ob)
+      }
+      return
+    }
     const log=ob.timber
     if(log&&log.passable(a)){
       const radius=log.shape.length*.59+2.85*a.size+1.6*r
@@ -187,7 +197,9 @@ export function move(w:World,a:Animal,input:Control,dt:number){
     spec.turn*(1-.63*fraction*fraction)/Math.max(.82,factor)
   const trail=a.kind==='rex'&&!w.peaceful&&a.reading?.stain
   const follow=trail&&input.focus&&input.thrust>0&&!input.steer&&!input.orbit&&!a.fighting
-  const aim=input.azimuth??(follow?a.yaw+clamp(angle(Math.atan2(trail.x-a.x,trail.z-a.z)-a.yaw),-.31,.31):undefined)
+  const browse=a.branch&&input.focus&&input.thrust>0&&!input.steer&&!input.orbit&&!resting&&!a.fighting?a.branch:undefined
+  const aim=input.azimuth??(browse?Math.atan2(browse.point.x-a.x,browse.point.z-a.z):
+    follow?a.yaw+clamp(angle(Math.atan2(trail.x-a.x,trail.z-a.z)-a.yaw),-.31,.31):undefined)
   let steer=aim!=null?clamp(angle(aim-a.yaw)*3.1,-rate,rate):input.steer*rate
   if(a.strainX||a.strainZ)steer*=1-.615*Math.hypot(a.strainX,a.strainZ)
   const recovering=w.time-a.stumbleAt
@@ -226,6 +238,12 @@ export function move(w:World,a:Animal,input:Control,dt:number){
     const pace=follow&&!input.creep?.866:careful?.54:1
     const top=sprint*factor*hurt*pace
     let target=resting?0:top*(input.thrust<0?input.thrust*.48:input.thrust)
+    if(browse&&input.azimuth==null){
+      // Avoid walking under the branch while still turning toward it.
+      // Release focus or steer to move on. Backing is always manual.
+      const error=Math.abs(angle(aim!-a.yaw))
+      target*=smooth(.0,.65,browse.step)*(1-smooth(.16,.76,error))
+    }
     if(a.grip)target=-a.grip.pull*1.94*factor
     else if(a.action==='bite'){
       target*=.41

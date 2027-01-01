@@ -606,10 +606,17 @@ export class CameraRig {
     // At the end of a trail let the eyes come up to the animal itself.
     // Both the hunter and the camera need an open sightline. The springs
     // only change framing, never movement or the rules for switching.
-    if(a.kind==='rex'&&!w.observer&&!this.reduced){
-      const b=sighting(w,a)
+    if((a.kind==='rex'||a.kind==='brachio')&&!w.observer&&!this.reduced){
+      const b=a.kind==='rex'?sighting(w,a):undefined
       let horizontal=0,vertical=0
-      if(b&&!a.fighting&&!a.eating&&!print){
+      if(a.branch&&!a.eating){
+        const target=a.branch.point
+        point.set(target.x,target.y,target.z).sub(desired)
+        const off=Math.abs(angle(Math.atan2(target.x-a.x,target.z-a.z)-a.yaw))
+        const gain=(1-smooth(.68,1.66,off))*(first?.784:.518)
+        horizontal=clamp(angle(Math.atan2(point.x,point.z)-yaw),-.66,.66)*gain
+        vertical=clamp(Math.atan2(point.y,Math.hypot(point.x,point.z))-pitch,-.47,.36)*gain
+      }else if(b&&!a.fighting&&!a.eating&&!print){
         const x=b.x-a.x,z=b.z-a.z
         const dist=Math.hypot(x,z)
         const off=Math.abs(angle(Math.atan2(x,z)-a.yaw))
