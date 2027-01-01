@@ -60,3 +60,29 @@ export const film=`
   }
   friction-=.074*sheen*smoothstep(.317,.627,grain+crest.b*.16);
 `
+
+// A second order of relief survives a shoulder view. At a distance the
+// slopes disappear into their mip variance before even that scale is lost.
+export const shields=`
+  vec3 coarse=vec3(.0);
+  vec3 tile=(p*vec3(1.063,1.22,.873))*unit+vec3(mark*.52,.034*cow.g,mark*.67);
+  tile+=vec3(.098*broad.g+.031*cow.g);
+  vec3 dxTile=dFdx(tile),dyTile=dFdy(tile);
+  float nearSkin=1.-smoothstep(.032,.103,max(length(dxTile),length(dyTile)));
+  if(zone<1.5&&kind!=2&&kind!=4&&nearSkin>.002){
+    vec4 plates=reliefAt(tile,dxTile,dyTile,tri,4.);
+    float flexing=smoothstep(.22,.99,p.y/bodyY-.154*grain);
+    float exposed=mix(.18,1.,smoothstep(-.45,.95,vAxis.y+.28*scute));
+    float load=(.24+.52*flexing+.34*exposed)*organic*nearSkin;
+    float relief=kind==0?.968:kind==1?.811:.556;
+    float tender=(1.-neck)*smoothstep(.837,1.22,p.y/bodyY);
+    if(kind==0)tender=max(tender,smoothstep(2.61,3.517,p.z)*.916);
+    float hard=smoothstep(.34,.634,cow.g*.67+crest.a*.152+broad.a*.173);
+    float scale=load*relief*mix(.593,1.08,hard)*(1.-.812*tender);
+    float outer=clamp(plates.w-.692,-.461,.327);
+    natural*=1.+1.21*scale*outer;
+    friction-=scale*(.116+.244*outer);
+    coarse.xy=plates.xy*scale*3.958;
+    coarse.z=plates.z*scale*scale*5.44;
+  }
+`

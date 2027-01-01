@@ -3,8 +3,8 @@ import { microstructure } from './microstructure.ts'
 import { clamp, hash, mix, smooth } from '../math.ts'
 import type { Animal } from '../sim/animal.ts'
 import { species } from '../sim/species.ts'
-import { film, folds } from './dermis.ts'
-import { scaleRelief,skinTexels } from './grain.ts'
+import { film, folds, shields } from './dermis.ts'
+import { scaleEncoding,scaleRelief,skinTexels } from './grain.ts'
 import { cavity, tissueVertex, transmitted } from './transmission.ts'
 import {patagium} from './patagium.ts'
 import {Impacts} from './impact.ts'
@@ -46,13 +46,13 @@ vec4 reliefAt(vec3 p,vec3 dx,vec3 dy,vec3 w,float layer){
   vec4 a=textureGrad(hideMap,vec3(p.yz,layer),dx.yz,dy.yz);
   vec4 b=textureGrad(hideMap,vec3(p.zx,layer),dx.zx,dy.zx);
   vec4 c=textureGrad(hideMap,vec3(p.xy,layer),dx.xy,dy.xy);
-  float offset=layer==1.?.5:128./255.;
+  float offset=layer==2.?128./255.:.5;
   vec2 u=(a.xy-offset)*w.x,v=(b.xy-offset)*w.y,t=(c.xy-offset)*w.z;
   vec3 gradient=vec3(v.y+t.x,t.y+u.x,u.y+v.x);
   vec2 shape=a.ba*w.x+b.ba*w.y+c.ba*w.z;
-  if(layer==1.){
-    gradient*=1./1.69;
-    shape.x=max(.0,shape.x/6.7-dot(gradient,gradient));
+  if(layer!=2.){
+    gradient*=layer==1.?1./${scaleEncoding[0][0]}:1./${scaleEncoding[1][0]};
+    shape.x=max(.0,shape.x/(layer==1.?${scaleEncoding[0][1]}:${scaleEncoding[1][1]})-dot(gradient,gradient));
   }
   return vec4(vec2(dot(gradient,dx),dot(gradient,dy))*${skinTexels}.,shape);
 }
@@ -288,6 +288,7 @@ const colour=`
   }
   ${lips}
   ${folds}
+  ${shields}
   ${film}
   // Soften the repeating source grain, retain fine directional detail.
   natural=mix(natural,vec3(dot(natural,vec3(.32,.54,.14))),.056);
@@ -374,12 +375,12 @@ const detail=`
   float det=dot(sx,bx);
   float definition=1.-smoothstep(.0037,.014,length(fwidth(p))*unit);
   float amplitude=mix(.00146,.00259,definition)*organic/max(unit,.3);
-  vec2 flow=vec2(dFdx(height),dFdy(height))+scales.xy*reliefMix+beadFlow;
+  vec2 flow=vec2(dFdx(height),dFdy(height))+(scales.xy+coarse.xy)*reliefMix+beadFlow;
   vec3 gradient=sign(det)*(flow.x*bx+flow.y*by)*(amplitude/max(abs(det),.00000008));
   gradient*=inversesqrt(1.+1.13*dot(gradient,gradient));
   normal=normalize(normal-gradient);
   float detail=organic*reliefMix;
-  float variance=detail*detail*scales.z*2.85;
+  float variance=detail*detail*(scales.z*2.85+coarse.z);
   vec3 changeX=dFdx(normal),changeY=dFdy(normal);
   variance+=.084*(dot(changeX,changeX)+dot(changeY,changeY));
   float alpha=roughnessFactor*roughnessFactor;

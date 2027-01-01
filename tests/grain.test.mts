@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {scaleRelief,skinTexels} from '../src/render/grain.ts'
+import {scaleEncoding,scaleRelief,shieldRelief,skinTexels} from '../src/render/grain.ts'
 
 test('scale slopes agree with the periodic height and retain variance in the mip chain',()=>{
   const tile=scaleRelief(),side=skinTexels,n=side*side
   assert.equal(tile,scaleRelief())
-  assert.equal(tile.image.depth,4)
+  assert.equal(tile.image.depth,5)
   assert.ok(tile.generateMipmaps)
   const data=tile.image.data!
   const sample=(x:number,y:number)=>{
@@ -38,4 +38,29 @@ test('water caps have finite gradients and no relief outside the covered area',(
     fill+=mask
   }
   assert.ok(fill/(255*n)>.09&&fill/(255*n)<.28)
+})
+
+test('the coarser scale atlas preserves steep ridges and quantized variance on both axes',()=>{
+  const side=skinTexels,size=side*side
+  const projected=scaleRelief().image.data!.subarray(16*size)
+  const [slope,moment]=scaleEncoding[1]
+  const source=shieldRelief(side)
+  const read=(x:number,y:number)=>{
+    const i=4*((side+x)%side+side*((side+y)%side))
+    return (source[i]+.092*source[i+2])/255
+  }
+  let error=0,peak=0,total=0
+  for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+    const i=4*(x+y*side)
+    const u=.5*(read(x+1,y)-read(x-1,y))
+    const v=.5*(read(x,y+1)-read(x,y-1))
+    error=Math.max(error,Math.abs((projected[i]/255-.5)/slope-u),
+      Math.abs((projected[i+1]/255-.5)/slope-v),
+      Math.abs(projected[i+2]/(255*moment)-u*u-v*v))
+    assert.equal(projected[i+3],source[i])
+    peak=Math.max(peak,Math.abs(u),Math.abs(v))
+    total+=u*u+v*v
+  }
+  assert.ok(error<.0017,'Maximum packing error '+error)
+  assert.ok(peak>.3&&total/size>.012)
 })

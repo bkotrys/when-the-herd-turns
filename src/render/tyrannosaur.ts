@@ -38,6 +38,16 @@ export const mantle=`
     float pad=band((drop-.119-.118*(cow.g-.51))*6.13)*side;
     float hide=pad*(.73+.3*grains);
     height+=collarbone*((.36+.817*high)*(cow.r-.629)+.71*hide*scute);
+    if(zone<.5&&vMembrane.x< -1.5){
+      float individual=-vMembrane.x-2.;
+      float edge=vMembrane.y;
+      float rub=smoothstep(.24,.993,edge+.077*speck+.066*seam);
+      vec3 shield=natural*(.897+.293*edge);
+      vec3 oxide=mix(vec3(.054,.046,.039),vec3(.201,.142,.089),individual*individual);
+      natural=mix(shield,oxide*(.586+.713*grain+.51*seam),.061+.589*rub);
+      height+=1.373*seam+.248*speck;
+      friction-=.042+.106*rub;
+    }
     // Folds widen and fade into tendons along the throat. Keep the
     // midline clean instead of corrugating the silhouette of the neck.
     float nape=smoothstep(.39,1.9,z)*(1.-smoothstep(2.41,3.32,z))*(1.-high*.91);

@@ -103,3 +103,43 @@ test('the tongue rises inside the mandible while the vaulted palate stays on the
   assert.ok(peak>.048&&peak<.084)
   assert.ok(raised>215&&roof>625&&flex>105)
 })
+
+test('the dorsal scales share the body muscle pose and follow the spine through a turn',async()=>{
+  const rig=await body(models[0]),animal=rig.animal
+  const bodyMesh=rig.meshes.get('Body')!,back=rig.crest!
+  assert.equal(back.skeleton,bodyMesh.skeleton)
+  assert.equal(back.material,bodyMesh.material)
+  assert.equal(back.morphTargetInfluences,bodyMesh.morphTargetInfluences)
+  const {position,normal,uv,skinWeight,skinIndex}=back.geometry.attributes
+  const tip=new Vector3()
+  let peaks=0
+  for(let i=0;i<position.count;i++){
+    let weight=0
+    for(let k=0;k<4;k++){
+      weight+=skinWeight.getComponent(i,k)
+      assert.ok(skinIndex.getComponent(i,k)<bodyMesh.skeleton.bones.length)
+    }
+    assert.ok(Math.abs(weight-1)<1e-6)
+    if(uv.getY(i)<.99)continue
+    peaks++
+    assert.ok(tip.fromBufferAttribute(normal,i).y>.36)
+  }
+  assert.ok(peaks>=120&&position.count<9600)
+  const edges=back.geometry.index!.array
+  const pts=Array.from({length:position.count},()=>new Vector3())
+  animal.walk=1
+  let longest=0
+  for(let i=0;i<80;i++){
+    animal.stride=i*.018
+    animal.yaw=Math.sin(i*.039)
+    rig.update(i/60)
+    if(i%5===0){
+      for(let j=0;j<position.count;j++)back.getVertexPosition(j,pts[j])
+      for(let k=0;k<edges.length;k+=3)
+        longest=Math.max(longest,pts[edges[k]].distanceTo(pts[edges[k+1]]))
+    }
+  }
+  assert.ok(longest>0&&longest<.139,'edge length '+longest)
+  rig.update(1.36,false)
+  assert.equal(back.visible,false)
+})

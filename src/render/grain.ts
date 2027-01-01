@@ -1,14 +1,18 @@
 import * as T from 'three'
-import { clamp, hash, mix, smooth } from '../math.ts'
+import { clamp, hash, mix, smooth, TAU } from '../math.ts'
 import {scarMap} from './scar-map.ts'
 
 export const skinTexels=384
+// The larger plates have a much steeper leading edge. Keep their two
+// slope moments in range before filtering across a minified footprint.
+export const scaleEncoding=[[1.69,6.7],[1.21,3.54]]
 
 // Each mip keeps the first two moments of the scale slopes. At a distance
 // the unresolved part of the detail broadens the reflection, without
 // changing the direction of a whole 2 × 2 block of screen pixels.
-function scales(data:Uint8Array,side:number){
+function scales(data:Uint8Array,side:number,relief=false){
   const field=side*side*4
+  const [slope,moment]=scaleEncoding[+relief]
   const height=(x:number,y:number)=>{
     const k=4*((x+side)%side+side*((y+side)%side))
     return (data[k]+.092*data[k+2])/255
@@ -17,11 +21,48 @@ function scales(data:Uint8Array,side:number){
     const i=field+(x+y*side)*4
     const dx=.5*(height(x+1,y)-height(x-1,y))
     const dy=.5*(height(x,y+1)-height(x,y-1))
-    data[i]=Math.round(255*clamp(.5+1.69*dx))
-    data[i+1]=Math.round(255*clamp(.5+1.69*dy))
-    data[i+2]=Math.round(255*clamp(6.7*(dx*dx+dy*dy)))
-    data[i+3]=255
+    data[i]=Math.round(255*clamp(.5+slope*dx))
+    data[i+1]=Math.round(255*clamp(.5+slope*dy))
+    data[i+2]=Math.round(255*clamp(moment*(dx*dx+dy*dy)))
+    data[i+3]=relief?data[i-field]:255
   }
+}
+
+// A second, much coarser series of scales breaks around a worn keel.
+// The centres form irregular offset rows. The seam follows the two
+// nearest neighbours so a fold can continue across the edge of a tile.
+export function shieldRelief(side:number){
+  const data=new Uint8Array(8*side*side)
+  const across=16,along=16
+  for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+    const i=4*(x+y*side)
+    const a=TAU*x/side,b=TAU*y/side
+    const u=x*across/side+.096*Math.sin(5*b+8*a)+.038*Math.sin(16*a-12*b)
+    const v=y*along/side+.091*Math.sin(4*a-6*b)+.036*Math.sin(20*a+13*b)
+    const left=Math.floor(u),bottom=Math.floor(v)
+    let d=99,e=99,dx=0,dy=0,id=0
+    for(let row=bottom-1;row<=bottom+1;row++)for(let col=left-1;col<=left+1;col++){
+      const m=(col+across)%across,n=(row+along)%along
+      const s=u-col-.287-.403*(row&1)-.485*(hash(m,n,233)-.5)
+      const t=v-row-.502-.672*(hash(m,n,491)-.5)
+      const cost=s*s+t*t
+      if(cost<d){
+        e=d;d=cost;dx=s;dy=t;id=hash(m,n,758)
+      }else if(cost<e)e=cost
+    }
+    const boundary=Math.sqrt(e)-Math.sqrt(d)
+    const seam=smooth(0,.176,boundary)
+    const dome=1-smooth(.002,.68,d)
+    const keel=1-smooth(0,.266,Math.abs(dx+.193*dy+(.5-id)*.28))
+    const crown=seam*(.256+.201*dome+.118*id+.086*keel*(.5+id)-.081*dy)
+    const h=clamp(.268+crown)
+    data[i]=Math.round(255*h)
+    data[i+1]=Math.round(255*id)
+    data[i+2]=Math.round(255*(.67*seam+.22*keel+.11*dome))
+    data[i+3]=Math.round(255*dome)
+  }
+  scales(data,side,true)
+  return data
 }
 
 // Small caps of water cling to the high points. Store their sloping
@@ -54,7 +95,7 @@ let hide:T.DataArrayTexture|undefined
 export function scaleRelief(){
   if(hide)return hide
   const side=skinTexels,cells=22
-  const data=new Uint8Array(side*side*4*4)
+  const data=new Uint8Array(side*side*4*5)
   const field=(x:number,y:number,n:number,s:number)=>{
     const i=Math.floor(x*n),j=Math.floor(y*n),ii=(i+1)%n,jj=(j+1)%n
     const u=smooth(0,1,x*n-i),v=smooth(0,1,y*n-j)
@@ -90,8 +131,9 @@ export function scaleRelief(){
   }
   scales(data,side)
   droplets(data.subarray(0,12*side*side),side)
-  scarMap(data.subarray(12*side*side),side)
-  hide=new T.DataArrayTexture(data,side,side,4)
+  scarMap(data.subarray(12*side*side,16*side*side),side)
+  data.set(shieldRelief(side).subarray(4*side*side),16*side*side)
+  hide=new T.DataArrayTexture(data,side,side,5)
   hide.wrapS=hide.wrapT=T.RepeatWrapping
   hide.magFilter=T.LinearFilter
   hide.minFilter=T.LinearMipmapLinearFilter

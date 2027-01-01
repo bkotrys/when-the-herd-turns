@@ -16,6 +16,7 @@ import { fishPose, paddle, snapWeight } from './swim.ts'
 import { settle } from './settle.ts'
 import { FootRig } from './stance.ts'
 import { makeFace, blink } from './face.ts'
+import { scutes } from './scutes.ts'
 import { refineBody, sculpt } from './sculpt.ts'
 
 type Channel = {
@@ -250,6 +251,7 @@ export class Rig {
   readonly runoff=new Runoff()
   feet:FootRig
   face:T.SkinnedMesh
+  crest?:T.SkinnedMesh
   poseTime=0
   lastUpdate=-100
   private reading=0
@@ -267,6 +269,10 @@ export class Rig {
     this.muscles=prepareMuscles(meshes.get('Body')!,a)
     this.face=makeFace(root,meshes,a.kind)
     this.skin=new Skin(a,meshes)
+    if(a.kind==='rex'){
+      this.crest=scutes(root,meshes.get('Body')!)
+      this.skin.impacts.pressure.apply(this.crest)
+    }
     if(a.kind==='brachio')this.browsing=new Browsing(bones)
     if(a.kind==='ptera')this.wings=prepareWings(meshes)
     if(a.kind==='raptor')this.feathers=feather(root,meshes,a,this.skin.surface)
@@ -337,6 +343,7 @@ export class Rig {
     this.skin.update(a,time,daylight)
     if(this.feathers.length)this.feathers[1].visible=detail
     this.face.visible=detail
+    if(this.crest)this.crest.visible=detail
     this.face.morphTargetInfluences![0]=blink(a,time)
     this.lastUpdate=time
     this.poseTime+=dt
