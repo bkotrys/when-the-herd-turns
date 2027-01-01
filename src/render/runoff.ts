@@ -1,6 +1,7 @@
 import type {World} from '../sim/world.ts'
 import type {Signal} from '../sim/animal.ts'
 import type {Rig} from './pose.ts'
+import {Shallows,type Crossing} from './wading.ts'
 import {Vector3} from 'three'
 import {clamp,smooth} from '../math.ts'
 import {surface,ground} from '../terrain.ts'
@@ -9,14 +10,16 @@ const point=new Vector3(),tip=new Vector3()
 /** Local spray follows the actual animated bones. This never generates
  * gameplay hits, alters a fish's course or influences an AI decision. */
 export class Runoff {
+  private shallows=new Shallows()
   private paddle=new Vector3()
   private sample=-1
   private shed=-1
   private spray=-1
   private drip=-1
-  update(w:World,rig:Rig,events:Signal[]){
+  update(w:World,rig:Rig,events:Signal[],samples?:Crossing[]){
     const a=rig.animal
     if(!a.alive)return
+    this.shallows.update(w,a,rig.feet,events,samples)
     const t=w.time
     if(a.kind==='spino'&&a.swim>.38){
       point.setFromMatrixPosition(rig.bones.get('Tail5')!.matrixWorld)

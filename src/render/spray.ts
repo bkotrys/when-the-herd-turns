@@ -201,14 +201,19 @@ export class Spray {
       }else if(e.type==='rise'){
         if(e.strength>.085)this.splash(e,surface(e.x,e.z,e.time,w.weather.flood),1.2)
       }else if(e.type==='stroke'){
-        for(let i=0;i<e.strength*23;i++){
-          const heading=(e.yaw??0)+.861*(u()-.5)
+        const leg=e.foot!=null
+        if(leg)this.rims.disturb(e,e.y,8.19*e.strength)
+        for(let i=0;i<e.strength*(leg?37:23);i++){
+          const heading=(e.yaw??0)+(leg?3.46:.861)*(u()-.5)
           const ds=.27*(u()-.5)
           const x=Math.sin(heading),z=Math.cos(heading)
           const speed=.481+e.strength*(.581+2.94*u())
-          const up=.318+u()*1.97*e.strength
-          this.emit(e.x+z*ds,e.y-.008,e.z-x*ds,e.time+u()*.043,
-            speed*x,up,speed*z,.005+.011*u(),0,.47+.389*u(),up*.207)
+          const up=.318+u()*(leg?3.25:1.97)*e.strength
+          const radius=leg?(e.length??.42)*.446:0
+          const forward=leg?1.87*e.strength:0
+          this.emit(e.x+z*ds+radius*x,e.y-.008,e.z-x*ds+radius*z,e.time+u()*.043,
+            speed*x+Math.sin(e.yaw??0)*forward,up,speed*z+Math.cos(e.yaw??0)*forward,
+            (.005+.011*u())*(leg?1.28:1),0,.47+.389*u(),up*.207)
         }
       }else if(e.type==='drip'){
         for(let i=0;i<Math.floor(1.034+e.strength*13);i++){

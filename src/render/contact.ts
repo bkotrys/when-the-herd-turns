@@ -3,6 +3,7 @@ import {clamp,smooth} from '../math.ts'
 import {surface} from '../terrain.ts'
 import type {World} from '../sim/world.ts'
 import type {Rig} from './pose.ts'
+import {atWater} from './wading.ts'
 
 const limit=420,resolution=1024,metres=48,grid=metres/resolution
 const waves=768,atlasWidth=resolution+waves
@@ -60,7 +61,7 @@ export const wakeSource=`
   }
 `
 
-const pad=new T.Vector3(),upper=new T.Vector3(),center=new T.Vector3()
+const pad=new T.Vector3(),center=new T.Vector3()
 const stream=()=>new T.InstancedBufferAttribute(new Float32Array(limit*4),4).setUsage(T.DynamicDrawUsage)
 
 /** A single short-range map shared by the bank and the river. Build it
@@ -135,9 +136,7 @@ export class ContactField {
         const level=surface(pad.x,pad.z,w.time,w.weather.flood)
         const submerged=smooth(-.04,.063,level-height)*smooth(.0,.11,level-floor)
         if(submerged<.001)continue
-        upper.setFromMatrixPosition(leg.foot.parent!.matrixWorld)
-        if(upper.y-pad.y<length*.12)upper.setFromMatrixPosition(leg.knee.matrixWorld)
-        pad.lerp(upper,clamp((level-pad.y)/Math.max(.01,upper.y-pad.y)))
+        atWater(leg,level,pad)
         const strength=clamp(.24+.27*a.motion+.28*w.weather.flood)
         const radius=Math.max(.086,breadth*.888)
         this.mark(pad.x,pad.z,yaw,radius,radius*1.13,0,.91*submerged,strength*submerged)

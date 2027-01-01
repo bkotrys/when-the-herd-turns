@@ -302,9 +302,11 @@ export class Game {
     coverAnimals(this.bodies,this.lens.camera.position)
     const events=w.consume()
     this.record?.(events)
+    const legs=this.terrain.frame.water.wakes.legs
+    legs.length=0
     for(const rig of this.bodies){
       if(rig.root.visible&&distance(rig.animal,this.lens.camera.position)<44)
-        rig.runoff.update(w,rig,events)
+        rig.runoff.update(w,rig,events,legs)
     }
     this.terrain.leaves.partCrowns(this.bodies,this.lens.camera)
     this.terrain.update(w,this.lens.camera,events,w.observer?this.lens.follow:!this.lens.first)

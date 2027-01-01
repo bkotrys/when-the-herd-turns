@@ -476,7 +476,9 @@ export class ValleyAudio {
         break
       case 'wing':this.play(w,'wings',e,power*.3,.84,11);break
       case 'stroke':
-        if(power>.27)this.play(w,'water',e,.101*power,.892+.114*power,9)
+        // The planted step already carries the weight of the animal.
+        // Only a swimming tail stroke needs a separate sound.
+        if(e.foot==null&&power>.27)this.play(w,'water',e,.101*power,.892+.114*power,9)
         break
       case 'splash':this.play(w,'water',e,.32*power,1.22,13);break
       case 'twig':case 'rustle':this.play(w,e.type,e,.18*power,speed,9);break

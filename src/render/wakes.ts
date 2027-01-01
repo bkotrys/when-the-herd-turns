@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clamp, smooth } from '../math.ts'
 import { channelSpeed, ground, surface } from '../terrain.ts'
-import { gaitTracks } from '../sim/gait.ts'
+import type {Crossing} from './wading.ts'
 import type { World } from '../sim/world.ts'
 import type { Signal } from '../sim/animal.ts'
 import { waveRegion } from './contact.ts'
@@ -15,6 +15,7 @@ interface Wake {
   strength:number
   speed:number
   silt:number
+  spray:boolean
 }
 
 const capacity=420, span=61.44
@@ -51,6 +52,29 @@ const fragmentShader=`
     float age=source.x;
     float size=source.y;
     float distanceToFoot=length(offset);
+    if(stream>1.5){
+      // Flow is relative to the moving leg. Steer both the bow wave and
+      // the trailing V with it, then rotate the slope back into the river.
+      vec2 axis=vec2(sin(source.w),cos(source.w));
+      vec2 side=vec2(-axis.y,axis.x);
+      vec2 p=vec2(dot(offset,axis),dot(offset,side));
+      float behind=max(.0,p.x);
+      float lead=min(.0,p.x);
+      float swift=smoothstep(.35,6.42,source.z);
+      vec3 n=texture2D(worldNoise,offset*.263-vec2(.051,.008)*age).gab;
+      float trail=(.39-.197*swift)*behind;
+      float band=length(vec2(lead,p.y))-.89*size-trail+.071*(n.x-.5);
+      float width=.11+.58*size+.044*behind;
+      float reach=1.-smoothstep(.0,.44+2.6*size+swift*.741,behind);
+      float k=band/width;
+      float push=power*reach*exp(-1.32*abs(k));
+      vec2 flow=normalize(vec2(lead-.187*behind-.0001,p.y));
+      float wave=sin(k*3.1+.73*n.y);
+      vec2 slope=push*(wave*(flow.x*axis+flow.y*side)*.821+.36*(n.yz-.5));
+      float churn=.099+.479*smoothstep(.35,.8,n.x+.34*(.5-n.z));
+      gl_FragColor=vec4(slope,.068*swift*push,churn*push);
+      return;
+    }
     if(stream>0.){
       // A standing bow wave and two widening strands of eddies. Aerated
       // streaks travel with the water even when the obstacle is still.
@@ -92,6 +116,7 @@ const fragmentShader=`
 /** A small camera-centred patch of water stores signed slope, sediment and
  * aeration independently. Overlapping disturbances add, including opposing waves. */
 export class Wakes {
+  legs:Crossing[]=[]
   peakLift=0
   field=new T.Vector3(0,0,1/span)
   waves:Wake[]=[]
@@ -115,9 +140,9 @@ export class Wakes {
     this.quads=new T.Mesh(geometry,material)
     this.quads.frustumCulled=false
   }
-  disturb(w:World,x:number,z:number,radius:number,strength:number,silt:number,start=w.time){
+  disturb(w:World,x:number,z:number,radius:number,strength:number,silt:number,start=w.time,spray=false){
     const speed=channelSpeed(x,z,w.weather.flood)
-    this.waves.push({x,z,radius,start,strength,speed,silt})
+    this.waves.push({x,z,radius,start,strength,speed,silt,spray})
   }
   update(w:World,c:T.PerspectiveCamera,events:Signal[]){
     const t=w.time
@@ -125,7 +150,8 @@ export class Wakes {
       if(e.type==='rise'){
         this.disturb(w,e.x,e.z,(e.length||.4)*.249,.243+Math.sqrt(e.strength)*1.61,0,e.time)
       }else if(e.type==='stroke'){
-        this.disturb(w,e.x,e.z,(e.length||.31)*.72,.217+e.strength*1.697,0,e.time)
+        if(e.foot==null)this.disturb(w,e.x,e.z,(e.length||.31)*.72,.217+e.strength*1.697,0,e.time)
+        else this.disturb(w,e.x,e.z,(e.length||.31)*.56,e.strength*.487,e.strength*.136,e.time,true)
       }else if(e.type==='collapse'&&e.material==='water'){
         const yaw=e.yaw??0,span=e.length??.6
         // A rolling torso displaces a band of water. Start at the
@@ -165,17 +191,6 @@ export class Wakes {
     // shader. Splash foam is at most 1.78 times the fading impulse, bow
     // foam less than .75. Include overlapping splashes and half-float error.
     let write=0,draw=0,foam=0
-    for(const ring of this.waves){
-      const age=t-ring.start
-      if(age>6.1||age<0)continue
-      this.waves[write++]=ring
-      const x=ring.x+age*ring.speed*.712,z=ring.z
-      if(Math.max(Math.abs(x-p.x),Math.abs(z-p.z))>span*.57||draw>=capacity)continue
-      foam+=1.8*ring.strength*Math.exp(-age*.821)
-      this.origins.setXYZW(draw,x,z,age,ring.radius)
-      this.impulses.setXYZW(draw++,ring.strength,0,ring.speed,ring.silt)
-    }
-    this.waves.length=write
     const eddy=(x:number,z:number,r:number,strength:number)=>{
       if(draw>=capacity||r<.057)return
       const speed=channelSpeed(x,z,w.weather.flood)
@@ -194,17 +209,30 @@ export class Wakes {
       const log=o.type==='log'
       eddy(o.x,o.z,o.r*(log?.44:.85),strength*(log?1.073:1.291))
     })
-    for(const a of w.animals){
-      if(a.airborne||!a.alive||a.swim>.47||a.motion>1.17||Math.hypot(a.x-p.x,a.z-p.z)>32)continue
-      const strength=1-smooth(.076,1.161,a.motion)
-      for(const pad of gaitTracks(a.kind)){
-        for(const side of [-1,1]){
-          const {x,z}=a.at(pad.rest,0,pad.walk[2]*side)
-          const depth=surface(x,z,t,flood)-ground(x,z)
-          if(depth<.02)continue
-          eddy(x,z,pad.length*(a.kind==='rex'?.234:.382)*a.size,.94*strength*smooth(.018,.28,depth))
-        }
-      }
+    for(const leg of this.legs){
+      if(draw>=capacity||Math.max(Math.abs(leg.x-p.x),Math.abs(leg.z-p.z))>32)continue
+      foam+=.75*leg.power
+      this.origins.setXYZW(draw,leg.x,leg.z,t,leg.radius)
+      this.impulses.setXYZW(draw++,leg.power,2,leg.speed,leg.yaw)
+    }
+    // Keep scheduled crests of a rolling fall. They enter the field on
+    // different frames, unlike the ripples from individual footfalls.
+    for(const ring of this.waves){
+      if(t-ring.start<=(ring.spray?1.52:6.1))this.waves[write++]=ring
+    }
+    this.waves.length=write
+    // Keep current obstacles and fresh impressions visible through a
+    // crowded crossing, dropping the oldest ripples first at capacity.
+    for(let i=write-1;i>=0&&draw<capacity;i--){
+      const ring=this.waves[i],age=t-ring.start
+      if(age<0)continue
+      const x=ring.x+age*ring.speed*.712,z=ring.z
+      if(Math.max(Math.abs(x-p.x),Math.abs(z-p.z))>span*.57)continue
+      const fade=ring.spray?1-smooth(.421,1.52,age):1
+      const strength=ring.strength*fade
+      foam+=1.8*strength*Math.exp(-age*.821)
+      this.origins.setXYZW(draw,x,z,age,ring.radius)
+      this.impulses.setXYZW(draw++,strength,0,ring.speed,ring.silt*fade)
     }
     this.peakLift=.021*foam
     this.quads.geometry.instanceCount=draw

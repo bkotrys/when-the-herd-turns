@@ -23,7 +23,7 @@ const vertex=skyParams+`
     float top=crest*t-4.905*t*t;
     float push=power*(.49+.421*lobe+.857*v*v);
     float belly=1.-v;
-    float radius=width+t*push-.061*power*belly*v*4.;
+    float radius=abs(width)+t*push-.061*power*belly*v*4.;
     vec2 spread=outward*radius+heading*launch.z*t*(.093+.173*v);
     float lift=top*v-.088*belly*belly;
     return originTime.xyz+vec3(spread.x,lift,spread.y);
@@ -51,6 +51,9 @@ const vertex=skyParams+`
     float phase=t*4.905/max(.001,crest);
     float edge=crest*t-4.905*t*t;
     float strength=clamp(.17+power*.69,0.,1.);
+    // A leg sweeping through the water sheds a bow of spray ahead of
+    // the shin. Only a downward impact should displace a complete ring.
+    if(width<0.)strength*=smoothstep(-.41,.48,front);
     float age=smoothstep(.002,.059,t)*(1.-smoothstep(.49,.98,phase));
     age*=smoothstep(.004,.116,edge);
     veil=vec4(v,strength*age,lobe,phase);
@@ -89,7 +92,7 @@ const fragment=skyParams+probe+`
     float lace=foam+.123*(veil.z-.5)-.188*veil.w-.196*pow(v,4.);
     float holes=smoothstep(.173,.399,lace);
     float rim=1.-smoothstep(.734,1.,v);
-    float alpha=veil.y*holes*smoothstep(.0,.176,v)*(.263+.737*rim);
+    float alpha=veil.y*holes*smoothstep(.0,.176,v)*(.378+.622*rim);
     if(alpha<.007)discard;
     vec3 view=normalize(cameraPosition-worldPoint);
     vec3 n=sheetNormal+.465*(grain-.5)+.36*(broad-.5);
@@ -105,12 +108,12 @@ const fragment=skyParams+probe+`
     vec3 direct=sunPower*cloud;
     vec3 tint=skyTint(vec3(0.,1.,0.),ambient);
     vec3 diffuse=light*.479+horizon*.173*tint+direct*(.038+.108*abs(dot(n,sunDirection)));
-    vec3 bubbles=diffuse*vec3(.817,.905,.916)*(.646+foam*.77);
+    vec3 bubbles=diffuse*vec3(.817,.905,.916)*(.716+foam*.895);
     float spark=pow(max(0.,dot(ray,sunDirection)),143.);
     vec3 surface=mix(.321*bubbles,env,clamp(f+.199,.0,.936));
     surface+=direct*spark*(.427+f);
     surface=mix(surface,bubbles,.693*froth);
-    gl_FragColor=vec4(surface,alpha*min(.96,.453+.547*froth+.211*f));
+    gl_FragColor=vec4(surface,alpha*min(.96,.536+.53*froth+.211*f));
   }
 `
 
@@ -140,13 +143,15 @@ export class SplashRims{
     scene.add(this.mesh)
   }
   disturb(e:Signal,h:number,speed:number){
-    const power=clamp(Math.sqrt(e.strength)*(.43+.57*smooth(.0,.38,h-e.y)),0,1.467)
+    const bow=e.type==='stroke'
+    const power=bow?e.strength*.957:clamp(Math.sqrt(e.strength)*(.43+.57*smooth(.0,.38,h-e.y)),0,1.467)
     if(power<.33)return
     const n=this.next
     const seed=hash(e.source,e.time*1731,371)*6.283
     this.origin.setXYZW(n,e.x,h,e.z,e.time)
     this.speed.setXYZW(n,e.yaw??seed,power,speed,seed)
-    this.width.setX(n,clamp((e.length??.32)*(e.type==='collapse'?.461:.381),.081,1.43))
+    const width=clamp((e.length??.32)*(e.type==='collapse'?.461:.381),.081,1.43)
+    this.width.setX(n,bow?-width:width)
     this.next=(n+1)%capacity
     this.until=e.time+1.18
     this.mesh.geometry.instanceCount=Math.max(this.mesh.geometry.instanceCount,n+1)
