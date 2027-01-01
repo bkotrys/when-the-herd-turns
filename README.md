@@ -17,7 +17,9 @@ Open the address printed by Vite, usually [127.0.0.1:5173](http://127.0.0.1:5173
 
 You can move from the first frame. Press a key or click once to enable sound. Click the scene to capture the mouse. If your browser blocks capture, drag to look and use **B** for the animal’s action.
 
-The row at the bottom changes with your surroundings. **E** appears when you can reach food, water or a nest. Tap **H** or click **Help** to open the guide for your current animal. Hold **H** for a quick look. **I** hides the shortcuts and remembers the setting. Refreshing starts a new session.
+The row at the bottom changes with your surroundings. **E** appears when you can reach food, water or a nest. The four rings in the upper left show health, stamina, food and water out of 100. A light arc marks health just lost. **I** hides the rings and shortcuts and remembers the setting.
+
+Tap **H** or click **Help** to open the field guide. Select **Animals** to change bodies or **Survival** to adjust the rules and see how to recover. The bracket keys **[** and **]** also change pages. Hold **H** for a quick look while keeping mouse control. Refreshing starts a new session.
 
 ## Your first minute at the ford
 
@@ -70,7 +72,7 @@ With **F + W** held, the animal slows as it reaches the branch. Release **F** or
 | **O** | Observe or take control. While observing, **V** switches between following and free flight. Number keys in free flight search near the camera |
 | **Space** · **C** | Take off or climb · descend or land. Also works in free flight |
 | **M** · **P** | Toggle survival · toggle peaceful mode independently |
-| **H** · **I** | View controls and condition, even while paused · toggle the shortcut row |
+| **H** · **I** | View controls and condition, even while paused · toggle the meters and shortcut row |
 | **K** · **Esc** | Mute or unmute · close the guide, pause and release the mouse, or resume |
 
 You start in **Exploration**. Other animals hunt and forage, but your hunger and thirst don’t drain health. **Survival** makes food, water and rest matter. After a death in survival, the camera follows a living animal. Press **O** to take control. **Peaceful** suspends attacks and damage without resetting the herd.

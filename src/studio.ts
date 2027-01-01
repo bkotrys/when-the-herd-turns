@@ -5,7 +5,8 @@ import {species,type Kind} from './sim/species.ts'
 import {Animal,type Action} from './sim/animal.ts'
 import {Rig} from './render/pose.ts'
 
-const renderer=new T.WebGLRenderer({canvas:document.querySelector<HTMLCanvasElement>('canvas')!,antialias:true})
+const portrait=location.search.includes('field')
+const renderer=new T.WebGLRenderer({alpha:portrait,canvas:document.querySelector<HTMLCanvasElement>('canvas')!,antialias:true})
 renderer.setSize(innerWidth,innerHeight)
 renderer.toneMapping=T.ACESFilmicToneMapping
 renderer.toneMappingExposure=1.18
@@ -23,6 +24,17 @@ const rim=new T.DirectionalLight('#fff3dc',1.55)
 const floor=new T.Mesh(new T.PlaneGeometry(240,240).rotateX(-Math.PI/2),new T.ShadowMaterial({opacity:.34}))
 floor.receiveShadow=true
 scene.add(hemi,sun,sun.target,rim,rim.target,floor)
+if(portrait){
+  scene.background=null
+  floor.visible=false
+  sun.color.set('#ffda9d')
+  sun.intensity=3.9
+  hemi.color.set('#cedae0')
+  hemi.groundColor.set('#cbaf92')
+  hemi.intensity=1.72
+  rim.color.set('#ffdc94')
+  rim.intensity=5.28
+}
 const grey=new T.MeshStandardMaterial({color:'#aaa99f',roughness:.7,side:T.DoubleSide})
 const lens=new T.PerspectiveCamera(33,innerWidth/innerHeight,.009,244)
 
@@ -77,6 +89,11 @@ async function draw(kind:Kind,view:string,mode:string,t:number,plain=false){
   a.wound=mode==='recoil'?.46:0
   a.pain=mode==='recoil'?Math.exp(-3.8*t):0
   rig.update(active)
+  if(portrait&&(kind==='rex'||kind==='spino'||kind==='raptor')){
+    const jaw=rig.bones.get('Jaw')!
+    jaw.rotation.x=kind==='rex'?-.061:-.18
+    jaw.updateMatrixWorld(true)
+  }
   const head=rig.bones.get('Head')!.getWorldPosition(new T.Vector3())
   const target=head.clone()
   const size=({rex:1.75,trike:2.28,raptor:.25,brachio:1.47,ptera:1.46,anky:1.13,para:1.46,stego:1.12,spino:2.41})[kind]
@@ -86,6 +103,20 @@ async function draw(kind:Kind,view:string,mode:string,t:number,plain=false){
   let cameraOffset=new T.Vector3(1,.17,.63)
   let d=size*1.41
   switch(view){
+    case 'field': {
+      const [reach,rise,span,yaw,pitch]={
+        rex:[.229,-.172,2.079,.631,.045],trike:[.129,.15,2.02,.58,.128],
+        raptor:[.273,-.091,1.91,.56,.052],brachio:[.199,-.082,1.975,.58,.027],
+        ptera:[.183,-.032,1.153,1.3,.063],anky:[.176,-.04,1.71,.56,.18],
+        para:[-.03,.097,2.13,.478,.069],stego:[.152,-.089,1.62,.49,.063],
+        spino:[.312,-.157,1.65,.767,.115],
+      }[kind]
+      cameraOffset.set(1,pitch,yaw)
+      d=size*span
+      target.z=head.z+size*reach
+      target.y=head.y+size*rise
+      break
+    }
     case 'snout':cameraOffset.set(.24,.07,1);d=size*1.61;break
     case 'side':cameraOffset.set(1,0,0);d=size*1.56;break
     case 'pupil':{
@@ -131,6 +162,10 @@ async function draw(kind:Kind,view:string,mode:string,t:number,plain=false){
   rim.target.position.copy(target)
   sun.position.copy(target).addScaledVector(new T.Vector3(.512,1,.55),r*1.4)
   rim.position.copy(target).addScaledVector(new T.Vector3(-.72,.69,-.74),r)
+  if(portrait){
+    sun.position.copy(target).addScaledVector(new T.Vector3(.55,.743,1.062),r)
+    rim.position.copy(target).addScaledVector(new T.Vector3(-.956,.564,-.733),r)
+  }
   Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.01,far:r*4})
   sun.shadow.camera.updateProjectionMatrix()
   scene.overrideMaterial=plain?grey:null

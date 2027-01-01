@@ -1,0 +1,39 @@
+[data-stat=Health] { --ink: #ff8874 }
+[data-stat=Stamina] { --ink: #f9cf76 }
+[data-stat=Food] { --ink: #b7dc91 }
+[data-stat=Water] { --ink: #81d4f1 }
+.vitals {
+  --diam: clamp(42px, min(3.55vw, 6.2vh), 65px);
+  display: flex; gap: calc(.145 * var(--diam)); position: fixed;
+  z-index: 1; pointer-events: none; user-select: none;
+  top: clamp(12px, 2.85vh, 56px); left: clamp(14px, 2vw, 80px);
+  -webkit-font-smoothing: antialiased;
+}
+.vitals[hidden] { display: none }
+.vitals::before {
+  content: ''; position: absolute; inset: -110% -55% -122% -55%;
+  background: radial-gradient(ellipse at 38% 38%, #05110e59, transparent 63%);
+}
+.vital {
+  width: var(--diam); height: var(--diam); color: var(--ink);
+  position: relative; text-align: center;
+  font: 650 calc(.226 * var(--diam))/1.08 system-ui,sans-serif;
+  text-shadow: 0 1px 3px #010a07,0 0 5px #010a07;
+  font-variant-numeric: tabular-nums;
+}
+.vital svg { display: block; filter: drop-shadow(0 1px 3px #03100db0) }
+.vital circle { fill: #0c1713b5 }
+.vital .symbol { fill: #fffbed }
+.vital .fill,.vital .lag { stroke-dasharray: var(--level) 101 }
+.vital.loss .lag { transition: stroke-dasharray .58s .25s ease-in-out }
+.vital.empty .fill,.vital.empty:not(.loss) .lag { visibility: hidden }
+.vital span { position: absolute; inset: 69% 0 auto; color: #fffefa }
+.vital.low circle { fill: #401b15de }
+.vital.low .symbol { fill: currentColor }
+.vital.low span { color: #ffdfb6 }
+@media (max-width: 700px), (max-height: 490px) {
+  .vitals { --diam: 40px; gap: 3px; top: 9px; left: 10px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vital.loss .lag { transition: none }
+}

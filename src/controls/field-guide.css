@@ -1,0 +1,202 @@
+.guide {
+  --edge: clamp(14px, 2.15vw, 48px);
+  --pad: 1.65em;
+  --line: #e8e0b824;
+  --accent: #f2ce86;
+  --ink: #fff8eb;
+  --quiet: #becbc4;
+  --wash: #162621;
+  --row: 2.38em;
+  --banner: 10.1em;
+  position: fixed; left: var(--edge); --start: max(14px, 48dvh - 28.5em); top: var(--start);
+  display: flex; flex-direction: column; isolation: isolate;
+  width: min(31.5em, 100vw - var(--edge) * 2);
+  max-height: calc(100dvh - var(--start) - max(62px,4dvh));
+  z-index: 2; overflow: hidden;
+  color: var(--ink); background: linear-gradient(155deg,#1d302dfb,#0c1816f5 60%,#0d1816ef);
+  box-shadow: 0 12px 66px #020e0c57,0 1px 5px #020e0c30;
+  border: 1px solid #e8dbab44; border-radius: 17px;
+  font: 475 clamp(13px,1.57dvh,17px)/1.37 system-ui,sans-serif;
+  user-select: none; -webkit-font-smoothing: antialiased;
+  backdrop-filter: blur(18px);
+}
+.guide [hidden],.guide[hidden] { display: none }
+.guide button {
+  font: inherit; color: inherit; cursor: pointer; border: 0; background: none;
+  padding: 0; appearance: none; touch-action: manipulation;
+}
+.guide button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.specimen {
+  position: relative; flex: none; display: flex; align-items: center;
+  height: var(--banner); isolation: isolate;
+  background: radial-gradient(ellipse at 87% 45%,#7d875e66,transparent 58%),
+    linear-gradient(107deg,#12211e 4%,#233632 51%,#4a5143);
+  overflow: hidden;
+}
+.specimen::after {
+  content: ''; pointer-events: none; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(transparent 62%,#12211dd4 105%),
+    linear-gradient(88deg,#152621 4%,#152622da 34%,#13231e00 65%);
+}
+.portrait {
+  position: absolute; top: -1%; right: -3.1%; height: 111%; z-index: -2;
+  filter: drop-shadow(0 3px 12px #080f0c60);
+}
+.guide .guide-close {
+  position: absolute; top: .69em; right: .69em;
+  display: grid; place-items: center; border-radius: 50%; width: 2.1em; height: 2.1em;
+  color: #fffaf0; background: #0c1715a8;
+}
+.guide-close svg { width: 1.24em }
+.guide .guide-close:hover { background: #0b1513 }
+.guide-intro { width: 49%; margin-left: var(--pad); text-shadow: 0 1px 5px #09110dc9 }
+.field-name {
+  display: flex; align-items: center; gap: .52em; font-size: .73em; color: var(--accent);
+  font-weight: 680; text-transform: uppercase; letter-spacing: .19em;
+}
+.field-name svg { height: 1.52em; fill: currentColor; transform: rotate(-15deg) }
+.guide h1 {
+  font: normal 2.05em/1.065 Georgia,serif; margin: .2em 0 .24em;
+  color: #fff9e9; letter-spacing: -.025em; text-wrap: balance;
+}
+.identity { color: #dee5d7; font-size: .87em; font-weight: 500; letter-spacing: .014em }
+.readings {
+  display: grid; flex: none; grid-template-columns: repeat(4,1fr);
+  margin: 0 var(--pad); padding: .8em 0; font-variant-numeric: tabular-nums;
+}
+.readings>div { text-align: center; line-height: 1.2; border-left: 1px solid var(--line); display: grid }
+.readings>div:first-child { border-left: none }
+.readings span { color: var(--quiet); font-size: .85em; font-weight: 450; margin-top: .24em }
+.readings b {
+  display: flex; gap: .35em; justify-content: center; align-items: center;
+  font-size: 1.024em; font-weight: 640; grid-row: 1;
+}
+.guide [data-stat] svg { width: 1.17em; fill: var(--ink) }
+.sections { display: flex; padding: 0 var(--pad); flex: none }
+.guide .sections button {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  gap: .48em; padding: .92em 0;
+  color: var(--quiet); border-bottom: 1px solid var(--line);
+  font-size: .96em; font-weight: 570;
+}
+.sections svg { width: 1.22em }
+.guide .sections button[aria-selected=true] { color: var(--accent); border-color: currentColor; box-shadow: inset 0 -1px }
+.guide .sections button:hover { color: #f6e1bb }
+.field-pages {
+  padding: 0 var(--pad) 1.17em; overscroll-behavior: contain;
+  overflow-y: auto; scrollbar-color: #ecdaaa6b transparent; scrollbar-width: thin;
+}
+.field-page p { margin: 0; color: #d3ded7; font-size: .95em; line-height: 1.47 }
+.field-page .choose-animal,.field-page .advice { margin: 1em 0; color: #e8e6d9 }
+.binding,.binding>div { display: flex; align-items: center; justify-content: space-between }
+.binding { min-height: var(--row); gap: .6em }
+.binding span { color: #e8ece6; white-space: nowrap }
+.binding>div { font-size: .86em; color: var(--quiet); gap: .36em; white-space: nowrap }
+.guide kbd {
+  display: inline-flex; height: 1.83em; min-width: 1.95em; align-items: center; justify-content: center;
+  padding: 0 .51em; font: 590 1em/1 system-ui,sans-serif; white-space: nowrap;
+  color: #f4f3e7; background: #d1e4d710; border: 1px solid #e8e7d93d; border-radius: .39em;
+  box-shadow: 0 .09em 0 #e7eed326;
+}
+.action-keys { border-top: 1px solid var(--line); padding-top: .55em }
+.action-keys .binding:first-child kbd { color: #f9d99d; border-color: #f4cf885c; background: #ddad530f }
+.general-keys { border-top: 1px solid var(--line); margin-top: .55em; padding-top: .55em }
+
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .56em }
+.guide .choices button {
+  position: relative; overflow: hidden; border-radius: .65em; color: var(--ink);
+  height: min(8.7em, 13.85dvh);
+  background: radial-gradient(ellipse at 68% 32%,#4b5845,#22342e 82%);
+  border: 1px solid var(--line); display: grid; align-items: end;
+}
+.choices img { width: 100%; position: absolute; top: 4%; right: 0; transition: transform .24s }
+.guide .choices :disabled { opacity: .46; cursor: default }
+.guide .choices button:is([aria-pressed=true],:enabled:hover) { border-color: var(--accent) }
+.guide .choices button:enabled:hover img { transform: scale(1.055) }
+.guide .choices button[aria-pressed=true] kbd { background: var(--accent); color: #242d23 }
+.guide .choices kbd { position: absolute; top: .48em; left: .48em; font-size: .79em; background: #0b1513de }
+.choices span {
+  position: relative; font-size: .85em; font-weight: 580;
+  padding: 2em .12em .85em; background: linear-gradient(transparent,#0b1614da 67%);
+}
+.modes { display: flex; padding: 1.2em 0; gap: .75em }
+.guide .modes button {
+  display: flex; align-items: center; padding: .8em; gap: .55em; flex: 1; border-radius: .6em;
+  border: 1px solid #d5f3d731; background: #d7fee70a; font-size: .94em;
+}
+.modes button:hover { border-color: var(--accent) }
+.modes kbd { font-size: .9em }
+.modes i {
+  display: inline-flex; align-items: center; margin-left: auto;
+  border-radius: 2em; width: 2.45em; height: 1.4em; padding: .24em; background: #4a6056;
+}
+.modes i::before { content: ''; width: .92em; height: .92em; border-radius: 50%; background: #fffaef }
+.modes button[aria-pressed=true] i { justify-content: flex-end; background: var(--accent) }
+.modes button[aria-pressed=true] i::before { background: #1a2c25 }
+.care-notes { margin-top: 1.24em }
+.care-notes>div { display: flex; gap: .7em; align-items: flex-start; border-top: 1px solid var(--line); padding: 1em 0 }
+.care-notes svg { flex: none; margin-top: .13em }
+.care-notes b { font-weight: 590; color: #f9f8ee }
+.care-notes p { margin-top: .32em; color: #bfcec5 }
+@media (max-height: 832px) {
+  .guide { --row: 2.14em; --banner: 8.67em; --pad: 1.37em; --start: max(12px, 48dvh - 25em); --edge: 16px }
+  .guide h1 { font-size: 1.9em }
+  .portrait { right: -1%; height: 115% }
+  .readings { padding: .54em 0 }
+  .guide .sections button { padding: .65em 0 }
+  .field-page .choose-animal,.field-page .advice { margin: .71em 0 }
+}
+@media (max-height: 716px) {
+  .guide { --row: 2.1em; --banner: 7.7em; font-size: 12px }
+  .portrait { height: 124%; top: -5% }
+  .guide h1 { font-size: 1.8em }
+  .readings { padding: .38em 0 }
+  .care-notes>div { padding: .73em 0 }
+}
+@media (max-width: 430px) {
+  .guide { --edge: 9px; --pad: 1.18em; border-radius: 13px; font-size: clamp(11.5px,3.35vw,13.4px); --start: max(8px, 46dvh - 28em); max-height: calc(100dvh - var(--start) - 62px) }
+  .guide h1 { font-size: 1.76em }
+  .guide .sections button { gap: .29em }
+  .guide .choices button { height: min(26vw,11.8dvh) }
+  .choices span { font-size: .77em; letter-spacing: -.025em }
+  .portrait { width: 57%; height: auto; right: -6%; top: auto; bottom: -4% }
+  .guide .modes button { padding: .7em; gap: .4em }
+}
+@media (max-width: 607px) and (max-height: 622px) {
+  .guide { --banner: 6.42em; --row: 1.94em }
+  .guide h1 { font-size: 1.55em }
+  .portrait { height: 110%; width: auto; right: 0; top: 0 }
+  .field-name { font-size: .68em }
+  .guide kbd { height: 1.67em }
+  .readings span { margin-top: .11em }
+  .field-pages { padding-bottom: .57em }
+  .binding { font-size: .973em }
+  .action-keys,.general-keys { padding-top: .33em }
+  .general-keys { margin-top: .33em }
+  .field-page .advice { margin: .42em 0; line-height: 1.3 }
+  .readings { padding: .23em 0 }
+}
+@media (min-width: 608px) and (max-height: 601px) {
+  .guide { width: min(58em,100vw - 28px); --start: max(8px, 48dvh - 14.5em); --banner: 6.3em; --edge: 12px; --pad: 1.3em; --row: min(5.78dvh,2.38em); font-size: clamp(11px,2.34dvh,13px); max-height: calc(100dvh - var(--start) - 58px) }
+  .readings { position: absolute; width: 42%; top: 1.36em; right: 2.5em }
+  .specimen { height: var(--banner) }
+  .portrait { right: 50%; top: -14%; height: 128%; mask-image: linear-gradient(90deg,black 70%,transparent) }
+  .guide h1 { font-size: 1.58em; margin: .1em 0 }
+  .sections { gap: .4em }
+  .bindings { display: grid; grid-template-columns: 1fr 1fr; gap: 5% }
+  .action-keys,.general-keys { margin-top: 0; padding-top: .25em }
+  .field-page .advice,.field-page .choose-animal { margin: .48em 0; line-height: 1.32 }
+  .choices { gap: .39em }
+  .guide .choices button { height: min(13.4dvh,6em) }
+  .choices img { width: 44%; height: 100%; object-fit: contain; object-position: right center; top: 0; right: 0 }
+  .specimen::after { background: linear-gradient(90deg,#112320 0%,transparent 35%) }
+  .choices span { background: linear-gradient(90deg,#152422 34%,transparent 82%); text-align: left; padding: .8em; font-size: .92em }
+  .modes { padding: .6em 0; float: left; width: 55%; margin-right: 1.5em }
+  .field-page .mode-detail { padding-top: .54em; font-size: .9em }
+  .care-notes { clear: both; display: grid; grid-template-columns: 1fr 1fr; column-gap: 4%; margin: .65em 0 0 }
+  .care-notes>div { padding: .49em 0 }
+  .field-pages { padding-bottom: .5em }
+}
+@media (prefers-reduced-motion: reduce) {
+  .choices img { transition: none }
+}

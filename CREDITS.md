@@ -16,6 +16,8 @@ The preparation tool downloads original GLB files by [vinish.dev](https://vinish
 | [Stegosaurus](https://vinish-characters.pages.dev/premium-dinosaurs/stegosaurus.glb) | 8 | 12 | Tail Spike Swing |
 | [Spinosaurus](https://vinish-characters.pages.dev/premium-dinosaurs/spinosaurus.glb) | 9 | 14 | Claw Swipes, Bite |
 
+The nine portraits in `public/field/` were rendered from these animals with their in-game materials by `tools/field-portraits.mjs`.
+
 All of the playable rigs use independent skeletons, retimed and blended actions, additional contact and balance animation, individual pigmentation, wetness, eye and skin shading. See `src/render` for the adaptations.
 
 The [surface preparation script](https://github.com/bkotrys/when-the-herd-turns/blob/main/tools/art/tissue.mjs) measures local thickness and ambient visibility on the modified meshes by vinish.dev listed above. The two measurements in `public/valley/tissue.bin` follow the original vertex order. For the torso and head, [pigment sampling](tools/art/pigment.mjs) adds a colour from the models' base maps and the surface distance to their join. The game layers procedural scales, water droplets and a network of fibres and vessels on the pterosaur wing. Light absorption and colours are artistic choices.

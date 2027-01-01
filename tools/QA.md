@@ -21,6 +21,7 @@ node tools/startup.mjs release
 node tools/startup.mjs watch
 node tools/startup.mjs eyes
 node tools/guidance.mjs guide
+node tools/field-guide.mjs field
 node tools/retry.mjs retry
 node tools/recover.mjs reset
 node tools/loading.mjs
@@ -36,7 +37,7 @@ node tools/benchmark.mjs route
 - **Encounters** — `release.mjs` opens a fresh browser for each route. To run a subset, try `node tools/release.mjs quiet defend grip hunt`. The default world seed is 22193 and the simulation step is 1/60 s. The scripts use mouse and keyboard events and read snapshots from `?sample`. The game advances its own clock.
 - **Visibility** — `sightline.mjs` moves the observer behind a tree, aims at the rex and releases Q. The player should remain in observer mode until moving sideways clears the line of sight. Compare `conifer-hidden.jpg` and `conifer-clear.jpg` in `.cache/review/`.
 - **Controls** — Check first click, drag, rapid body switches, resizing, H, Esc, focus loss and recovery. In a visible browser, hold W, switch tabs, return and release W. Tab visibility events can differ in headless mode.
-- **Hints and loading** — `guidance.mjs` delays the game module, captures the opening illustration and presses W before the first frame. It tests the shoreline prompt, charge, body switch, flight, tap and hold H, the Help button, pause, observation, peaceful mode, small windows and the saved I preference. `retry.mjs` blocks one model and retries loading. `loading.mjs` measures main thread delays. Its optional `--trace` also tracks driver queries and affects timing.
+- **Hints and loading** — `guidance.mjs` delays the game module, captures the opening illustration and presses W before the first frame. It tests the shoreline prompt, charge, body switch, flight, tap and hold H, the Help button, pause, observation, peaceful mode, small windows and the saved I preference. `field-guide.mjs` compares live meters with the animals, then exercises the three pages, cursor release, mode toggles, species choice and ten viewport sizes. `retry.mjs` blocks one model and retries loading. `loading.mjs` measures main thread delays. Its optional `--trace` also tracks driver queries and affects timing.
 - **Graphics recovery** — `recover.mjs` uses `WEBGL_lose_context` twice on an offline page. It checks the paused image, animals, tracks, flight after resize and a separate fallback message when HDR targets are unavailable.
 - **Wildlife** — Leave the game alone for 60 seconds, then observe and follow with O and V for five minutes. The script records population, tracks, weather, heap use and renderer resource counts in `.cache/review/wild-watch.json`. Counts can rise on the first visit to a new area.
 - **Frame pacing** — Close other GPU-intensive programs. The 60-second run travels through the ford, herd, canopy and undergrowth in a 1920 × 1080 viewport with recording off. The file `.cache/review/route-route.json` includes the WebGL renderer, buffer dimensions and intervals between `requestAnimationFrame` callbacks. Check the median, 95th percentile and longest interval. Display latency is outside this measurement.
@@ -82,6 +83,7 @@ The hunt regression in `tests/hunt.test.mts` checks the lower jaw against the wo
 To inspect the eye or horn sheath at full scale, use the turntable in a development build. The following views hold the framing on the head as the animal recoils or warns a predator.
 
 ```sh
+node tools/field-portraits.mjs .cache/portraits
 WIDTH=1440 node tools/portraits.mjs reaction rex,trike pupil,side recoil 0,0.04,0.09,0.13,0.21,0.275,0.37,0.49
 WIDTH=1440 node tools/portraits.mjs warning trike head,grey-three,side display 0,0.21,0.33,0.55,0.76
 ```

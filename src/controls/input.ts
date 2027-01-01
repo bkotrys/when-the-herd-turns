@@ -35,6 +35,7 @@ export class Input {
   pointerMoved=false
   pausedByTab=false
   suspended=false
+  private readingGuide=false
   private suppressEscUntil=-1
   private helpSince=0
 
@@ -100,7 +101,16 @@ export class Input {
       if(!was)return
       // Short taps latch the guide. A held key is a temporary peek,
       // even with the simulation paused or the mouse captured.
-      if(e.code==='KeyH')game.guide(performance.now()-this.helpSince<270)
+      if(e.code==='KeyH'){
+        const pin=performance.now()-this.helpSince<270
+        const open=game.guide(pin)
+        // Release the cursor for the interactive guide. A held H remains
+        // a glance through the current camera, including in pointer lock.
+        if(pin&&!open&&this.locked){
+          this.readingGuide=true
+          document.exitPointerLock()
+        }
+      }
       if(game.isPaused())return
       if(e.code==='KeyQ')game.select()
       if(e.code==='KeyB')this.pending.add('release')
@@ -148,6 +158,13 @@ export class Input {
       const was=this.locked
       this.locked=document.pointerLockElement===canvas
       if(was&&!this.locked){
+        if(this.readingGuide){
+          this.readingGuide=false
+          if(this.primary)this.pending.add('release')
+          this.primary=this.drag=this.orbit=false
+          this.holdSince=-1
+          return
+        }
         this.suppressEscUntil=performance.now()+165
         this.clear()
         if(!game.isPaused())game.pause()
