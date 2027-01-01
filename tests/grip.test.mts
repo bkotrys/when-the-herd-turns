@@ -81,8 +81,11 @@ test('the strike and pull stay on the near side of the moving triangle',async()=
   for(const start of [187,195,198]){
     const {w,rex,b,advance}=route(start)
     const [hunter,prey]=await Promise.all([make('rex',rex),make('trike',b)])
-    const mark=new Vector3(),jaw=new Vector3(),prev=new Vector3()
+    const mark=new Vector3(),jaw=new Vector3(),prev=new Vector3(),maxilla=new Vector3(),other=new Vector3()
+    const head=hunter.meshes.get('Head_1')!
+    const load=prey.skin.impacts.pressure
     let count=0,peak=0,total=0
+    let press=0,lift=0,upper=0
     for(let i=0;i<start+134;i++){
       advance(i)
       hunter.update(w.time)
@@ -93,6 +96,18 @@ test('the strike and pull stay on the near side of the moving triangle',async()=
       prev.copy(jaw)
       if(!rex.grip)continue
       assert.ok(prey.skin.impacts.posedPoint(rex.biteContact!,mark))
+      const deflection=load.displacement.dot(prey.skin.impacts.normal[0])
+      press=Math.min(press,deflection)
+      lift=Math.max(lift,deflection)
+      head.localToWorld(head.getVertexPosition(5291,maxilla))
+      head.localToWorld(head.getVertexPosition(2383,other))
+      upper+=maxilla.lerp(other,.5).distanceTo(mark)
+      if(load.pivot.w){
+        const {x,y,z}=load.pivot
+        assert.equal(load.weight(x,y,z),1)
+        assert.equal(load.weight(x+1.5,y,z),0)
+        assert.ok(load.displacement.length()*Math.sqrt(load.pivot.w)<.21)
+      }
       if(!count){
         const side=(mark.x-b.x)*(rex.x-b.x)+(mark.z-b.z)*(rex.z-b.z)
         assert.ok(side>0)
@@ -102,6 +117,8 @@ test('the strike and pull stay on the near side of the moving triangle',async()=
       count++
     }
     assert.ok(count>=60,'frames with purchase '+count)
+    assert.ok(press<-.02&&lift>.04,'response '+press+' to '+lift)
+    assert.ok(upper/count<.076,'upper teeth to mark '+upper/count)
     assert.ok(total/count<.07,'mean distance to mark '+total/count)
     assert.ok(peak<.37,'large jaw step '+peak)
   }

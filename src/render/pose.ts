@@ -312,6 +312,7 @@ export class Rig {
    * geometry and silhouettes, including the lowest detail levels. */
   dispose(){
     this.root.removeFromParent()
+    this.skin.impacts.pressure.depth.dispose()
     const skeletons=new Set<T.Skeleton>()
     const materials=new Set<T.Material>()
     this.root.traverse(node=>{
@@ -513,7 +514,7 @@ export class Rig {
           neck.rotateX(.079*effort*heave)
           neck.rotateZ((weight*.061+effort*.074)*rock)
           skull.rotateZ((weight*.081+effort*.08)*Math.sin(age*10.4-.94))
-          this.bones.get('Jaw')!.rotateX(weight*(.096+.007*heave)-.025*effort)
+          this.bones.get('Jaw')!.rotateX(weight*(.072+.006*heave)-.013*effort)
         }
       }
       if(a.kind==='trike'&&(a.action==='charge'||a.action==='brace')){
@@ -613,7 +614,20 @@ export class Rig {
     if(!cut||a.biteTarget!==victim.animal.id)return
     const weight=Math.max(a.biteNear?.blend??0,smooth(0,.102,time-cut.time))*(1-smooth(.532,.687,a.progress))
     if(weight<=0||!victim.skin.impacts.posedPoint(cut,desired))return
-    reach(this.bones.get('Jaw_End')!,desired,this.biteChain,weight,.082,12)
+    const jaw=this.bones.get('Jaw_End')!
+    // At full purchase let both rows share the load. The lower jaw pivots
+    // away from the maxilla, so its tip alone would leave the upper teeth
+    // hovering while the animal pulls. Sample both forward crowns.
+    const head=this.meshes.get('Head_1')!
+    head.localToWorld(head.getVertexPosition(5291,tempV))
+    head.localToWorld(head.getVertexPosition(2383,tempV2))
+    tempV.lerp(tempV2,.5)
+    tempV2.setFromMatrixPosition(jaw.matrixWorld).sub(tempV).clampLength(0,.15*a.size)
+    const take=smooth(.008,.093,time-cut.time)
+    desired.addScaledVector(tempV2,.5*take)
+    desired.x+=.016*take*Math.sin(a.yaw)*a.size
+    desired.z+=.016*take*Math.cos(a.yaw)*a.size
+    reach(jaw,desired,this.biteChain,weight,.082,12)
   }
   eye(target:T.Vector3) {
     return target.copy(this.socket).applyMatrix4(this.bones.get('Head')!.matrixWorld)

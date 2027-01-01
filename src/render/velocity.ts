@@ -39,7 +39,13 @@ const comparePose=`
   #include <skinning_vertex>
   vPreviousShift=vec3(0.);
   if(boneRow>=0){
-    #ifdef USE_MORPHTARGETS
+    #ifdef SOFT_CONTACT
+      #ifndef USE_MORPHTARGETS
+        vec3 lastShape=position;
+      #endif
+      lastShape+=displacement(lastPressedAt,lastTravel);
+    #endif
+    #if defined(USE_MORPHTARGETS) || defined(SOFT_CONTACT)
       vec4 lastBind=bindMatrix*vec4(lastShape,1.);
     #else
       vec4 lastBind=skinVertex;

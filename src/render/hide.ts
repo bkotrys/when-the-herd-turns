@@ -476,7 +476,10 @@ export class Skin {
       const zone=name==='Body'?0:name==='Head_1'?1:name==='Face tissue'?2:3
       // Cast from the sun-facing surface of the enclosing body. An
       // exit-depth shadow would let the far side of the skull light a lid.
-      if(zone<2)m.shadowSide=T.FrontSide
+      if(zone<2){
+        m.shadowSide=T.FrontSide
+        this.impacts.pressure.apply(mesh)
+      }
       m.normalScale.multiplyScalar(zone===1?.325:.41)
       m.aoMapIntensity=.86
       m.customProgramCacheKey=()=>zone===2?'soft tissue':zone===3?'wing relief':'skin relief'
@@ -507,6 +510,7 @@ export class Skin {
           vAxis=normal;
           vHeight=(modelMatrix*vec4(transformed,1.)).y;
         `)
+        if(zone<2)this.impacts.pressure.patch(shader)
         const layer=zone===3?'#define WING_LAYER\nuniform sampler2D wingMap;\n':''
         shader.fragmentShader=layer+prelude+shader.fragmentShader
           .replace('#include <metalnessmap_fragment>','float metalnessFactor=0.;')

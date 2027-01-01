@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {clamp,hash,smooth} from '../math.ts'
 import type {Animal,Wound} from '../sim/animal.ts'
+import {TissueLoad} from './tissue-load.ts'
 
 const zero=new T.Vector3()
 const surface=new T.Triangle(),rest=new T.Triangle()
@@ -136,6 +137,7 @@ const style={bite:0,horn:1,rake:2,bruise:3}
 const vector=()=>new T.Vector4(0,0,0,0)
 
 export class Impacts {
+  readonly pressure=new TissueLoad()
   private anchors=new WeakMap<Wound,Anchor|null>()
   readonly center=[vector(),vector(),vector()]
   readonly normal=[vector(),vector(),vector()]
@@ -152,6 +154,7 @@ export class Impacts {
     return true
   }
   update(meshes:Map<string,T.SkinnedMesh>,a:Animal,time:number){
+    this.pressure.clear()
     for(let i=0;i<3;i++){
       const cut=a.wounds[i]
       this.center[i].w=0
@@ -177,6 +180,7 @@ export class Impacts {
       this.normal[i].set(normal.x,normal.y,normal.z,style[cut.type])
       this.tangent[i].set(axis.x,axis.y,axis.z,healing*(.44+.56*cut.severity))
       this.state[i].set(1-smooth(5,47,age),smooth(.19,2.4,age)*Math.sqrt(grade)*cut.severity,slope,seed)
+      if(i===a.wounds.length-1)this.pressure.update(a,cut,anchor,age)
     }
   }
 }

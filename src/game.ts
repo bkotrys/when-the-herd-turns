@@ -325,6 +325,7 @@ export class Game {
     this.terrain.soil.contacts.render(this.renderer,this.lens.camera,this.bodies,this.world)
     this.terrain.soil.morph.begin(this.lens.camera.position)
     this.terrain.frame.render(this.renderer,this.scene,this.lens.camera)
+    for(const rig of this.bodies)if(rig.root.visible)rig.skin.impacts.pressure.remember()
     this.terrain.soil.morph.remember()
     this.terrain.leaves.remember()
   }
