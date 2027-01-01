@@ -4,8 +4,8 @@ import { defineConfig } from 'vite'
 // Image-space passes and atmospheric lighting stay in the browser's cache
 // as scenery and animal rigs change. Keep imports independent of those systems.
 const optics=new Set([
-  'atmosphere','bounce','clouds','cumulus','firmament','fullscreen','insolation',
-  'lighting','penumbra','photometry','radiance','rays','scattering',
+  'atmosphere','bounce','caustics','clouds','cumulus','firmament','fullscreen','insolation',
+  'interface','lighting','penumbra','photometry','radiance','rays','scattering',
   'reprojection','resolve','shutter','surfaces'
 ].map(name=>name+'.ts'))
 

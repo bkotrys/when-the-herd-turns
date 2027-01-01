@@ -15,6 +15,7 @@ import { Discharge } from './lightning.ts'
 import { Airborne } from './rain.ts'
 import { Spindrift } from './spindrift.ts'
 import { stacks } from './stacks.ts'
+import { headlands } from './headlands.ts'
 import { Uplands } from './uplands.ts'
 import { vent } from './vent.ts'
 import { Whitewater } from './whitewater.ts'
@@ -71,7 +72,7 @@ export class Landscape {
     this.debris=new Driftwood(scene,this.sky,world.habitat)
     this.leaves=new Leaves(this.sky,this.soil.prints)
     const flyers=Soaring.prepare(scene).then(group=>{this.soaring=group})
-    const coast=stacks(scene,this.sky).then(arch=>{this.frame.prime(arch);return arch.geometry})
+    const coast=stacks(scene,this.sky).then(arch=>{this.frame.prime(arch);return arch})
     const forest=Promise.all([Forest.prepare(world.habitat),this.leaves.ready]).then(async ([trees])=>{
       this.crops=new Crops(scene,this.leaves)
       this.forest=trees(scene,this.leaves)
@@ -80,10 +81,19 @@ export class Landscape {
       this.understorey=new Groundcover(scene,this.leaves,world.habitat,this.soil)
     })
     this.ready=Promise.all([coast,this.soil.ready,this.sky.ready,this.debris.ready,forest,light,flyers]).then(([rock])=>{
-      this.spindrift=new Spindrift(scene,this.sky,rock)
+      this.spindrift=new Spindrift(scene,this.sky,rock.geometry)
       this.frame.prime(...this.spindrift.plumes)
       this.understorey.addCrags(crags(this.debris.props))
-      this.uplands=new Uplands(scene,this.leaves,this.soil.mountainMap.value!.image.data as Uint8Array,rock)
+      const mountains=this.soil.mountainMap.value!.image.data as Uint8Array
+      this.uplands=new Uplands(scene,this.leaves,mountains,rock.geometry)
+      const depth=new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false})
+      for(const bed of headlands(mountains)){
+        const wall=new T.Mesh(bed,rock.material)
+        wall.name='Coastal cliffs'
+        scene.add(wall)
+        this.frame.prime(wall)
+        this.sky.range.scene.add(new T.Mesh(bed,depth))
+      }
     })
   }
   update(w:World,camera:T.PerspectiveCamera,events:Signal[]=[],following=!w.observer){

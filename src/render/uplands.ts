@@ -42,6 +42,35 @@ export function highGroves(pixels:Uint8Array){
     const base=y+.5*(depth*dx+across*dz)-Math.min(.24*scale,.39*grade+.62*reliefLoss)
     trees.push({x:x+dx*spacing,y:base,z:z+dz*spacing,scale,width,light,tint,yaw})
   }
+  // Wind and spray keep the seaward face bare. Place these shorter
+  // trees near the sampled centres of the outer ring. Do not
+  // displace them towards unsupported overhangs or the edge of a ledge.
+  const shore=random(9952),shift=random(8323)
+  const first=Math.ceil((145-x0)/spacing)
+  for(let j=25;j<h-25;j++)for(let i=first;i<w-24;i++){
+    const x=x0+(i+.5)*spacing,z=z0+(j+.5)*spacing,k=j*w+i
+    const island=x>415
+    if(Math.abs(z)>514||x>798)continue
+    if(!island&&(Math.abs(z)<243||x<267&&Math.abs(z)>264))continue
+    const y=height(k)
+    if(y<3.6||y>122)continue
+    const u=(height(k+1)-height(k-1))/(2*spacing),v=(height(k+w)-height(k-w))/(2*spacing)
+    const grade=Math.hypot(u,v)
+    if(grade>1.17)continue
+    const shelter=.314*noise(.073*x,.089*z,437)+.527*noise(.021*x,.016*z,211)
+      +.196*u+.132*pixels[k*4+3]/255
+    const roof=smooth(3.6,13,y)*(1-smooth(79,125,y))*(1-smooth(.438,1.23,grade))
+    const soil=roof*smooth(-.237,.24,shelter)
+    if(shore()>.784*soil)continue
+    const scale=(island?3.21:5.48)+soil*((island?2.36:3.72)+6.05*shore())
+    const width=.92+.55*shore()
+    const light=clamp(.24+.457*pixels[4*k+2]/255+.215*shore()+.21*shelter,.364,1.02)
+    // Shorten the linear tangent approximation on crumbling edges.
+    const warp=Math.max(Math.abs(height(k-1)+height(k+1)-2*y),Math.abs(height(k-w)+height(k+w)-2*y))
+    const jitter=spacing*.89/(1+warp*.45)
+    const a=(shift()-.5)*jitter,b=(shift()-.5)*jitter
+    trees.push({x:x+a,y:y+u*a+v*b-.316*grade,z:z+b,scale,width,light,tint:shore(),yaw:shore()*TAU})
+  }
   return trees
 }
 
@@ -115,7 +144,7 @@ export class Uplands {
       matrix.setPosition(x,y-.13,z)
       const bark=new T.Color(.633,.587,.567).multiplyScalar(light)
       const needles=new T.Color(.59+.51*colour,.827+.214*colour,.967-.241*colour).multiplyScalar(light)
-      cells.add({x,y,z,matrix,bark,needles,radius:height*.531+1.82,limit:351+height*22})
+      cells.add({x,y,z,matrix,bark,needles,radius:height*.531+1.82,limit:(x>423?527:351)+height*21})
     }
     this.patches=cluster(cells.buckets,(o,b)=>{
       b.min.set(o.x-o.radius,o.y-o.radius,o.z-o.radius)

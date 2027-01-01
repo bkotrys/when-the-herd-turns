@@ -58,6 +58,13 @@ export const rockFace=`
   vec2 dTdx=dFdx(stoneUV),dTdy=dFdy(stoneUV);
   vec2 scarUV=(flatPosition-vec2(${drainage.x}.,${drainage.z}.))/${drainage.side*drainage.spacing}.;
   vec2 dsx=dFdx(scarUV),dsy=dFdy(scarUV);
+  // Salt spray reveals beds of hard stone on the outer cliffs. Trace a
+  // tilted, folded bed and vertical drainage down it in world space so
+  // the faces on opposite sides of a spur meet at the same seam.
+  vec2 bedding=vec2(dot(vGround.xz,vec2(.047,-.043)),
+    .081*vGround.y+.014*vGround.z-.007*vGround.x);
+  vec2 bedDx=dFdx(bedding),bedDy=dFdy(bedding);
+  float headland=smoothstep(164.,269.,vGround.x);
   if(outcropWeight>.001){
     vec3 split=textureGrad(worldNoise,stoneUV*.734,dTdx*.734,dTdy*.734).gba;
     vec4 face=textureGrad(relief,vec3(stoneUV,4.),dTdx,dTdy);
@@ -105,6 +112,23 @@ export const rockFace=`
     float firn=drift*smoothstep(.548,.99,rest+.293*drift);
     vec3 ice=mix(vec3(.335,.426,.524),vec3(.87,.884,.914),.596*incline+.441*split.b);
     mineral=mix(mineral,ice,firn);
+    if(headland>.003){
+      vec2 cut=bedding+vec2(.131*variation+.086*(split.z-.5),.173*variation+.051*(split.x-.5));
+      vec2 stroke=vec2(1.106,2.733);
+      vec3 cleft=textureGrad(worldNoise,cut*stroke,bedDx*stroke,bedDy*stroke).gab;
+      vec2 rill=vec2(1.717,.292);
+      vec2 seep=textureGrad(worldNoise,cut*rill,bedDx*rill,bedDy*rill).ag;
+      float joint=1.-smoothstep(.262,.413,.63*cleft.x+.37*cleft.z+.077*variation);
+      float drip=smoothstep(.382,.657,seep.x+.147*(seep.y-.5)+.19*variation);
+      float fleck=smoothstep(.493,.792,.417*seep.y+.583*cleft.y-.263*variation);
+      vec3 stripe=mix(vec3(.677,.693,.732),vec3(1.201,1.109,.986),smoothstep(.244,.685,cleft.g));
+      stripe*=(1.-joint*.527)*(.761+.398*drip+.219*(cleft.b-.5));
+      vec3 salt=stone*vec3(.811,.796,.733)*(.74+.398*seep.y);
+      vec3 rock=mix(mineral*stripe,salt,fleck*.571*(1.-joint));
+      float cliff=headland*(1.-.91*incline);
+      mineral=mix(mineral,rock,cliff);
+      worldN=normalize(worldN+cliff*vec3(.479*(seep.y-.5),.762*(cleft.g-.5),.397*(cleft.r-.5)));
+    }
     mineral*=mix(.53,1.047,vField.z)*(.71+.31*vRidge.g);
     diffuseColor.rgb=mix(diffuseColor.rgb,mineral,outcropWeight);
     soil.friction=mix(soil.friction,.263+.49*face.b+.18*incline,outcropWeight);

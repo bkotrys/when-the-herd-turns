@@ -2,8 +2,8 @@ import type {Section} from './landform.ts'
 import {clamp} from '../math.ts'
 
 // Three metres per texel over the catchment, including the volcano and
-// the far rim. Heights use two linearly filterable bytes at 1/128 metre.
-export const catchment={x:-1056,z:-960,width:512,height:640,spacing:3}
+// the first offshore islands. Heights use two linearly filterable bytes at 1/128 metre.
+export const catchment={x:-1056,z:-960,width:640,height:640,spacing:3}
 
 function raster(tiles:Section[]){
   const {x:x0,z:z0,width,height,spacing}=catchment
