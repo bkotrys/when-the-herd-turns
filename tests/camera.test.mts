@@ -300,3 +300,38 @@ test('running down from the opening view puts the braced defender inside the sel
     }
   }
 })
+
+test('a climb opens the horizon, keeps manual looks responsive and returns to a downward dive',async()=>{
+  const w=new World(),lens=new CameraRig(),v=new Vector3()
+  for(let i=0;i<15;i++)w.tick(neutral())
+  assert.ok(w.select('ptera'))
+  const a=w.playerAnimal,c=lens.camera
+  const mesh=await readRig('pteranodon')
+  const rig=new Rig({scene:mesh.scene,clips:new Map(mesh.animations.map(clip=>[clip.name,clip])),speeds:new Map()},a)
+  lens.resize(1920,1080)
+  let previous=0
+  for(let i=16;i<725;i++){
+    w.tick({...neutral(),climb:i<460?1:i<620?0:-1})
+    rig.update(w.time)
+    lens.update(w,rig,step)
+    const pitch=Math.asin(c.getWorldDirection(v).y)
+    if(i>40)assert.ok(Math.abs(pitch-previous)<.7*step,'abrupt height change at '+i)
+    previous=pitch
+    v.set(a.x,a.y+a.species.chest,a.z).project(c)
+    assert.ok(Math.abs(v.x)<.24&&Math.abs(v.y)<.46,'lost sight of the flyer at '+i)
+    if(i>=160&&i<=445)assert.ok(pitch>-.13&&pitch<-.04,'no horizon at '+i)
+    if(i>=515&&i<=615)assert.ok(pitch>-.22&&pitch<-.12,'too steep during a glide at '+i)
+    if(i>=695)assert.ok(pitch<-.34,'lost the dive path at '+i)
+    if(i===240||i===600){
+      let last=0
+      for(let j=0;j<=32;j++){
+        lens.pitch=j*.02
+        lens.update(w,rig,0)
+        const angle=Math.asin(c.getWorldDirection(v).y)
+        if(j)assert.ok((angle-last)/.02>.48,'dead zone when looking up at '+lens.pitch)
+        last=angle
+      }
+      lens.pitch=0
+    }
+  }
+})

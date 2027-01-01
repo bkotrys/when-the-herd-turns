@@ -74,6 +74,7 @@ export class CameraRig {
   watchRear=0
   watchFish=0
   private bankView=new CameraSpring()
+  private climbView=new CameraSpring()
   private bankSide=0
   private bankReach=0
   private bankYaw=0
@@ -227,6 +228,7 @@ export class CameraRig {
       this.watchRear=0
       this.watchFish=0
       this.bankView.reset()
+      this.climbView.reset()
       this.bankOffset=this.bankSide=0
       this.watchStrike.reset()
       this.duel.reset()
@@ -481,7 +483,20 @@ export class CameraRig {
       // Respect close inspections, wide views and deliberate vertical looks.
       const cluster=gathered*smooth(.6,.96,zoom)*(1-smooth(1.38,2.3,zoom))*(1-smooth(.59,1.05,Math.abs(this.pitch)))
       const room=cluster*(1-group)
-      const k=a.air?1.38:1
+      // Keep the approach to a shoal visible at low altitude. With
+      // room to glide, fall back a little and look out across the divide.
+      // Smooth clearance over cliffs, with a quicker return on descent.
+      const pilot=a.air&&!w.observer&&!this.reduced
+      const soaring=pilot&&a.action!=='fish'&&a.action!=='land'&&a.catchId<0
+      const high=soaring?smooth(5.83,15.2,a.clearance):0
+      const attitude=(.84+.289*smooth(0,5.61,a.vertical))*(1-smooth(1.9,6.48,-a.vertical))
+      // A broader fade than the combat camera keeps a manual pitch
+      // sweep responsive while the animal is gaining height.
+      const level=this.climbView.approach(high*attitude,4.76,6.61,dt)
+      const cruise=pilot?level*(1-smooth(.118,1.21,Math.abs(this.yaw)))*
+        (1-smooth(.045,.892,Math.abs(this.pitch)))*(1-a.focus)*
+        smooth(.58,.93,zoom)*(1-smooth(1.75,3.21,zoom)):0
+      const k=a.air?1.38+.347*cruise:1
       const dive=dipWeight(a)
       const holding=a.catchId>=0
       const extension=a.eating?1:tending>0?tending:a.fighting||a.action==='brace'?.57:holding?.35:dive*.25
@@ -523,7 +538,7 @@ export class CameraRig {
       const relative=(rise-Math.min(a.species.chest*1.03,rise*.89))*f
       const orbit=clamp(-pitch+.31,-.93,1.4)
       let y=this.lastAltitude+rise*f+(zoom-1)*f*dist*.45+pull*(Math.sin(orbit)-.305)
-      if(a.air)y+=1.46+dive*.523-.316*tossHead(a)
+      if(a.air)y+=1.46+dive*.523-.316*tossHead(a)-1.213*cruise
       y+=(jump*.53+.25*listening+rear*1.07)*f
       if(a.kind==='ptera'&&a.action==='land')y+=.48
       const graze=a.species.diet==='fern'&&a.kind!=='trike'?recompose:0
@@ -666,7 +681,7 @@ export class CameraRig {
       fov-=duel*(5.08-shield*2.7)
       fov+=third*(1.92+defiance*4.38)+group*4.21+circle*4.13
       pitch-=group*.114
-      if(a.air)pitch-=.139*dive+.122*a.focus
+      if(a.air)pitch+=.125*cruise-.139*dive-.122*a.focus
       else if(a.kind==='raptor')pitch-=.117*recompose*(1-profile)
       else pitch-=.128*graze*(1-profile)
       // When the boom retracts as it climbs, the head can leave the
