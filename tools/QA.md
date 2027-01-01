@@ -103,6 +103,8 @@ MBPS=22 node tools/hunt.mjs pursuit --scent --record
 MBPS=22 node tools/stand.mjs family --record
 MBPS=22 node tools/hunt.mjs pull --record
 MBPS=22 node tools/hunt.mjs pass --pass --record
+MBPS=22 node tools/bank.mjs stand --record
+MBPS=22 node tools/bank.mjs flee --escape --record
 ```
 
 The recorder saves the live WebGL canvas and stereo game mix to `captures/` using the browser's MP4 or WebM encoder. It leaves the microphone off. The HTML controls, Q indicator and H guide appear in the game but are outside the canvas stream. Remove `--record` from a `hunt.mjs` command to inspect individual screenshots with the controls. The exact timing of the inputs can change the animals’ responses.

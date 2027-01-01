@@ -188,7 +188,9 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const spec=a.species, factor=a.speedFactor
   const fraction=Math.min(1,Math.abs(a.speed)/(spec.run*factor))
   const power=input.run&&!a.exhausted&&a.stamina>.025
-  const careful=input.creep||input.focus
+  // Keep the bank in sight on a swimming escape without throttling
+  // the sprint to a stalk.
+  const careful=input.creep||input.focus&&!(power&&a.kind==='spino')
   const resting=a.eating||a.action==='brace'||a.kind==='spino'&&a.action==='fish'&&a.progress<.657
   const charging=a.action==='charge'
   const hurt=(1-.32*smooth(.28,.92,a.wound))*(1-.213*a.weakness)*(1-.108*favor(a))
@@ -201,7 +203,8 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const follow=trail&&input.focus&&input.thrust>0&&!input.steer&&!input.orbit&&!a.fighting
   const browse=a.branch&&input.focus&&input.thrust>0&&!input.steer&&!input.orbit&&!resting&&!a.fighting?a.branch:undefined
   const course=passBody(w.animals,a,input,a.id===w.player&&!w.observer&&!resting)
-  const aim=course??(browse?Math.atan2(browse.point.x-a.x,browse.point.z-a.z):
+  const counter=a.counter&&!input.steer&&!input.orbit
+  const aim=counter?Math.atan2(a.memory.x-a.x,a.memory.z-a.z):course??(browse?Math.atan2(browse.point.x-a.x,browse.point.z-a.z):
     follow?a.yaw+clamp(angle(Math.atan2(trail.x-a.x,trail.z-a.z)-a.yaw),-.31,.31):undefined)
   let steer=aim!=null?clamp(angle(aim-a.yaw)*3.1,-rate,rate):input.steer*rate
   if(a.strainX||a.strainZ)steer*=1-.615*Math.hypot(a.strainX,a.strainZ)
@@ -213,7 +216,7 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   }
   // Once the shoulders catch, take a step around the other animal.
   // Explicit steering, backing out or planting the feet always wins.
-  if(input.thrust>0&&!input.steer&&!a.air&&!resting&&!a.fighting&&a.detour?.id!==a.blockedBy&&a.pressure>.075){
+  if(input.thrust>0&&!input.steer&&!a.air&&!counter&&!resting&&!a.fighting&&a.detour?.id!==a.blockedBy&&a.pressure>.075){
     const round=smooth(.075,.29,a.pressure)
     steer=mix(steer,a.passSide*rate*.94,round)
   }

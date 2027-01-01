@@ -6,7 +6,7 @@ import { diveDuration, fish, swallow } from './fishing.ts'
 import { Animal, type Aim, type Control, type Injury } from './animal.ts'
 import { angle, approach, bearing, clamp, distance, mix, smooth } from '../math.ts'
 import { body, strikePoint, tailPoint, type Volume } from './anatomy.ts'
-import { plunge, snap } from './shore.ts'
+import { counterReady, liftSnout, plunge, riverDanger, slash, snap } from './shore.ts'
 import { armoured, tips } from './tails.ts'
 import { biteEntry, catchHide, releaseBite } from './bite.ts'
 import { feed, startEating } from './feeding.ts'
@@ -41,8 +41,11 @@ export function startAttack(w:World,a:Animal,hold=false){
         if(b===a||!b.alive||b.air||d>near||Math.abs(angle(bearing(a,b)-a.yaw))>.49)continue
         if(w.habitat.blocked(a,a.eye,b,b.eye))continue
         near=d
+        // A low shoulder fits between the open jaws. A deep chest can
+        // meet the bridge of the upper snout first, checking the lunge.
+        a.biteHigh=smooth(2.25,3.12,b.species.chest*b.size/a.size)
         const height=b.y+b.species.chest*b.size-a.y
-        a.dip=clamp(2.42-height/a.size+Math.sin(a.pitch)*4.8,0,1.59)
+        a.dip=clamp(2.42-height/a.size+Math.sin(a.pitch)*4.8-.876*a.biteHigh,-.876*a.biteHigh,1.59)
         const sine=Math.sin(bearing(a,b)-a.yaw)
         const side=sine*d/a.size
         a.biteSide=clamp(side*.84,-.63,.63)*(1-smooth(.18,.455,Math.abs(sine)))
@@ -63,9 +66,13 @@ export function startAttack(w:World,a:Animal,hold=false){
     case 'anky': a.do(hold?'brace':'sweep',hold?5:1.89);break
     case 'stego': a.do('sweep',1.635);break
     case 'spino':
-      if(a.catchId>=0||plunge(w,a))return
-      a.do('slash',1.936)
-      break
+      if(riverDanger(w,a)){
+        if(!counterReady(w,a)){
+          a.counter=hold
+          return
+        }
+      }else if(a.catchId>=0||plunge(w,a))return
+      return slash(w,a)
     case 'ptera':
       if(a.catchId>=0)return
       if(!a.air){startEating(w,a,'food');return}
@@ -117,6 +124,12 @@ export function controls(w:World,a:Animal,c:Control,dt=1/60){
   // Taking over an animal preserves its pose. The first deliberate step
   // can leave an inherited stance without waiting out an AI action timer.
   const step=!!(c.thrust||c.steer)
+  const rival=riverDanger(w,a)
+  if(a.kind==='spino'&&(c.thrust<-.25||step&&c.run||rival&&(c.pressed||step)))liftSnout(w,a)
+  if(a.counter){
+    if(!rival||!c.primary||c.use||c.call||c.thrust<-.25||c.run&&step)a.counter=false
+    else if(counterReady(w,a))slash(w,a)
+  }
   // A backward step cancels the planted stance even if the player
   // releases the attack on the same tick. The second press is deliberate.
   const back=a.heldGuard&&c.thrust<-.25
@@ -134,7 +147,7 @@ export function controls(w:World,a:Animal,c:Control,dt=1/60){
   }else if(c.pressed||a.queued&&a.canAct){
     const guard=(a.kind==='trike'||a.kind==='anky')&&(c.pressed||c.primary)
     a.queued=false
-    startAttack(w,a,guard||a.kind==='rex'&&c.primary)
+    startAttack(w,a,guard||(a.kind==='rex'||a.kind==='spino')&&c.primary)
   }
   if(a.action==='bite'){
     if(!c.primary)releaseBite(a)
@@ -203,7 +216,7 @@ function findContact(w:World,a:Animal,p:Aim,pointRadius:number,ignoreSpecies=fal
     // The lower jaw can catch small prey and the rim of a lowered frill
     // earlier in the stroke. Don't let a wide-open mouth wound a flank.
     const broad=a.action==='bite'&&shoulderBite(w,a,other)
-    if(preview&&!broad||!preview&&broad&&a.progress<.472)continue
+    if(preview&&!broad&&a.biteHigh===0||!preview&&broad&&a.progress<.472)continue
     for(const center of body(other,attackSurface)){
       const radius=center.r
       const d=dist3(p,center)
@@ -284,6 +297,7 @@ function knock(a:Animal,from:Aim,amount:number){
 function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) {
   if(w.peaceful||!victim.alive)return
   victim.queued=false
+  if(victim.kind==='spino'&&victim.action==='fish')liftSnout(w,victim)
   if(victim.action==='bite')releaseBite(victim)
   victim.vitality=clamp(victim.vitality-damage/(victim.species.health*victim.size**1.85))
   victim.wound=clamp(victim.wound+damage/victim.species.health)
@@ -312,12 +326,12 @@ function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) 
   })
   if(victim.wounds.length>3)victim.wounds.shift()
   victim.alert=1
-  if(victim.kind==='rex'&&(attacker.kind==='trike'||armoured(attacker))){
+  if(victim.kind==='rex'&&(attacker.kind==='trike'||armoured(attacker)||attacker.action==='slash')){
     victim.caution=w.time+(attacker.action==='charge'?5.8:3.26)
     victim.exposed=0
     victim.avoidHerd=attacker.herd
     victim.avoidUntil=w.time+(victim.vitality<.746?67:6.72)
-    if(attacker.action==='charge'||attacker.action==='brace'||attacker.action==='sweep'){
+    if(attacker.action==='charge'||attacker.action==='brace'||attacker.action==='sweep'||attacker.action==='slash'){
       // A timely defensive hit interrupts an uncompleted bite. Keep the
       // retreating animation instead of cutting straight to idle.
       if(victim.action==='bite')victim.hit=true

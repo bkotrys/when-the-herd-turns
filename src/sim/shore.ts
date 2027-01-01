@@ -6,6 +6,7 @@ import {angle,bearing,clamp,damp,distance} from '../math.ts'
 import {ground,surface} from '../terrain.ts'
 import {startEating} from './feeding.ts'
 import {seek} from './family.ts'
+import {perceived,remember} from './senses.ts'
 
 // As the animal wades in, a shallower downward angle puts the tips of the
 // jaws further from the hips. All distances below are in metres.
@@ -29,7 +30,7 @@ export function shoalBelow(w:World,a:Animal){
 /** Choose a trajectory at the start of the plunge. The fish keep moving,
  * and a late change of course or a noisy rush can spoil the catch. */
 export function plunge(w:World,a:Animal){
-  if(!a.canAct||a.catchId>=0||w.peaceful||!shoalBelow(w,a))return false
+  if(!a.canAct||a.catchId>=0||w.peaceful||!shoalBelow(w,a)||riverDanger(w,a))return false
   const reach=snoutReach(a)
   const from=a.at(reach)
   const lead=clamp(.142*a.speed,-.27,.61)
@@ -108,26 +109,87 @@ export function snap(w:World,a:Animal,dt:number){
   }
 }
 
+/** A rush on the bank is subject to the same wind, storm noise and
+ * sight lines as a hunt. React to closing footsteps, not every passing rex. */
+export function listenOnBank(w:World,a:Animal){
+  let nearest=18.4,candidate:Animal|undefined
+  for(const b of w.animals){
+    if(b.kind!=='rex'||!b.alive)continue
+    const d=distance(a,b)
+    if(d>nearest)continue
+    const toward=Math.cos(bearing(b,a)-b.yaw)
+    if(d>8.3&&(toward<.486||b.speed<1.27&&b.action!=='bite'))continue
+    if(!perceived(w,a,b,d))continue
+    candidate=b
+    nearest=d
+  }
+  if(!candidate)return
+  if(!riverDanger(w,a)||candidate.id!==a.interest){
+    a.thinkAt=w.time
+    w.emit(a,'breath',.754)
+  }
+  remember(w,a,candidate)
+  a.alert=Math.max(a.alert,.771)
+}
+
+// Neither the lens nor the animal can keep tracking a hidden attacker.
+export function riverDanger(w:World,a:Animal){
+  if(a.kind!=='spino'||a.alert<.31||w.peaceful||w.time-a.seenAt>2.14)return
+  const b=w.animals[a.interest]
+  if(b?.kind==='rex'&&b.alive&&distance(a,a.memory)<19.6)return a.memory
+}
+
+export function liftSnout(w:World,a:Animal){
+  if(a.action!=='fish'&&a.action!=='drink')return
+  // The fish can still wriggle free up to the start of the swallow.
+  // Resume the same fish at its spot in the shoal, with no food credit.
+  if(a.catchId>=0&&a.catchAge<1.26){
+    const f=w.shoals.byId.get(a.catchId)
+    if(f){
+      f.amount=1
+      f.startle=1
+      w.emit(a,'splash',.44,{x:f.x,y:surface(f.x,f.z,w.time,w.weather.flood),z:f.z})
+    }
+    a.catchId=-1
+  }
+  a.unplantAt=w.time
+  a.chaseFish=-1
+  a.do('none',0)
+}
+
+export function counterReady(w:World,a:Animal){
+  if(!a.canAct||a.stamina<.045||w.time-a.seenAt>.32)return false
+  const target=w.animals[a.interest]
+  const facing=angle(bearing(a.memory,a)-target.yaw)
+  const approach=clamp(Math.cos(facing)*target.speed,0,4)
+  // Lead the first swing by the time the wrist takes to come down. No
+  // change to the actual reach or to the collision tests on either claw.
+  return distance(a,a.memory)<4.12*a.size+1.79*target.radius+approach*.46&&
+    Math.abs(angle(bearing(a,a.memory)-a.yaw))<.46
+}
+
+export function slash(w:World,a:Animal){
+  a.do('slash',1.936)
+  a.stamina=clamp(a.stamina-.09)
+  a.chaseFish=-1
+  w.emit(a,'lunge',.54)
+}
+
 /** Wait in quiet water until a fish is close. An escape splits the school,
  * so there is a reason to hold still or drift to a second fishing spot. */
 export function riverHunter(w:World,a:Animal){
+  const rival=riverDanger(w,a)
+  if(rival){
+    liftSnout(w,a)
+    a.behavior='defend'
+    seek(a,rival,0)
+    if(counterReady(w,a))slash(w,a)
+    return
+  }
   if(a.action==='fish'||a.catchId>=0){
     a.behavior='feed'
     a.drive=0
     return
-  }
-  if(a.alert>.31&&!w.peaceful){
-    const from=w.animals[a.interest]
-    if(from?.alive&&distance(a,from)<11.6){
-      a.behavior='defend'
-      seek(a,from,0)
-      if(!shoalBelow(w,a)&&a.canAct&&distance(a,from)<6.13&&Math.abs(angle(bearing(a,from)-a.yaw))<.61){
-        a.do('slash',1.936)
-        a.stamina=clamp(a.stamina-.09)
-        w.emit(a,'lunge',.54)
-      }
-      return
-    }
   }
   if(a.thirst>.691&&a.hunger<.476&&!w.peaceful&&startEating(w,a,'water')){
     a.behavior='drink'

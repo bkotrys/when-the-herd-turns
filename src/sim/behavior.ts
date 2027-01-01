@@ -1,6 +1,6 @@
 import { answer, crossing, front, receiveWarning, regroup, seek, separated, shield, warn } from './family.ts'
 import { armoured } from './tails.ts'
-import { riverHunter } from './shore.ts'
+import { riverDanger, riverHunter } from './shore.ts'
 import { investigate } from './tracking.ts'
 import { fallBack, intervene } from './rescue.ts'
 import { closeRanks, faceLine, tryFlank } from './stand.ts'
@@ -11,29 +11,10 @@ import { ground } from '../terrain.ts'
 import { call, releaseCharge, startAttack } from './actions.ts'
 import { type Animal, type Control, neutral } from './animal.ts'
 import { compatible, startEating } from './feeding.ts'
-import { cover, type Food } from './habitat.ts'
+import type { Food } from './habitat.ts'
+import { perceived, remember, visible } from './senses.ts'
 import type { World } from './world.ts'
 
-function visible(w:World,observer:Animal,other:Animal) {
-  const d=distance(observer,other)
-  if(d>57 || (d>5 && Math.abs(angle(bearing(observer,other)-observer.yaw))>2.04))return false
-  if(other.kind==='raptor'&&d>9&&other.motion<1.6&&cover(other.x,other.z)>.52)return false
-  return !w.habitat.blocked(observer,observer.eye,other,other.eye*.55+other.y*.45)
-}
-
-function perceived(w:World,a:Animal,b:Animal,d:number) {
-  const smell=((a.x-b.x)*w.weather.windX+(a.z-b.z)*w.weather.windZ)/Math.max(d,.01)
-  if(smell>.8 && d<(a.species.diet==='meat'?23:11)*(1-w.weather.rain*.48))return true
-  const loudness=b.noise*Math.min(1.3,Math.sqrt(b.radius))*Math.max(.24,1-w.weather.rain*.56-w.weather.thunder*.71)
-  if(d<3+36*loudness) return true
-  return visible(w,a,b)
-}
-function remember(w:World,a:Animal,b:Animal){
-  a.interest=b.id
-  a.memory.x=b.x
-  a.memory.z=b.z
-  a.seenAt=w.time
-}
 function nearFood(w:World,a:Animal,radius:number) {
   let nearest:Food|undefined
   let best=Infinity
@@ -363,7 +344,7 @@ function herd(w:World,a:Animal) {
 }
 
 function think(w:World,a:Animal){
-  if(a.eating||a.bornAt>=0&&w.time-a.bornAt<2.1) {
+  if(a.eating&&!riverDanger(w,a)||a.bornAt>=0&&w.time-a.bornAt<2.1) {
     a.drive=0
     return
   }
@@ -391,7 +372,7 @@ export function brain(w:World,a:Animal,dt:number):Control {
     if(!a.air&&(a.stuck>.08||a.nextTurn>0||a.drive>1.2)){
       a.thinkAt=Math.min(a.thinkAt,w.time+.223)
     }
-    if(a.kind==='spino'&&a.chaseFish>=0)a.thinkAt=Math.min(a.thinkAt,w.time+.144)
+    if(a.kind==='spino'&&(a.chaseFish>=0||a.behavior==='defend'))a.thinkAt=Math.min(a.thinkAt,w.time+.144)
     if(a.air){
       clearance(w,a)
       a.thinkAt=Math.min(a.thinkAt,w.time+(a.behavior==='pursue'?.082:.266))

@@ -8,6 +8,7 @@ import { feather } from './plumage.ts'
 import { Silhouette } from './silhouette.ts'
 import { Runoff } from './runoff.ts'
 import { prepareMuscles, loadMuscles } from './muscle.ts'
+import { Muzzle } from './muzzle.ts'
 import { Skin } from './hide.ts'
 import { locate, posedPoint, type Anchor } from './impact.ts'
 import { favor } from '../sim/condition.ts'
@@ -266,6 +267,8 @@ export class Rig {
   bank:Map<string,Sequence>
   chain:T.Bone[]
   private biteChain:T.Bone[]
+  private muzzle?:Muzzle
+  private pullChain:T.Bone[]=[]
   muscles?:number[]
   bill?:T.Bone
   horns?:T.Bone
@@ -323,6 +326,7 @@ export class Rig {
     // Let the trunk lean into a difficult grip, keeping the pelvis and
     // both hindlimbs outside the solver. No bone needs to stretch.
     this.biteChain=a.kind==='rex'?[...this.chain,...this.list.filter(b=>/^Spine\d/.test(b.name)).reverse()]:[]
+    if(a.kind==='rex')this.pullChain=this.biteChain.slice(1)
     if(a.kind==='ptera'||a.kind==='spino'){
       this.bill=new T.Bone()
       bones.get('Head')!.add(this.bill)
@@ -405,7 +409,7 @@ export class Rig {
       const weight=a.pivot?.159+.057*smooth(.06,.68,a.motion/a.species.walk):1
       this.striding+=(weight-this.striding)*(1-Math.exp(-15*dt))
       const trunk=(phase+a.bodyLead+1)%1
-      const tail=1-.978*smooth(.28,.92,Math.abs(a.tailBend))
+      const tail=1-.978*Math.max(smooth(.28,.92,Math.abs(a.tailCurve)),a.tailQuiet)
       sample(bones,this.bank.get('Walk')!,phase,a.walk*(1-.789*a.swim),this.striding,trunk,tail)
       const run=this.bank.get('Run')??this.bank.get('Trot')
       if(run)sample(bones,run,phase,a.gait*a.walk*(1-a.swim),1,trunk,tail)
@@ -535,7 +539,7 @@ export class Rig {
       }
       const drift=a.tailLag
       const swing=a.action==='sweep'?1-active:1
-      const bend=a.tailBend*swing
+      const bend=a.tailCurve*swing
       const natural=1-.896*Math.abs(bend)
       for(let i=1;i<=5;i++){
         const tail=this.bones.get('Tail'+i)
@@ -564,6 +568,14 @@ export class Rig {
       else if(a.action==='fish'&&!air)this.bones.get('Neck1')!.rotateX(.56*active)
       if(a.action==='bite'&&a.kind==='rex'){
         this.bones.get('Spine1')!.rotateX((.19+.23*a.dip)*active)
+        // The clip carries the pelvis over half a metre past the planted
+        // foot. A near flank checks that advance while the knee can flex.
+        if(a.biteHigh>0){
+          const hip=this.bones.get('Hips')!
+          const forward=Math.max(0,hip.position.z+.358)
+          const give=a.biteContact?1-smooth(.008,.181,time-a.struckAt):1
+          hip.position.z-=forward*.78*active*a.biteHigh*give
+        }
         // Keep the open mandible above the shoulder of a tall adversary
         // until the bite comes down. Low attacks stay near the ground.
         const lift=smooth(.016,.194,actionTime)*(1-smooth(.317,.433,actionTime))*
@@ -699,13 +711,29 @@ export class Rig {
     }
     this.skin.impacts.update(this.meshes,a,time)
   }
+  clearSnout(actors:Rig[],time:number){
+    const a=this.animal
+    if(a.kind!=='rex'||!a.alive||a.eating||a.action==='die')return
+    const muzzle=this.muzzle??=new Muzzle(this.meshes.get('Body')!.skeleton)
+    if(muzzle.clear(this,actors,time,desired)){
+      const head=this.bones.get('Head')!
+      head.getWorldQuaternion(muzzle.orientation)
+      reach(head,desired,this.pullChain,1,.056,8)
+      head.parent!.getWorldQuaternion(tempQ)
+      const rest=tempQ.invert().multiply(muzzle.orientation)
+      head.quaternion.rotateTowards(rest,.379)
+      head.updateMatrixWorld(true)
+    }
+    if(!a.biteContact)muzzle.finish(this,time,this.biteChain)
+  }
   // Both animals must already have been posed, including recoil and foot IK.
   // Jaw_End lies between the tips of the first paired maxillary teeth when
   // closed. Keep it at the same skin coordinates through the entire pull.
   pinBite(victim:Rig,time:number){
     const a=this.animal,cut=a.biteContact
     if(!cut||a.biteTarget!==victim.animal.id)return
-    const weight=Math.max(a.biteNear?.blend??0,smooth(0,.102,time-cut.time))*(1-smooth(.532,.687,a.progress))
+    const meet=1-.217*a.biteHigh*(1-smooth(0,.048,time-cut.time))
+    const weight=meet*Math.max(a.biteNear?.blend??0,smooth(0,.102,time-cut.time))*(1-smooth(.532,.687,a.progress))
     if(weight<=0||!victim.skin.impacts.posedPoint(cut,desired))return
     const jaw=this.bones.get('Jaw_End')!
     // At full purchase let both rows share the load. The lower jaw pivots
@@ -721,6 +749,7 @@ export class Rig {
     desired.x+=.016*take*Math.sin(a.yaw)*a.size
     desired.z+=.016*take*Math.cos(a.yaw)*a.size
     reach(jaw,desired,this.biteChain,weight,.082,12)
+    this.muzzle?.finish(this,time,this.biteChain)
   }
   // A food source is a broad reach test. Locate the rib on the rolled
   // body once per mouthful, then track the same triangle as it deforms.

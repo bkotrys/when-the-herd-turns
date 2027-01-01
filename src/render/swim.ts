@@ -37,7 +37,7 @@ export function paddle(a:Animal,bones:Map<string,Bone>){
     }
   }
   // Travelling lateral wave from the tail base to the expanded paddle.
-  const ample=1-.91*Math.abs(a.tailBend)
+  const ample=1-.91*Math.abs(a.tailCurve)
   for(let i=1;i<=5;i++){
     const bone=bones.get('Tail'+i)
     if(!bone)continue

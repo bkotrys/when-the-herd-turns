@@ -1,5 +1,6 @@
 import type { World } from './world.ts'
 import type { Animal } from './animal.ts'
+import { passTail } from './passing.ts'
 import { angle, approach, clamp, damp, mix, smooth } from '../math.ts'
 
 // Distance to the first flexible vertebra in the model's rest pose.
@@ -10,8 +11,9 @@ export function trailing(w:World,a:Animal,dt:number){
   const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
   const span=a.species.tail*a.size
   const pivot=root[a.kind]*a.size
+  passTail(w,a,dt,pivot,span)
   const chest=a.species.chest*a.size,r=a.radius
-  let bend=0,shift=0,obstacle=-1,resist=0,curl=0,lift=0
+  let bend=0,shift=0,obstacle=-1,resist=0,curl=0,lift=0,room=1
   const x=a.x-s*span*.54,z=a.z-c*span*.54
   w.habitat.solid.near(x,z,span*.53+r+2.25,tree=>{
     if(tree.type==='log'||tree.type==='stump'||tree.type==='boulder')return
@@ -22,6 +24,13 @@ export function trailing(w:World,a:Animal,dt:number){
     const free=Math.max(0,rear-pivot)
     const t=clamp(free/(span-pivot))
     const local=dx*c-dz*s
+    // Reserve room for a trunk that is about to cross a swinging tail,
+    // before a nearby moving body can fold the tip towards the bark.
+    if(a.tailSlip*local<0){
+      const next=local+rear*a.yawRate*.498
+      const clear=next*local<0?0:Math.min(Math.abs(next),Math.abs(local))
+      room=Math.min(room,smooth(.897*r,2.1*r,clear-tree.r-.55*free*Math.abs(a.tailSlip)))
+    }
     // The longer distal section can also pass over a sapling. Anticipate
     // a sweep from the angular rate, then lower the tip after clearance.
     // A tall trunk still requires a sideways bend or a physical sidestep.
@@ -96,6 +105,9 @@ export function trailing(w:World,a:Animal,dt:number){
   const target=damp(a.tailBend,bend,pressing?16:6.1,dt)
   const giant=a.kind==='brachio'
   a.tailBend=approach(a.tailBend,target,dt*(giant?(pressing?2.16:1.26):pressing?3.04:2.26))
+  const flexible=room*(1-smooth(.005,.51,Math.abs(a.tailBend)))
+  const desired=clamp(a.tailBend+flexible*a.tailSlip,-1,1)
+  a.tailCurve=approach(a.tailCurve,desired,dt*(giant?2.16:3.04))
   if(giant||a.kind==='para')a.tailCurl=damp(a.tailCurl,curl,curl>a.tailCurl?8.2:2.54,dt)
   if(giant){
     const raising=lift>a.tailLift

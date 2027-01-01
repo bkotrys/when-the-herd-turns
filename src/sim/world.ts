@@ -14,6 +14,7 @@ import type { Kind } from './species.ts'
 import { Broods, grow } from './broods.ts'
 import { Burrows } from './burrows.ts'
 import { Trails } from './trails.ts'
+import { listenOnBank, riverDanger } from './shore.ts'
 import { Shoals } from './shoals.ts'
 import { Seasons, protection } from './seasons.ts'
 import { leaveTrace, sighting, spoor } from './tracking.ts'
@@ -166,6 +167,7 @@ export class World {
     const a=this.playerAnimal
     a.queued=false
     a.heldGuard=false
+    a.counter=false
     a.stopTracking()
     releaseBite(a)
     if(a.alive){
@@ -248,6 +250,7 @@ export class World {
     if(this.peaceful){
       for(const a of this.animals) {
         a.queued=false
+        a.counter=false
         a.alert=0
         a.alarmAt=-100
         a.warning=null
@@ -345,12 +348,16 @@ export class World {
       }
       if(a.bornAt>=0)grow(a,this.time)
       const human=a.id===this.player&&!this.observer
+      if(a.kind==='spino'&&!this.peaceful&&(this.ticks+a.id)%5===0)listenOnBank(this,a)
       const input=human?c:brain(this,a,dt)
       if(human)controls(this,a,c,dt)
       condition(this,a,human,dt)
       if(!a.alive)continue
       a.focus=damp(a.focus,input.focus?1:0,6.6,dt)
-      if(human&&a.kind==='brachio'&&input.focus){
+      const bank=riverDanger(this,a)
+      if(bank){
+        a.scentTarget=null
+      }else if(human&&a.kind==='brachio'&&input.focus){
         if(!a.scentTarget||this.ticks%6===0||a.branch&&this.habitat.food[a.branch.id].amount<1){
           a.branch=findBranch(this,a)
           a.scentTarget=a.branch?.point??this.closestScent(a)
@@ -367,10 +374,10 @@ export class World {
       advanceAction(this,a,dt)
       if(!a.alive)continue
       move(this,a,input,dt)
-      const azimuth=a.scentTarget?Math.atan2(a.scentTarget.x-a.x,a.scentTarget.z-a.z):
+      const azimuth=bank?Math.atan2(a.memory.x-a.x,a.memory.z-a.z):a.scentTarget?Math.atan2(a.scentTarget.x-a.x,a.scentTarget.z-a.z):
         a.kind==='rex'&&a.behavior==='circle'?Math.atan2(a.memory.x-a.x,a.memory.z-a.z):
         a.id===1&&a.crossing&&a.behavior==='watch'&&this.animals[2]?.alive?Math.atan2(this.animals[2].x-a.x,this.animals[2].z-a.z):a.glance
-      a.look=damp(a.look,human&&!input.focus?0:clamp(angle(azimuth-a.yaw),-.74,.74),3.35,dt)
+      a.look=damp(a.look,human&&!input.focus&&!bank?0:clamp(angle(azimuth-a.yaw),-.74,.74),3.35,dt)
       a.posture=damp(a.posture,input.creep?1:0,4.65,dt)
       const quiet=!human&&!a.air&&a.action==='none'&&a.drive===0&&a.alert<.14
       const rest=quiet&&(a.behavior==='shelter'||a.behavior==='rest')

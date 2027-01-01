@@ -60,7 +60,7 @@ const shapes:Record<Kind,Volume[]>={
 }
 
 const limit=12
-class Part {
+export class Part {
   local=new T.Vector3()
   center=new T.Vector3()
   bone:T.Bone

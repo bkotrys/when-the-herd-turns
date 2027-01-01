@@ -89,6 +89,10 @@ export class Animal implements Aim {
   yawRate=0
   tailLag=0
   tailBend=0
+  tailSlip=0
+  tailQuiet=0
+  tailNeighbour=-1
+  tailCurve=0
   tailCurl=0
   tailLift=0
   trunk=-1
@@ -181,6 +185,7 @@ export class Animal implements Aim {
   dip=0
   biteSide=0
   bitePlant=0
+  biteHigh=0
   biteTarget=-1
   biteNear:(Aim&{blend:number})|null=null
   biteContact:Wound|null=null
@@ -207,6 +212,7 @@ export class Animal implements Aim {
   giveUp=0
   contacted=false
   heldGuard=false
+  counter=false
   harmless=false
   focus=0
   scentTarget:Aim|null=null
@@ -322,6 +328,7 @@ export class Animal implements Aim {
   }
   do(action:Action,duration:number) {
     this.queued=false
+    this.counter=false
     this.recovery=action==='none'&&(this.fighting||this.action==='brace')?this.cooldown:0
     this.action=action
     this.harmless=false
@@ -336,6 +343,7 @@ export class Animal implements Aim {
     this.dip=0
     this.biteSide=0
     this.bitePlant=0
+    this.biteHigh=0
     this.biteTarget=-1
     this.biteNear=null
     this.biteContact=null

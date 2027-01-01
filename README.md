@@ -87,7 +87,7 @@ You start in **Exploration**. Other animals hunt and forage, but your hunger and
 | **6** | Ankylosaurus | Check behind with **F**, hold **B** to tuck under your armor and release to swing the club |
 | **7** | Parasaurolophus | Call the calf with **R** or rally the family with **B**. Listen for answers from across the water |
 | **8** | Stegosaurus | Look back with **F**. Start the tail swing before the attacker reaches the spikes |
-| **9** | Spinosaurus | Track fish along the bank with **F** and dip your snout with **B**. On dry ground the same button swipes with your claws |
+| **9** | Spinosaurus | Track fish along the bank with **F** and dip your snout with **B**. If a T. rex charges, hold **B** to turn and rake its snout, or sprint away with **Shift** |
 
 The valley brings together animals from different times and continents. Their colors, voices and social behavior are artistic interpretations. Contact uses a set of moving volumes on each body. Close turns can still produce some clipping between limbs, tails or plants.
 

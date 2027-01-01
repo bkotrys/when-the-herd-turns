@@ -4,7 +4,7 @@ import {canWarnOff,challenger} from '../sim/rescue.ts'
 import {canRally,exposedSide} from '../sim/stand.ts'
 import {kin} from '../sim/family.ts'
 import {mealInReach} from '../sim/feeding.ts'
-import {shoalBelow} from '../sim/shore.ts'
+import {riverDanger,shoalBelow} from '../sim/shore.ts'
 import {woundedTrail} from '../sim/tracking.ts'
 import {angle,bearing,distance} from '../math.ts'
 
@@ -49,6 +49,14 @@ export function actionHint(w:World):Binding {
   if(a.kind==='para')return a.called>0?['F','Listen']:['B','Rally herd']
   if(a.kind==='ptera'&&!a.air)return ['Space','Take off']
   if(w.peaceful)return ['R','Call']
+  if(riverDanger(w,a)){
+    if(a.counter)return ['B','Keep holding']
+    if(a.queued)return ['B','Queued']
+    if(a.action==='slash')return ['B',a.hit?'Hit':'Slashing']
+    if(a.cooldown>0&&!canQueue(a))return ['B','Recovering']
+    if(a.stamina<.045)return ['X','Slow down']
+    return ['B','Hold to counter']
+  }
   if(a.catchId>=0)return ['F','Watch']
   if(a.action==='brace'&&a.heldGuard)return ['B',a.kind==='trike'?'Release to charge':'Release to strike']
   if(a.grip)return ['B','Release']
@@ -91,6 +99,11 @@ export function quickControls(w:World,follow:boolean):Binding[] {
   }
   if(a.kind==='ptera'&&a.air){
     return [move,['Space','Climb'],['C','Descend'],actionHint(w),select]
+  }
+  if(riverDanger(w,a))return [move,['Shift','Flee'],['F','Watch rex'],actionHint(w),select]
+  if(a.kind==='spino'&&!w.peaceful&&a.catchId<0&&shoalBelow(w,a)){
+    const offer=a.action==='drink'?'Drinking':useHint(w)
+    return [move,['F','Find fish'],offer?['E',offer]:camera,actionHint(w),select]
   }
   const guard=challenger(w,a)
   const bluff:Binding|undefined=guard&&canWarnOff(w,a,guard)?['R','Warn off']:undefined
@@ -150,6 +163,7 @@ export function guidance(w:World,follow:boolean){
     'Hold Q, center an animal in your view and release to take control.'
   if(w.peaceful)return 'Attacks are off. Press P to restore hunting and defensive strikes.'
   const a=w.playerAnimal
+  if(riverDanger(w,a))return 'A rex is close. Hold B to turn and slash as it comes within reach. Run with Shift and W to escape.'
   const side=exposedSide(w,a)
   if(Math.abs(side)>.27)return 'The rex is circling. Hold B and turn '+(side>0?'left with A':'right with D')+' to keep your horns facing it. Release B to charge.'
   if(canRally(w,a))return 'Keep holding B and press R to call for help. Aim with A and D. Release B to charge or step back with S to stand down.'

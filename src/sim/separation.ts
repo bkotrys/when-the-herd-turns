@@ -25,7 +25,7 @@ function offset(a:Animal,p:Contact,x:number,z:number){
 // The dorsal rim stays high when a Triceratops tucks the beak. Without the
 // rim the entire head can slide between a predator's legs and sternum.
 function outline(a:Animal,into:Volume[]){
-  body(a,into)
+  body(a,into,true)
   if(a.kind==='trike'&&(a.action==='brace'||a.action==='charge')){
     const rim=into[3]
     rim.y+=.49*a.size

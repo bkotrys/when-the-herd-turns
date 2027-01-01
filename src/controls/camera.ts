@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { riverDanger } from '../sim/shore.ts'
 import { armoured } from '../sim/tails.ts'
 import { challenger } from '../sim/rescue.ts'
 import { sighting } from '../sim/tracking.ts'
@@ -72,6 +73,11 @@ export class CameraRig {
   frameAction=0
   watchRear=0
   watchFish=0
+  private bankView=new CameraSpring()
+  private bankSide=0
+  private bankReach=0
+  private bankYaw=0
+  private bankOffset=0
   private watchStrike=new CameraSpring()
   private duel=new CameraSpring()
   private intervention=new CameraSpring()
@@ -211,6 +217,8 @@ export class CameraRig {
       this.frameAction=0
       this.watchRear=0
       this.watchFish=0
+      this.bankView.reset()
+      this.bankOffset=this.bankSide=0
       this.watchStrike.reset()
       this.duel.reset()
       this.intervention.reset()
@@ -237,7 +245,9 @@ export class CameraRig {
     this.peck=first&&a.kind==='raptor'&&a.eating?
       smooth(.058,.274,a.progress)*(1-smooth(.687,.94,a.progress)):0
     const fishing=a.kind==='spino'&&!w.observer
-    const stalking=fishing?Math.max(a.focus*.74,a.action==='fish'||a.catchId>=0?1:0):0
+    const rival=riverDanger(w,a)
+    const fleeing=a.kind==='spino'?smooth(1.48,3.98,a.speed):0
+    const stalking=fishing&&!rival?Math.max(a.focus*.74*(1-fleeing),a.action==='fish'||a.catchId>=0?1:0):0
     this.watchFish=damp(this.watchFish,stalking,stalking>this.watchFish?4.21:2.86,dt)
     const print=a.reading
     const study=print&&!w.observer&&!this.reduced&&!a.fighting&&!a.eating?
@@ -311,6 +321,23 @@ export class CameraRig {
       const rear=this.watchRear*(1-smooth(.216,1.176,Math.abs(this.yaw)))
       // Look past the sail at the patch of water under the snout.
       const probe=fishing&&!this.reduced?this.watchFish*(1-smooth(.216,1.176,Math.abs(this.yaw))):0
+      // Keep the opponent on one side of the picture as the swimmer
+      // turns. The sightline follows the last place it heard a footfall.
+      const watch=this.bankView.approach(rival&&!this.reduced&&!w.observer?1-fleeing*(1-a.focus):0,4.63,3.54,dt)
+      if(watch<.001&&!rival)this.bankSide=0
+      if(rival&&watch>.0001){
+        const dx=rival.x-a.x,dz=rival.z-a.z
+        const heading=Math.atan2(dx,dz)
+        if(!this.bankSide)this.bankSide=angle(heading-a.yaw)<0?-1:1
+        this.bankYaw=heading+this.bankSide*(1.498+.455*smooth(11,6.42,this.bankReach))
+        this.bankReach=Math.hypot(dx,dz)
+      }
+      const bank=watch*(1-smooth(.11,.84,Math.abs(this.yaw)))*(1-smooth(.043,.46,Math.abs(this.pitch)))
+      const aim=bank>.0001?angle(this.bankYaw-a.yaw):0
+      const goal=watch>.53?aim:aim*watch*1.887
+      const change=angle(goal-this.bankOffset)
+      this.bankOffset=angle(this.bankOffset+clamp(damp(0,change,6.12,dt),-2.24*dt,2.24*dt))
+      const faceBank=this.bankOffset*(1-smooth(.12,1.14,Math.abs(this.yaw)))*(1-smooth(.044,.481,Math.abs(this.pitch)))
       // See contact past the hip and frill. While turning to aim, keep
       // direction under the mouse, independent of this shoulder movement.
       const close=a.kind==='rex'?a.action==='bite'||a.action==='eat':
@@ -413,7 +440,7 @@ export class CameraRig {
         pitch+=a.kind==='ptera'?.094:.214
       }
       const sideView=(impact*.532+duel*.584+.136*chase)*(1-.71*group-.81*circle)
-      const offset=angle(this.yaw+rear*1.713+probe*.798+direction*mix(sideView,.967-.982*defiance-.417*drive,third)+crop*.413+bearing)
+      const offset=angle(this.yaw+rear*1.713+probe*.798*(1-bank)+faceBank+direction*mix(sideView,.967-.982*defiance-.417*drive,third)+crop*.413+bearing)
       yaw=a.yaw+offset
       const [rise,dist,side]=a.species.camera
       const f=Math.max(.31,a.size)
@@ -452,7 +479,7 @@ export class CameraRig {
       const closeUp=smooth(1.07,.551,zoom)
       const framing=smooth(1.386-.537*closeUp,2.702-.417*closeUp,Math.abs(offset))
       const manual=track?smooth(.09,.603,Math.abs(this.yaw)):1
-      const head=this.headWeight=framing*manual*smooth(1.79,1.092,zoom)*(1-rear)*(1-impact)*(1-probe)*(1-crop)*(a.air?.21:mix(.51,1,smooth(.15,.55,a.radius)))
+      const head=this.headWeight=framing*manual*smooth(1.79,1.092,zoom)*(1-rear)*(1-impact)*(1-probe)*(1-bank)*(1-crop)*(a.air?.21:mix(.51,1,smooth(.15,.55,a.radius)))
       if(head>.0001){
         rig.eye(eye)
         const muzzle=rig.bones.get('Head_End')!
@@ -465,12 +492,12 @@ export class CameraRig {
       this.framingHead=head>.0001
       const base=side*f*(a.air?.27:1)*(.78+.22*Math.min(zoom,1.4))
       const breadth=(1+1.41*recompose*(1-.9*duel)+.718*listening+.907*this.reading)*(1-.9*profile)*(1-.329*crop)
-      const shoulder=direction*(base*(breadth+.726*chase)+impact*f*.962)*(1-.69*third)*(1-.43*group)+probe*f*2.39
+      const shoulder=(1-bank)*direction*(base*(breadth+.726*chase)+impact*f*.962)*(1-.69*third)*(1-.43*group)+probe*f*2.39*(1-bank)
       const length=(a.species.tail+a.species.muzzle)*f
       const full=length*.733*Math.max(1,1.66/c.aspect)*(1-.312*faceOn)
       const portrait=mix(Math.max(dist*f*k*.936,full)*zoom,Math.max(dist*f*k*zoom,a.species.muzzle*f+.36),faceOn)
       const bodyPull=mix(dist*f*zoom*k*(1-.38*recompose),portrait,profile)*(1+rear*(a.kind==='anky'?.427:.326))*(1-probe*.354)*(1+.136*shield)*(1-.221*crop)
-      const pull=mix(bodyPull*(1-.397*this.reading)*(1+(.231*shield-.091)*duel),Math.max(dist*f*k*zoom,2.787*a.radius),head)+(6.24*group+2.86*circle+1.43*room)*f
+      const pull=mix(bodyPull*(1-.397*this.reading)*(1+(.231*shield-.091)*duel),Math.max(dist*f*k*zoom,2.787*a.radius),head)+(6.24*group+2.86*circle+1.43*room)*f+bank*(.446*this.bankReach-1.6)*zoom
       const jump=a.action==='pounce'?smooth(.138,.481,a.progress)*(1-smooth(.61,.976,a.progress)):0
       const anchorY=this.lastAltitude+Math.min(a.species.chest*1.03,rise*.89)*a.size+a.spring+.283*f*jump
       const relative=(rise-Math.min(a.species.chest*1.03,rise*.89))*f
@@ -487,13 +514,17 @@ export class CameraRig {
       const across=4*reverse*(1-reverse)
       y+=2.32*f*across*across*auto
       y+=(2.396-1.11*across)*f*chase
-      y+=(4.86*group+4.62*circle)*f
+      y+=(4.86*group+4.62*circle+bank*1.846)*f
       y+=(5.53-2.62*defiance+.693*drive)*f*third
       y=mix(y,this.portraitCentre.y+.394*a.radius+pull*(Math.sin(orbit)-.177),head)
       pivot.set(a.x,anchorY,a.z)
       const lead=profile*mix(a.species.skull*f*.12,(a.species.muzzle-a.species.tail)*f*.43,smooth(.62,1.128,zoom))*(1-faceOn)-rear*a.species.tail*f*.62+probe*f*4.227+Math.max(impact*.648,duel*1.06)*f*a.species.muzzle+crop*f*a.species.feedReach*.857
       pivot.x+=Math.sin(a.yaw)*lead
       pivot.z+=Math.cos(a.yaw)*lead
+      if(bank>.0001){
+        pivot.x=mix(pivot.x,a.x+(a.memory.x-a.x)*.472,bank)
+        pivot.z=mix(pivot.z,a.z+(a.memory.z-a.z)*.472,bank)
+      }
       if(third>.0001){
         const back=((2.87-drive*1.54-defiance*1.38)*f-lead)*third
         const side=this.otherSide*(1.71+defiance*2.35)*f*third
@@ -596,7 +627,7 @@ export class CameraRig {
         desired.y+=smooth(.75,.16,this.lastShoulder)*(.49*f+relative)
       }
       const shortened=smooth(.98,.38,this.lastShoulder)
-      const faceBody=track?1:Math.max(profile,probe,crop*.829,impact*.844,third,group,shortened,smooth(0,.82*f,this.over)*.898,raised)
+      const faceBody=track?1:Math.max(profile,probe,bank,crop*.829,impact*.844,third,group,shortened,smooth(0,.82*f,this.over)*.898,raised)
       const reframe=Math.atan2(shoulder,focusDist)
       yaw+=mix(reframe*.94,Math.atan2(shoulder,Math.max(.15,behind)),faceBody)
       const apex=a.action==='pounce'?.31*smooth(.157,.463,a.progress)*(1-smooth(.57,.846,a.progress)):0

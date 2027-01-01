@@ -287,6 +287,7 @@ export class Game {
     for(const rig of this.bodies){
       const a=rig.animal
       if(!rig.root.visible||rig.lastUpdate!==w.time)continue
+      if(a.kind==='rex'&&distance(a,focus)<32)rig.clearSnout(this.bodies,w.time)
       if(a.biteContact){
         const victim=this.rigs[a.biteTarget]
         if(victim?.root.visible)rig.pinBite(victim,w.time)

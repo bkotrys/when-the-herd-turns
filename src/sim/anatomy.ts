@@ -43,13 +43,19 @@ const shapes:Record<Kind,Section[]> = {
   raptor:[[-.23,.57,.142,.118],[0,.58,.178,.147],[.25,.68,.155,.132],[.56,.91,.105,.087]],
   ptera:[[0,.87,.31,.25],[.32,1.03,.21,.15],[.63,1.24,.15,.1]]
 }
+// The thin dorsal sail is an obstacle to a skull or chest, without
+// increasing the cross-section for a damaging strike.
+export const sail=[[-1.42,4.782],[-.654,4.982],[.14,4.966],[.91,4.963],[1.68,4.94],[2.242,4.831],
+  [-.882,5.636],[-.142,5.669],[.577,5.66],[1.32,5.609],[-.193,6.158],[.707,6.114]]
+const withSail=shapes.spino.concat(sail.map(([z,y]):Section=>[z,y,.326,.326]))
+
 export interface Volume extends Aim {
   r:number
   core:number
 }
 
-export function body(a:Animal,into:Volume[]=[]){
-  const src=shapes[a.kind]
+export function body(a:Animal,into:Volume[]=[],solid=false){
+  const src=solid&&a.kind==='spino'?withSail:shapes[a.kind]
   const scale=a.size
   const dx=Math.sin(a.yaw)*scale,dz=Math.cos(a.yaw)*scale
   const incline=Math.sin(a.pitch)
@@ -95,7 +101,7 @@ export function strikePoint(a:Animal,side=0,t=a.progress) {
   switch(a.action) {
     case 'bite':{
       const opening=smooth(.321,.442,t),close=smooth(.43,.48,t)
-      return socket(a,4.22+.56*opening+.32*close-.28*a.dip,3.49-1.11*opening+.09*close-a.dip,a.biteSide)
+      return socket(a,4.22+.56*opening+.32*close-.28*Math.max(0,a.dip),3.49-1.11*opening+.09*close-a.dip,a.biteSide)
     }
     case 'slash':{
       const later=t>.407
