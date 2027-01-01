@@ -179,7 +179,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `highlands` | Sample the uploaded mountain heights, change the sun bearing, and check that mist grows smoothly with distance along 128 viewing rays. The river keeps its own fog within 51 metres |
 | `contacts` | Compare the shared contact and ripple atlas with separate buffers at the same resolution after each write and adjacent clear |
 | `clouds` | Compare clouds and their shadows in 12 weather and daylight conditions. Moving the observer along a ray should preserve transmittance. Inspect horizontal sky bands at 0 and 305 seconds |
-| `insolation`, `skylight` | Cloud shadow motion and access to sky visibility in the 3D texture |
+| `insolation`, `skylight` | Measure direct light reaching the ford in the opening eight seconds and in a storm. Check cloud shadow motion and access to sky visibility in the 3D texture |
 | `atmosphere` | Read 165,888 light components from the GPU across 96 sun elevations. Check energy, light direction and shadow transitions at dusk and dawn |
 | `horizon` | Read both shadow maps in one atlas. Each refresh must preserve the previous map and corresponding light position |
 | `dew` | Compare dew reflections, brightness and roughness on leaves at two quality settings and three moisture levels |

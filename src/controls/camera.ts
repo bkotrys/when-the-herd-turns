@@ -199,7 +199,13 @@ export class CameraRig {
       if(!initial){
         this.requestedDistance=this.distance=1
         this.yaw=this.pitch=0
-      }else this.distance=this.requestedDistance
+      }else{
+        this.distance=this.requestedDistance
+        // At the ford, sight along the river towards the smoking peak.
+        // This is an ordinary orbit angle. Look input works immediately
+        // and walking eases it into the usual view over the shoulder.
+        if(a.kind==='rex'&&!w.observer&&!this.first&&!this.pitch&&this.lastLook<0)this.pitch=.174
+      }
       this.lastShoulder=1
       this.over=0
       this.canopy=0

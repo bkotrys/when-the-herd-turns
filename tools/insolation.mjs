@@ -57,6 +57,9 @@ await desktop(async ({page:p})=>{
   assert.equal(diff,0)
   assert.ok(day.every(d=>d.shear<1.e-6))
   assert.ok(day.some(d=>d.hi-d.lo>162))
-  assert.ok(day[0].mean>day[15].mean)
+  // At first light the gap between towers should still light the ford
+  // as the player comes down the bank. The storm closes the gap.
+  assert.ok(day.slice(0,6).every(d=>d.ford>153))
+  assert.ok(day[0].mean>day[15].mean&&day[15].ford<64)
   assert.ok(new Set(day.map(d=>d.ford)).size>=10)
 },{width:960,height:540})

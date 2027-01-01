@@ -40,10 +40,10 @@ const cast=axes+`
     // moving bright patches reach the mist, the crowns and the ground.
     float incident=visible;
     if(airClock.z>.001){
-      vec3 uv=bottom*shape+vec3(.373,.277,.829);
-      vec4 vapour=textureLod(densityVolume,uv,.0);
-      vec3 ragged=textureLod(densityVolume,uv*3.07+vec3(.146,-airClock.x*.002238,.191),.0).gba;
-      float cover=.59*vapour.r+.23*vapour.b+.18*vapour.g
+      vec3 uv=vec3(bottom.x*shape.x+.373,.162,bottom.z*shape.z+.829);
+      vec4 vapour=textureLod(cloudVolume,uv,.0);
+      vec3 ragged=textureLod(cloudVolume,uv*3.07+vec3(.146,-airClock.x*.002238,.191),.0).gba;
+      float cover=.267*vapour.r+.373*vapour.b+.36*vapour.g
         +dot(ragged-.5,vec3(.176,.089,.151));
       float aperture=1.-smoothstep(.335,.681,cover);
       float multiple=(.112+.622*aperture)*exp(-.034*min(optical,8.));
@@ -92,9 +92,9 @@ export class Insolation {
   constructor(){
     this.field.texture.name='Sun through the cumulus layer'
   }
-  bind(params:{airClock:T.IUniform<T.Vector4>;sunDirection:T.IUniform<T.Vector3>;densityVolume:T.IUniform<T.Data3DTexture>}){
-    const {airClock,sunDirection,densityVolume}=params
-    Object.assign(this.quad.material.uniforms,{airClock,sunDirection,densityVolume})
+  bind(params:{airClock:T.IUniform<T.Vector4>;sunDirection:T.IUniform<T.Vector3>;cloudVolume:T.IUniform<T.Data3DTexture>}){
+    const {airClock,sunDirection,cloudVolume}=params
+    Object.assign(this.quad.material.uniforms,{airClock,sunDirection,cloudVolume})
   }
   standard(shader:T.WebGLProgramParametersWithUniforms){
     Object.assign(shader.uniforms,this.params)

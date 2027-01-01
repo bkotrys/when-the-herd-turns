@@ -1,3 +1,4 @@
+import {cumulus} from './cumulus.ts'
 import {clamp, hash, mix, smooth} from '../math.ts'
 
 /** Tileable humidity, convection and two scales of cellular detail.
@@ -100,5 +101,6 @@ function turbulence(){
 }
 
 export function weatherMaps(){
-  return {density:density(),noise:turbulence()}
+  const base=density()
+  return {density:base,cloud:cumulus(base),noise:turbulence()}
 }

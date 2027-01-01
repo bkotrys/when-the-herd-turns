@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
-// Stable image-space passes can stay in a browser's cache while scenery
-// and the animal rigs change. The group has no imports from those systems.
+// Image-space passes and atmospheric lighting stay in the browser's cache
+// as scenery and animal rigs change. Keep imports independent of those systems.
 const optics=new Set([
-  'bounce','fullscreen','lighting','penumbra','photometry','radiance','rays',
+  'atmosphere','bounce','clouds','cumulus','firmament','fullscreen','insolation',
+  'lighting','penumbra','photometry','radiance','rays','scattering',
   'reprojection','resolve','shutter','surfaces'
 ].map(name=>name+'.ts'))
 

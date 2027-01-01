@@ -3,6 +3,7 @@ import { skyField, SkyLight } from './skylight.ts'
 import { Penumbra } from './penumbra.ts'
 import { cloudLookup, Insolation } from './insolation.ts'
 import { clouds } from './clouds.ts'
+import { upperAir } from './firmament.ts'
 import type {weatherMaps} from './weather-maps.ts'
 import { Range, rangeShader } from './range.ts'
 import { Radiance } from './radiance.ts'
@@ -116,21 +117,18 @@ float heightProfile(float a,float b){
     return mix(scattered,light,through);
   }
 `
-export const heavens=clouds+dome+veil+`
+export const heavens=clouds+dome+veil+upperAir+`
 vec3 skyView(vec3 dir){
   vec3 colour=skyDome(dir);
-  float time=airClock.x;
   float light=airClock.y;
   float storm=airClock.z;
   float up=max(0.,dir.y);
   float sun=clamp(dot(dir,solarPath.xyz),0.,1.);
-  vec2 uv=dir.xz/(up+.189)*vec2(.227,.379)+cameraPosition.xz*.000072;
-  vec2 drift=time*vec2(.00133,.00024);
-  vec4 cirrus=texture2D(worldNoise,uv-drift);
-  vec3 filaments=texture2D(worldNoise,uv*vec2(1.37,2.4)-drift*.62+cirrus.aa*.091).gab;
-  float high=smoothstep(.427,.762,cirrus.g+(filaments.x-.5)*.38+.183*(filaments.y-.5));
-  float over=high*.22;
-  colour=mix(colour,horizon*1.26,over*smoothstep(.016,.257,up));
+  float over=iceVeil(dir,up);
+  float sunset=(1.-smoothstep(.055,.242,solarPath.y))*light;
+  vec3 high=horizon*mix(vec3(1.27),vec3(1.78,1.211,.903),sunset);
+  high+=sunPower*(.051+.122*pow(sun,7.))*(1.-storm);
+  colour=mix(colour,high,over);
   // Match the angular solar radius used to filter shadows. The planar
   // reflection omits the disc since the water BRDF already reflects it.
   float dist=length(dir-solarPath.xyz);
@@ -148,14 +146,10 @@ vec3 skyView(vec3 dir){
     float halo=.114*exp(-16.*lunarDistance)+.45*exp(-97.*lunarDistance);
     colour+=vec3(.55,.728,1.)*(moon+halo)*(1.-over)*(1.-storm*.83)*(1.-smoothstep(.02,.71,light));
   }
-  if(light<.31&&up>.02){
-    vec2 spread=dir.xz/(up+.35);
-    vec2 cells=spread*164.;
-    vec2 grid=floor(cells);
-    vec2 sampleUV=(grid+.5)/384.;
-    float activeStar=texture2D(worldNoise,sampleUV).r;
-    float star=smoothstep(.991,1.,activeStar)*exp(-27.*dot(fract(cells)-.5,fract(cells)-.5));
-    colour+=vec3(.55,.713,.967)*star*(1.-over)*smoothstep(.02,.36,up)*(1.-light*3.);
+  float footprint=length(dFdx(dir));
+  if(light<.37&&up>.05){
+    float open=(1.-over)*(1.-smoothstep(.0,.37,light))*(1.-smoothstep(.37,.99,storm));
+    colour+=starlight(dir,up,footprint)*open;
   }
   return cloudsAbove(cameraPosition,dir,colour+vec3(.31,.43,.72)*airClock.w*(.2+.63*over));
 }
@@ -216,6 +210,7 @@ export class Sky {
     ...this.range.uniforms,
     worldNoise:{value:new T.DataTexture()},
     densityVolume:{value:new T.Data3DTexture()},
+    cloudVolume:{value:new T.Data3DTexture()},
     sunDirection:{value:new T.Vector3()},
     sunDisk:{value:1},
     sampleCount:{value:4},
@@ -260,7 +255,10 @@ export class Sky {
     noise.image=maps.noise
     volume.image=maps.density
     volume.wrapR=T.RepeatWrapping
-    for(const field of [noise,volume]){
+    const cloud=this.params.cloudVolume.value
+    cloud.image=maps.cloud
+    cloud.wrapR=T.RepeatWrapping
+    for(const field of [noise,volume,cloud]){
       field.wrapS=field.wrapT=T.RepeatWrapping
       field.generateMipmaps=true
       field.magFilter=T.LinearFilter
