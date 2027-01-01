@@ -26,7 +26,9 @@ The row at the bottom changes with your surroundings. **E** appears when you can
 3. **Look for the tracks.** Hold **F** and press **V** to look between your horns. Hold **F + H** over a fresh track to see who made it.
 4. **Watch from above.** Press **5**, gain height with **Space** and turn back toward the river. Use **1** or **Q** to take over the rex again. The herd keeps moving and the footprints remain until water or rain wears them away.
 
-Try another approach with **X**. A quiet hunter can get closer before the herd reacts. If you wait, the animals will start crossing on their own. Follow the river upstream to a rocky crossing and waterfall or downstream to the lagoon.
+Try another approach with **X**. A quiet hunter can get closer before the herd reacts. To hunt a larger animal, pass the lowered horns, turn toward its flank and hold **B** or the left mouse button. On a clean bite, hold **S** to pull the animal off balance. Release the attack to let go. Pulling drains stamina, and a hard turn or a defensive strike can break the grip. A bite deals damage once.
+
+If you wait, the animals will start crossing on their own. Follow the river upstream to a rocky crossing and waterfall or downstream to the lagoon.
 
 ## Controls
 
@@ -51,7 +53,7 @@ You start in **Exploration**. Other animals hunt and forage, but your hunger and
 
 | Key | Animal | Try this |
 | --- | --- | --- |
-| **1** | Tyrannosaurus rex | Lead a fleeing animal and start the bite just before contact. Aim for the flank to avoid the horns. Move up to a carcass and hold **E** |
+| **1** | Tyrannosaurus rex | Tap **B** to snap, or hold to grip the flank and back up with **S**. Move up to a carcass and hold **E** |
 | **2** | Triceratops | Tap **B** to toss your horns or hold to brace and release to charge. Graze on low ferns |
 | **3** | Velociraptor | Pause under the leaves, listen with **F**, pounce on a rustle and feed with **E** |
 | **4** | Brachiosaurus | Reach for a low branch with **E**. Turn away from a threat and swing your tail |

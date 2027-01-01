@@ -2,6 +2,7 @@ import { angle, clamp, damp, distance, hash, mix, random, TAU, type XZ } from '.
 import { ground, riverZ, surface } from '../terrain.ts'
 import { condition } from './condition.ts'
 import { advanceAction, controls } from './actions.ts'
+import { followBite, loadBite, releaseBite } from './bite.ts'
 import { Animal, neutral, type Aim, type Control, type Signal } from './animal.ts'
 import { compatible } from './feeding.ts'
 import { brain } from './behavior.ts'
@@ -163,6 +164,8 @@ export class World {
   }
   release(){
     const a=this.playerAnimal
+    a.queued=false
+    releaseBite(a)
     if(a.alive){
       // Keep the dominant animal in front of a released hunting animal in
       // its sensory memory. A turn away or a hidden target breaks that link.
@@ -233,6 +236,7 @@ export class World {
     this.peaceful=!this.peaceful
     if(this.peaceful){
       for(const a of this.animals) {
+        a.queued=false
         a.alert=0
         a.alarmAt=-100
         a.warning=null
@@ -290,6 +294,8 @@ export class World {
       a.rain=damp(a.rain,this.weather.wet*(1-.63*a.shelter),.436,dt)
       a.wet=damp(a.wet,clamp((a.waterLine-a.y)/(a.species.chest*a.size)),a.waterLine>a.y?3:.027,dt)
       a.cooldown=Math.max(0,a.cooldown-dt)
+      if(a.action==='none'&&a.cooldown>.13)a.recovery=Math.max(a.recovery,a.cooldown)
+      if(a.cooldown===0)a.recovery=0
       a.called=Math.max(0,a.called-dt)
       a.exposed=Math.max(0,a.exposed-dt)
       a.collision=Math.max(0,a.collision-dt)
@@ -312,7 +318,7 @@ export class World {
       if(a.bornAt>=0)grow(a,this.time)
       const human=a.id===this.player&&!this.observer
       const input=human?c:brain(this,a,dt)
-      if(human)controls(this,a,c)
+      if(human)controls(this,a,c,dt)
       condition(this,a,human,dt)
       if(!a.alive)continue
       a.focus=damp(a.focus,input.focus?1:0,6.6,dt)
@@ -333,8 +339,10 @@ export class World {
       const drowse=rest?(.581+.312*(1-this.weather.light)+.109*Math.sin(a.hue*9+this.time*.735)):0
       a.headDown=damp(a.headDown,drowse,rest?.79:3.74,dt)
     }
+    for(const a of this.animals)if(a.grip)loadBite(this,a,dt)
     separate(this.animals,dt)
     for(const a of this.animals)if(a.alive)finishMotion(this,a,dt)
+    for(const a of this.animals)if(a.biteContact)followBite(this,a)
     this.broods.update(this,dt)
     this.advanceLife(dt)
     this.erosion+=dt*(1+this.weather.rain*7.7)

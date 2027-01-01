@@ -6,6 +6,7 @@ import { angle, approach, bearing, clamp, distance, mix, smooth } from '../math.
 import { body, strikePoint, tailPoint, type Volume } from './anatomy.ts'
 import { plunge, snap } from './shore.ts'
 import { armoured, tips } from './tails.ts'
+import { biteEntry, catchHide, releaseBite } from './bite.ts'
 import { feed, startEating } from './feeding.ts'
 
 const dist3=(a:Aim,b:Aim)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -20,6 +21,7 @@ export function startAttack(w:World,a:Animal,hold=false){
   switch(a.kind) {
     case 'rex':{
       a.do('bite',1.22)
+      a.heldBite=hold
       // Commit to a low bite before the windup if there is smaller prey in
       // front. No mid-strike homing. A target that sidesteps can escape.
       let near=8.9*a.size
@@ -33,6 +35,8 @@ export function startAttack(w:World,a:Animal,hold=false){
         const sine=Math.sin(bearing(a,b)-a.yaw)
         const side=sine*d/a.size
         a.biteSide=clamp(side*.84,-.63,.63)*(1-smooth(.18,.455,Math.abs(sine)))
+        const broad=!armoured(b)&&b.mass>a.mass*.27&&Math.abs(angle(bearing(b,a)-b.yaw))>1.04
+        a.biteTarget=broad?b.id:-1
       }
       break
     }
@@ -91,8 +95,21 @@ export function call(a:Animal) {
   a.exposed=3
 }
 
-export function controls(w:World,a:Animal,c:Control){
-  if(c.pressed)startAttack(w,a,a.kind==='trike'||a.kind==='anky')
+export function controls(w:World,a:Animal,c:Control,dt=1/60){
+  // Accept one tap near the end of recovery. Holding a button through
+  // a complete action never triggers an unrequested follow-up attack.
+  if(c.call||c.use||a.falling||w.peaceful)a.queued=false
+  if(c.pressed&&a.action==='none'&&a.cooldown>0&&a.cooldown<=.213&&a.recovery>0&&!w.peaceful){
+    a.queued=true
+  }else if(c.pressed||a.queued&&a.canAct){
+    const guard=(a.kind==='trike'||a.kind==='anky')&&(c.pressed||c.primary)
+    a.queued=false
+    startAttack(w,a,guard||a.kind==='rex'&&c.primary)
+  }
+  if(a.action==='bite'){
+    if(!c.primary)releaseBite(a)
+    if(a.grip)a.grip.pull=approach(a.grip.pull,c.thrust<-.1?1:0,dt*4.85)
+  }
   a.heldGuard=c.primary&&a.action==='brace'
   if(c.release&&a.action==='brace')releaseCharge(w,a)
   if(c.use&&!w.broods.tend(w,a))startEating(w,a)
@@ -130,32 +147,38 @@ export function fatal(w:World,a:Animal){
 interface Contact { other:Animal; point:Aim; score:number; clean:number }
 
 const attackSurface:Volume[]=[]
-function findContact(w:World,a:Animal,p:Aim,pointRadius:number,ignoreSpecies=false) {
+function findContact(w:World,a:Animal,p:Aim,pointRadius:number,ignoreSpecies=false,preview=false) {
   let best:Contact|undefined
   for(const other of w.animals) {
     if(other===a||!other.alive||other.air||distance(other,p)>9)continue
     if(a.kind===other.kind&&(a.id!==w.player||ignoreSpecies))continue
     if(a.kind==='raptor'&&other.mass>a.mass*6)continue
+    // At shoulder height the teeth meet the animal as the mouth closes.
+    // The lower jaw can catch small prey and the rim of a lowered frill
+    // earlier in the stroke. Don't let a wide-open mouth wound a flank.
+    const broad=a.action==='bite'&&!armoured(other)&&other.mass>a.mass*.27&&
+      Math.abs(angle(bearing(other,a)-other.yaw))>1.04
+    if(preview&&!broad||!preview&&broad&&a.progress<.472)continue
     for(const center of body(other,attackSurface)){
-      const radius=center.r,span=radius+pointRadius*a.size
+      const radius=center.r
       const d=dist3(p,center)
+      // The tooth rows straddle the centreline. A side graze can catch
+      // the outer row without extending the muzzle's forward reach.
+      const sideways=broad&&!preview?
+        Math.abs((p.x-center.x)*Math.cos(a.yaw)-(p.z-center.z)*Math.sin(a.yaw))/Math.max(.001,d):0
+      const span=radius+(broad&&!preview?.154+.15*sideways:pointRadius)*a.size
       if(d>span)continue
       const score=d/span
       if(best&&score>=best.score)continue
       if(w.habitat.blocked(a,a.eye,center,center.y,.09))continue
       const t=clamp(1-radius/Math.max(.01,d))
       const point={x:mix(p.x,center.x,t),y:mix(p.y,center.y,t),z:mix(p.z,center.z,t)}
-      if(a.action==='bite'&&d<radius){
-        // A deep closure can end inside the ribcage. The load and wound
-        // belong on the side from which the descending jaws entered.
-        const inward=radius-d
-        const nx=p.x-center.x-.68*inward*Math.sin(a.yaw)
-        const ny=p.y-center.y+.87*inward
-        const nz=p.z-center.z-.68*inward*Math.cos(a.yaw)
-        const scale=radius/Math.max(.03,Math.hypot(nx,ny,nz))
-        point.x=center.x+nx*scale
-        point.y=center.y+ny*scale
-        point.z=center.z+nz*scale
+      if(a.action==='bite'&&!biteEntry(a,p,center,d,point))continue
+      if(broad&&!preview){
+        // The socket is at the tip of the muzzle. The first pair of
+        // maxillary teeth sit behind it. Wait until they reach the flank.
+        const depth=(point.x-a.x)*Math.sin(a.yaw)+(point.z-a.z)*Math.cos(a.yaw)
+        if(depth>(4.945+.039*sideways)*a.size)continue
       }
       best={other,score,point,clean:1-smooth(.62,1.01,score)}
     }
@@ -215,6 +238,8 @@ function knock(a:Animal,from:Aim,amount:number){
 
 function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) {
   if(w.peaceful||!victim.alive)return
+  victim.queued=false
+  if(victim.action==='bite')releaseBite(victim)
   victim.vitality=clamp(victim.vitality-damage/(victim.species.health*victim.size**1.85))
   victim.wound=clamp(victim.wound+damage/victim.species.health)
   victim.pain=1
@@ -257,9 +282,25 @@ function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) 
   if(victim.vitality<=0)fatal(w,victim)
 }
 
-function strike(w:World,a:Animal){
+function strike(w:World,a:Animal,dt:number){
   if(w.peaceful||a.hit||a.harmless)return
   const t=a.progress
+  if(a.action==='bite'&&t>=.347&&t<=.653){
+    // Take up the slack in the neck before the teeth close against a
+    // broad flank. This pose preview cannot score damage or turn the bite.
+    const near=t<=.521?findContact(w,a,strikePoint(a,0,.48),.74,false,true):null
+    if(near){
+      const p=near.point
+      const aim=a.biteNear??={...p,blend:0}
+      const fade=Math.min(1,dt*9.54*a.size/Math.max(.001,dist3(aim,p)))
+      aim.x=mix(aim.x,p.x,fade)
+      aim.y=mix(aim.y,p.y,fade)
+      aim.z=mix(aim.z,p.z,fade)
+      aim.blend=Math.min(1,aim.blend+dt*9.8)
+    }else if(a.biteNear){
+      a.biteNear.blend=Math.max(0,a.biteNear.blend-dt*9.8)
+    }
+  }
   const brace=a.action==='brace'
   if(brace&&a.kind==='anky')return
   const active=a.action==='charge'?Math.abs(a.speed)>1.65||a.hornRise>.64&&a.elapsed>.17:brace?a.elapsed>.28:
@@ -302,8 +343,12 @@ function strike(w:World,a:Animal){
     a.caution=w.time+2.3
   }
   const shield=other.kind==='anky'?mix(.712,.089,hunkered):guard?.14:1
-  knock(other,a,force*(1-.96*hunkered)*(a.kind==='anky'?1.72:1))
   wound(w,other,a,damage*shield*mix(.47,1,clean)*a.size,point)
+  if(a.action==='bite'&&!guard&&other.alive){
+    catchHide(w,a,other,clean,point)
+    force*=a.grip?.093:.58
+  }
+  knock(other,a,force*(1-.96*hunkered)*(a.kind==='anky'?1.72:1))
   if(a.action==='charge'){
     a.speed*=.29
     a.elapsed=a.duration-.21
@@ -338,8 +383,9 @@ export function advanceAction(w:World,a:Animal,dt:number) {
   if(a.kind==='trike')meetRush(w,a,dt)
   if(a.action==='none')return
   a.elapsed+=dt
+  if(a.grip)a.elapsed=Math.min(a.duration*.5,a.elapsed)
   const t=a.progress
-  if(a.fighting||a.action==='brace')strike(w,a)
+  if(a.fighting||a.action==='brace')strike(w,a,dt)
   if(a.action==='fish'){
     if(a.kind==='spino')snap(w,a,dt)
     else fish(w,a,dt)

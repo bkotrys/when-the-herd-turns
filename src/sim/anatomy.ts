@@ -91,8 +91,7 @@ const hands=[
 ]
 
 /** The jaw travels downward, then forward as the lower mandible closes. */
-export function strikePoint(a:Animal,side=0) {
-  const t=a.progress
+export function strikePoint(a:Animal,side=0,t=a.progress) {
   switch(a.action) {
     case 'bite':{
       const opening=smooth(.321,.442,t),close=smooth(.43,.48,t)

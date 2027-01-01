@@ -1,6 +1,7 @@
 import { angle, approach, clamp, damp, mix, smooth, sq } from '../math.ts'
 import { updraft } from './air.ts'
 import { trailing } from './trailing.ts'
+import { stopShort } from './bite.ts'
 import { favor } from './condition.ts'
 import { fatal } from './actions.ts'
 import { channelSpeed, fallsX, ground, limits, surface, waterLevel } from '../terrain.ts'
@@ -157,6 +158,12 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const lastX=a.prevX=a.x,lastZ=a.prevZ=a.z
   a.prevY=a.y
   a.stagger=Math.max(0,a.stagger-dt)
+  if(a.strainX||a.strainZ){
+    const release=Math.exp(-5.43*dt)
+    a.strainX*=release
+    a.strainZ*=release
+    if(Math.abs(a.strainX)+Math.abs(a.strainZ)<.0005)a.strainX=a.strainZ=0
+  }
   const spec=a.species, factor=a.speedFactor
   const fraction=Math.min(1,Math.abs(a.speed)/(spec.run*factor))
   const power=input.run&&!a.exhausted&&a.stamina>.025
@@ -165,10 +172,11 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const charging=a.action==='charge'
   const hurt=(1-.32*smooth(.28,.92,a.wound))*(1-.213*a.weakness)*(1-.108*favor(a))
   const sweep=a.action==='sweep'&&(a.kind==='anky'||a.kind==='stego')
-  const rate=charging?.36:sweep?.235:resting?.1:a.air?mix(1.7,.77,smooth(4,17,a.speed)):
+  const rate=charging?.36:a.grip?.59:sweep?.235:resting?.1:a.air?mix(1.7,.77,smooth(4,17,a.speed)):
     spec.turn*(1-.63*fraction*fraction)/Math.max(.82,factor)
   const aim=input.azimuth
   let steer=aim!=null?clamp(angle(aim-a.yaw)*3.1,-rate,rate):input.steer*rate
+  if(a.strainX||a.strainZ)steer*=1-.615*Math.hypot(a.strainX,a.strainZ)
   // Once the shoulders catch, take a step around the other animal.
   // Explicit steering, backing out or planting the feet always wins.
   if(input.thrust>0&&!input.steer&&!a.air&&!resting&&!a.fighting&&a.pressure>.075){
@@ -198,7 +206,8 @@ export function move(w:World,a:Animal,input:Control,dt:number){
     const sprint=power&&!careful ? spec.run:spec.walk
     const top=sprint*factor*hurt*mix(1,.54,careful?1:0)
     let target=resting?0:top*(input.thrust<0?input.thrust*.48:input.thrust)
-    if(a.action==='bite')target*=.41
+    if(a.grip)target=-a.grip.pull*1.94*factor
+    else if(a.action==='bite')target*=.41
     if(a.action==='slash')target*=.176
     if(a.action==='call')target*=.56
     if(a.action==='sweep')target*=sweep?.076:.31
@@ -215,7 +224,8 @@ export function move(w:World,a:Animal,input:Control,dt:number){
     const climb=(ground(a.x+sin*.8,a.z+cos*.8)-h)/.8
     target*=1-.73*smooth(.18,.84,climb*Math.sign(target))
     const accel=jump?38:charging?11:spec.acceleration*factor*(Math.abs(target)<Math.abs(a.speed)?1.67:1)
-    a.speed=approach(a.speed,target,accel*dt)
+    const speed=approach(a.speed,target,accel*dt)
+    a.speed=a.biteTarget===-1?speed:stopShort(a,w.animals[a.biteTarget],speed,dt)
     a.exertion=damp(a.exertion,smooth(.7*spec.walk, spec.run,Math.abs(a.speed)),3.4,dt)
     a.stamina=clamp(a.stamina+dt*mix(resting?.022:.046,-.057,a.exertion))
     const drift=channelSpeed(a.x,a.z,w.weather.flood)*fractionWater
@@ -241,7 +251,7 @@ export function move(w:World,a:Animal,input:Control,dt:number){
 
 /** Resolve gait from the displacement that survived both scenery and herd collisions. */
 export function finishMotion(w:World,a:Animal,dt:number){
-  if(a.displaced){
+  if(a.displaced||a.grip||a.strainX||a.strainZ){
     keepInside(a)
     resolveScenery(w,a)
   }

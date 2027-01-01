@@ -12,7 +12,7 @@ const keyboard:Record<string,string[]>={
 function binding([code,label]:Binding){
   let keys=''
   if(code==='Mouse')keys='<span class="look-icon" aria-label="Mouse"></span>'
-  else for(const key of code==='WASD'?['W','A','S','D']:[code]){
+  else for(const key of code==='WASD'||code==='AD'?[...code]:[code]){
     keys+='<kbd data-key="'+key+'">'+key+'</kbd>'
   }
   return '<span class="quick-key" data-bind="'+code+'">'+keys+'<span>'+label+'</span></span>'
@@ -73,7 +73,7 @@ export class QuickStrip {
 
     const a=w.playerAnimal
     const charging=a.heldGuard&&a.action==='brace'&&!w.observer&&!w.peaceful&&!aiming
-    const state=[a.id,a.action,charging,w.peaceful,w.observer,follow,aiming,selected].join('/')
+    const state=[a.id,a.action,charging,!!a.grip,a.queued,a.hit,!!a.recovery,w.peaceful,w.observer,follow,aiming,selected].join('/')
     if(this.state!==state||w.time>=this.next){
       this.next=w.time+.12
       this.state=state
@@ -85,8 +85,11 @@ export class QuickStrip {
         this.caps=Array.from(this.keys.querySelectorAll('kbd'))
       }
     }
+    const progress=a.grip?1-a.grip.time/a.grip.limit:a.recovery?1-a.cooldown/a.recovery:0
     if(charging)this.keys.style.setProperty('--charge',guardPower(a).toFixed(3))
     else if(this.keys.style.length)this.keys.style.removeProperty('--charge')
+    if(progress>0&&!aiming&&!w.observer&&!w.peaceful)this.keys.style.setProperty('--readiness',progress.toFixed(3))
+    else if(this.keys.style.length)this.keys.style.removeProperty('--readiness')
     for(const key of this.caps){
       const code=key.dataset.key!
       const pressed=keyboard[code]?.some(k=>held.has(k))??(held.has('Key'+code)||code==='B'&&input.primary)

@@ -50,7 +50,8 @@ function samplePose(mesh:T.SkinnedMesh,center:T.Vector3){
 }
 
 // One projection per impact, after this frame's joint constraints and
-// corrective shapes. All subsequent frames use only the rest-space anchor.
+// corrective shapes. Keep the three vertices as well. A jaw bearing weight
+// needs the corresponding position on the deformed skin on subsequent frames.
 function project(mesh:T.SkinnedMesh,center:T.Vector3,tear:T.Vector3,best:number,frame:Anchor){
   const g=mesh.geometry,bind=g.attributes.position
   const indices=g.index?.array
@@ -81,6 +82,9 @@ function project(mesh:T.SkinnedMesh,center:T.Vector3,tear:T.Vector3,best:number,
     // neighbouring charts even where the UVs or bone groups are split.
     frame.center.copy(rest.a).multiplyScalar(bary.x)
       .addScaledVector(rest.b,bary.y).addScaledVector(rest.c,bary.z)
+    frame.mesh=mesh
+    frame.vertices.set(a,b,c)
+    frame.weights.copy(bary)
     rest.getNormal(frame.normal)
     surface.getBarycoord(scratch.addVectors(projected,tear),bary)
     frame.tangent.copy(rest.a).multiplyScalar(bary.x)
@@ -100,10 +104,14 @@ export interface Anchor {
   center:T.Vector3
   normal:T.Vector3
   tangent:T.Vector3
+  mesh:T.SkinnedMesh|null
+  vertices:T.Vector3
+  weights:T.Vector3
 }
 
 export function locate(meshes:Map<string,T.SkinnedMesh>,point:T.Vector3,tear:T.Vector3){
-  const anchor={center:new T.Vector3(),normal:new T.Vector3(),tangent:new T.Vector3()}
+  const anchor:Anchor={center:new T.Vector3(),normal:new T.Vector3(),tangent:new T.Vector3(),
+    mesh:null,vertices:new T.Vector3(),weights:new T.Vector3()}
   let best=Infinity
   for(const name of ['Body','Head_1']){
     const mesh=meshes.get(name)
@@ -121,6 +129,16 @@ export class Impacts {
   readonly normal=[vector(),vector(),vector()]
   readonly tangent=[vector(),vector(),vector()]
   readonly fresh=new T.Vector3()
+  posedPoint(cut:Wound,out:T.Vector3){
+    const anchor=this.anchors.get(cut)
+    if(!anchor?.mesh)return false
+    const {mesh,vertices:i,weights:w}=anchor
+    mesh.getVertexPosition(i.x,out).multiplyScalar(w.x)
+    out.addScaledVector(mesh.getVertexPosition(i.y,scratch),w.y)
+    out.addScaledVector(mesh.getVertexPosition(i.z,scratch),w.z)
+    out.applyMatrix4(mesh.matrixWorld)
+    return true
+  }
   update(meshes:Map<string,T.SkinnedMesh>,a:Animal,time:number){
     for(let i=0;i<3;i++){
       const cut=a.wounds[i]

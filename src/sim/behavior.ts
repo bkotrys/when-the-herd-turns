@@ -207,7 +207,10 @@ function hunt(w:World,a:Animal){
     const speed=fear?d<11?-1:0:Math.abs(delta)>1.4&&d<10?.04:d<ideal-.85?-.94:d<ideal+.36?0:
       Math.min(running?2.9:.92,(d-ideal)*.43)
     seek(a,prediction,speed)
-    if(!fear&&Math.abs(delta)<.47&&d<=strikingDistance+.93&&d>ideal-1.42)startAttack(w,a)
+    if(!fear&&Math.abs(delta)<.47&&d<=strikingDistance+.93&&d>ideal-1.42){
+      const flank=a.kind==='rex'&&target.mass<a.mass*.93&&Math.abs(angle(bearing(target,a)-target.yaw))>1.17
+      startAttack(w,a,flank)
+    }
     return
   }
   if(w.time-a.seenAt<6.4 && a.interest>=0){

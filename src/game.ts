@@ -71,6 +71,7 @@ export class Game {
       pause:()=>{
         if(this.paused)return false
         this.paused=true
+        this.world.playerAnimal.queued=false
         this.sound.pause(true)
         this.input.clear()
         return true
@@ -201,6 +202,7 @@ export class Game {
     protectSession(this.renderer,()=>{
       this.input.suspended=true
       this.input.pausedByTab=false
+      this.world.playerAnimal.queued=false
       this.input.clear()
       this.paused=true
       this.sound.pause(true)
@@ -280,6 +282,11 @@ export class Game {
       const detailRange=a===p&&!w.observer?0:d+Math.max(0,d-15)*(1/range-1)
       rig.silhouette.update(detailRange,a.size)
       if(d<48 || a===p || w.time-rig.lastUpdate> (d<95?.033:.096))rig.update(w.time,d<32||a===p,alpha,w.weather.light)
+    }
+    for(const rig of this.bodies){
+      if(!rig.animal.biteContact||!rig.root.visible)continue
+      const victim=this.rigs[rig.animal.biteTarget]
+      if(victim?.root.visible)rig.pinBite(victim,w.time)
     }
     this.lens.rigs=this.bodies
     this.lens.update(w,this.rigs[p.id]!,dt)

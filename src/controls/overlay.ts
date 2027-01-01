@@ -15,7 +15,7 @@ function row(name:string,keys:string) {
   return `<div class="binding"><span>${name}</span><kbd>${keys}</kbd></div>`
 }
 const actions={
-  rex:'Bite',trike:'Gore · hold to charge',
+  rex:'Bite · hold to grip',trike:'Gore · hold to charge',
   raptor:'Pounce',brachio:'Tail swing',ptera:'Catch fish',
   anky:'Brace · release to strike',para:'Rally herd',stego:'Tail strike',spino:'Hunt',
 }

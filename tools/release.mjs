@@ -120,6 +120,41 @@ async function flank({k,look,now,read,at},mode){
 const cases={
   quiet:r=>approach(r,true),
   defend:r=>approach(r),
+  grip:async({k,look,read,at,now,page})=>{
+    // Swing past the horns and tackle the adult upstream. Keep holding
+    // through the first pull, then let go before the natural breakaway.
+    await look(-74)
+    await k.down('Shift')
+    await k.down('w')
+    const start=await now()
+    await at(start+189)
+    await k.down('b')
+    await at(start+237)
+    const contact=await read()
+    const victim=aim(contact,4)
+    assert.equal(self(contact).gripping,victim.id)
+    assert.ok(victim.alive&&victim.health<1)
+    const strip=page.locator('.quick-keys')
+    assert.match(await strip.innerText(),/Pull back/)
+    await k.up('w')
+    await k.up('Shift')
+    await k.down('s')
+    await at(start+284)
+    const pulling=await read()
+    const distance=dist(victim,aim(pulling,victim.id))
+    assert.equal(self(pulling).gripping,victim.id)
+    assert.ok(self(pulling).pull>.9&&self(pulling).speed<-.8)
+    assert.ok(distance>.11&&self(pulling).stamina<self(contact).stamina)
+    await k.up('b')
+    await k.up('s')
+    await at(start+294)
+    const free=await read()
+    assert.equal(self(free).gripping,null)
+    assert.equal(aim(free,victim.id).health,victim.health)
+    one(free,0,'lunge')
+    one(free,victim.id,'hit')
+    console.log('pull',victim.id,contact.ticks,pulling.ticks,free.ticks,distance)
+  },
   miss:async({k,read,wait})=>{
     const before=await read()
     await k.press('b')

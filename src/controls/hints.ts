@@ -1,8 +1,40 @@
 import type {World} from '../sim/world.ts'
 import {mealInReach} from '../sim/feeding.ts'
 import {shoalBelow} from '../sim/shore.ts'
+import {angle,bearing,distance} from '../math.ts'
 
 export type Binding=readonly [string,string]
+
+// Give the hunter a timing cue through the control labels. Check the
+// animal's view rather than revealing prey behind trees or off to the side.
+function approach(w:World){
+  const a=w.playerAnimal
+  if(a.kind!=='rex'||w.peaceful||a.grip||a.eating)return
+  const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
+  let best=13
+  let advice:'horns'|'grip'|'bite'|undefined
+  for(const b of w.animals){
+    if(b===a||!b.alive||b.air)continue
+    const d=distance(a,b)
+    if(d>best)continue
+    const x=b.x-a.x,z=b.z-a.z
+    const ahead=s*x+c*z
+    const side=Math.abs(c*x-s*z)
+    if(ahead<1||side>b.radius+1.18||w.habitat.blocked(a,a.eye,b,b.eye))continue
+    const facing=Math.abs(angle(bearing(b,a)-b.yaw))
+    if(b.kind==='trike'&&(b.action==='brace'||b.action==='charge')&&facing<.97){
+      advice='horns'
+    }else{
+      const closing=Math.max(0,a.speed-b.vector.x*s-b.vector.z*c)
+      const reach=a.size*5.14+b.radius
+      if(ahead>reach+closing*.69||ahead+b.radius<3.65*a.size)continue
+      const flank=b.kind!=='anky'&&b.kind!=='stego'&&b.mass>a.mass*.27&&b.mass<a.mass*1.52&&facing>1.04
+      advice=flank?'grip':'bite'
+    }
+    best=d
+  }
+  return advice
+}
 
 /** A small set of useful actions in the current body. Never offer an
  * attack in peaceful mode, or food just because it is close to the camera. */
@@ -13,6 +45,11 @@ export function actionHint(w:World):Binding {
   if(w.peaceful)return ['R','Call']
   if(a.catchId>=0)return ['F','Watch']
   if(a.action==='brace'&&a.heldGuard)return ['B',a.kind==='trike'?'Release to charge':'Release to strike']
+  if(a.grip)return ['B','Release']
+  if(a.queued)return ['B','Queued']
+  if(a.recovery>0)return ['B','Recovering']
+  if(a.action==='bite'&&a.hit&&a.cooldown>0)return ['B',a.goal?'Blocked':'Interrupted']
+  if(a.action==='bite'&&!a.hit&&a.heldBite)return ['B','Hold to grip']
   if(a.stamina<.045||a.exhausted)return ['X','Slow down']
   switch(a.kind){
     case 'rex':return ['B','Bite']
@@ -48,13 +85,20 @@ export function quickControls(w:World,follow:boolean):Binding[] {
   if(a.kind==='ptera'&&a.air){
     return [move,['Space','Climb'],['C','Descend'],actionHint(w),select]
   }
+  if(a.grip)return [['S','Pull back'],['AD','Turn'],['B','Release'],select]
   const offer=a.action==='drink'?'Drinking':a.action==='eat'?'Eating':a.action==='tend'?'Tending':useHint(w)
-  const pace:Binding=offer?['E',offer]:['Shift','Sprint']
-  return [move,camera,pace,actionHint(w),select]
+  const hunt=approach(w)
+  const pace:Binding=offer?['E',offer]:hunt==='horns'?['AD','Circle horns']:['Shift','Sprint']
+  let action=actionHint(w)
+  if(a.canAct&&action[0]==='B'){
+    if(hunt==='grip')action=['B','Hold to grip']
+    if(hunt==='bite')action=['B','Bite now']
+  }
+  return [move,camera,pace,action,select]
 }
 
 const advice={
-  rex:'Hold X to stalk the herd. Sprint with Shift and bite just before your jaws reach the flank.',
+  rex:'Hold X to stalk. Circle the horns and bite from the side. Hold B through contact, then press S to pull.',
   trike:'Hold B to brace, then release to charge. Press R to call your calf across the river.',
   raptor:'Hold F to listen under the ferns. Face the rustle and press B to pounce. Use E to feed.',
   brachio:'Face a low branch. When you see E, hold it to strip the leaves.',
@@ -70,5 +114,7 @@ export function guidance(w:World,follow:boolean){
   if(w.observer)return follow?'Press O to take control of this animal or V to return to free flight.':
     'Hold Q, center an animal in your view and release to take control.'
   if(w.peaceful)return 'Attacks are off. Press P to restore hunting and defensive strikes.'
+  if(w.playerAnimal.grip)return 'Keep holding B. Back up with S to pull your prey off balance. Release B to let go before you tire.'
+  if(approach(w)==='horns')return 'The lowered horns can stop your bite. Back up with S and circle with A or D to reach the flank.'
   return advice[w.playerAnimal.kind]
 }

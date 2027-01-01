@@ -207,6 +207,28 @@ function recoilFromHit(a:Animal,bones:Map<string,T.Bone>,time:number){
   jaw.rotation.x+=Math.max(0,.365-jaw.rotation.x)*lag*.89
 }
 
+// Opposite sides of the same load. A planted animal drives the shoulder
+// away from the contact and turns to face it. The hunter heaves in short
+// pulses, keeping its lower teeth apart while there is hide in the mouth.
+function resistBite(a:Animal,bones:Map<string,T.Bone>,time:number){
+  const x=a.strainX,z=a.strainZ
+  const load=Math.hypot(x,z)
+  const wave=Math.sin((time-a.woundAt)*11.8+a.hue*1.6)
+  const hip=bones.get('Hips')!
+  hip.position.x-=a.species.radius*x*(.11-.052*wave)
+  hip.position.z-=a.species.radius*z*(.102-.038*wave)
+  hip.position.y-=a.species.radius*load*(.15+.054*wave)
+  const chest=bones.get('Chest')!
+  chest.rotateZ(x*(-.165+.073*wave))
+  chest.rotateX(z*(.118+.064*wave))
+  const neck=bones.get('Neck1')!
+  neck.rotateY(x*(.29-.119*wave))
+  neck.rotateX(load*(.156*wave-.078))
+  bones.get('Head')!.rotateZ(.199*x*wave)
+  const jaw=bones.get('Jaw')
+  if(jaw)jaw.rotateX(load*(.151+.062*wave))
+}
+
 export class Rig {
   root:T.Group
   bones:Map<string,T.Bone>
@@ -214,6 +236,7 @@ export class Rig {
   list:T.Bone[]
   bank:Map<string,Sequence>
   chain:T.Bone[]
+  private biteChain:T.Bone[]
   muscles?:number[]
   bill?:T.Bone
   horns?:T.Bone
@@ -230,6 +253,7 @@ export class Rig {
   poseTime=0
   lastUpdate=-100
   private reading=0
+  private pulling=0
   socket=new T.Vector3()
   temple=new T.Vector3()
   constructor(model:Model,a:Animal){
@@ -257,6 +281,9 @@ export class Rig {
     this.list=[...bones.values()]
     this.bank=makeBank(this.list,model.clips)
     this.chain=this.list.filter(n=>/^Neck\d|^Head$|^Chest$/.test(n.name)).reverse()
+    // Let the trunk lean into a difficult grip, keeping the pelvis and
+    // both hindlimbs outside the solver. No bone needs to stretch.
+    this.biteChain=a.kind==='rex'?[...this.chain,...this.list.filter(b=>/^Spine\d/.test(b.name)).reverse()]:[]
     if(a.kind==='ptera'||a.kind==='spino'){
       this.bill=new T.Bone()
       bones.get('Head')!.add(this.bill)
@@ -306,6 +333,7 @@ export class Rig {
     this.lastUpdate=time
     this.poseTime+=dt
     const f=a.size
+    this.pulling+=((a.grip?.pull??0)-this.pulling)*(1-Math.exp(-14*dt))
     const air=a.airborne
     const stride=a.stride
     const phase=stride-Math.floor(stride)
@@ -467,6 +495,18 @@ export class Rig {
           (1-smooth(.59,1.016,a.dip))*recoil
         this.bones.get('Spine1')!.rotateX(-.157*lift)
         neck.rotateX(-.116*lift)
+        if(a.biteContact){
+          const age=time-a.struckAt
+          const weight=smooth(.008,.123,age)*(1-smooth(.506,.684,t))
+          const effort=weight*this.pulling
+          const rock=Math.sin(age*10.4),heave=Math.sin(age*7.9+.57)
+          this.bones.get('Spine1')!.rotateX(-effort*(.089+.053*heave))
+          this.bones.get('Chest')!.rotateY((weight*.044+.058*effort)*rock)
+          neck.rotateX(.079*effort*heave)
+          neck.rotateZ((weight*.061+effort*.074)*rock)
+          skull.rotateZ((weight*.081+effort*.08)*Math.sin(age*10.4-.94))
+          this.bones.get('Jaw')!.rotateX(weight*(.096+.007*heave)-.025*effort)
+        }
       }
       if(a.kind==='trike'&&(a.action==='charge'||a.action==='brace')){
         const tension=a.action==='brace'?smooth(.02,.31,a.elapsed):1-smooth(.91,1,t)
@@ -476,6 +516,7 @@ export class Rig {
     }
     if(a.kind==='ptera')trim(a,time,this.root,this.bones,this.wings,flying)
     if(a.woundAt>0&&reaction<.78)recoilFromHit(a,this.bones,reaction)
+    if(a.alive&&(a.strainX||a.strainZ))resistBite(a,this.bones,time)
     if(a.kind==='rex'||a.kind==='raptor'||a.kind==='brachio'){
       this.face.morphTargetInfluences![1]=smooth(-.32,.30,this.bones.get('Jaw')!.rotation.x)
     }
@@ -526,7 +567,11 @@ export class Rig {
         const tall=1-smooth(.57,.991,a.dip)
         const slack=(.282+.104*tall)*f
         desired.set(p.x-slack*Math.sin(a.yaw),p.y+(.319*tall+.081)*f,p.z-slack*Math.cos(a.yaw))
-        if(a.goal)desired.lerp(a.goal,smooth(0,.162-.059*tall,time-a.struckAt))
+        if(a.biteNear&&(!a.hit||a.goal)){
+          const arc=smooth(.361,.474,actionTime)
+          const take=a.goal?smooth(0,.082,time-a.struckAt):0
+          desired.lerp(a.goal??a.biteNear,arc*Math.max(take,a.biteNear.blend))
+        }else if(a.goal)desired.lerp(a.goal,smooth(0,.162-.059*tall,time-a.struckAt))
         const weight=smooth(.278,.426,actionTime)*(1-smooth(.653,.902,t))*(stopped?1-smooth(0,.122,reaction):1)
         reach(this.bones.get('Jaw_End')!,desired,this.chain,weight,.138,4)
       }else if(a.goal&&!this.browsing&&a.eating&&active>.05){
@@ -543,6 +588,16 @@ export class Rig {
       else this.feet.reset()
     }
     this.skin.impacts.update(this.meshes,a,time)
+  }
+  // Both animals must already have been posed, including recoil and foot IK.
+  // Jaw_End lies between the tips of the first paired maxillary teeth when
+  // closed. Keep it at the same skin coordinates through the entire pull.
+  pinBite(victim:Rig,time:number){
+    const a=this.animal,cut=a.biteContact
+    if(!cut||a.biteTarget!==victim.animal.id)return
+    const weight=Math.max(a.biteNear?.blend??0,smooth(0,.102,time-cut.time))*(1-smooth(.532,.687,a.progress))
+    if(weight<=0||!victim.skin.impacts.posedPoint(cut,desired))return
+    reach(this.bones.get('Jaw_End')!,desired,this.biteChain,weight,.082,12)
   }
   eye(target:T.Vector3) {
     return target.copy(this.socket).applyMatrix4(this.bones.get('Head')!.matrixWorld)

@@ -16,6 +16,16 @@ export interface Wound extends Aim {
   severity:number
   point:Aim
 }
+
+export interface Grip {
+  time:number
+  limit:number
+  pull:number
+  forward:number
+  side:number
+  vx:number
+  vz:number
+}
 export interface Signal extends Aim {
   type:'step'|'call'|'eat'|'drink'|'hit'|'death'|'lunge'|'alarm'|'splash'|'rustle'|'wing'|'thunder'|'twig'|'sniff'|'fish'|'rise'|'breath'|'drip'|'stroke'
   source:number
@@ -135,11 +145,20 @@ export class Animal implements Aim {
   elapsed=0
   duration=0
   cooldown=0
+  recovery=0
+  queued=false
   called=0
   hit=false
   strength=0
   dip=0
   biteSide=0
+  biteTarget=-1
+  biteNear:(Aim&{blend:number})|null=null
+  biteContact:Wound|null=null
+  heldBite=false
+  grip:Grip|null=null
+  strainX=0
+  strainZ=0
   hornRise=0
   goal:Aim|null=null
   struckAt=-1e4
@@ -243,6 +262,8 @@ export class Animal implements Aim {
       z:this.z+(c*forward-s*side)*this.size}
   }
   do(action:Action,duration:number) {
+    this.queued=false
+    this.recovery=action==='none'&&(this.fighting||this.action==='brace')?this.cooldown:0
     this.action=action
     this.harmless=false
     this.duration=duration
@@ -254,6 +275,11 @@ export class Animal implements Aim {
     this.contacted=false
     this.dip=0
     this.biteSide=0
+    this.biteTarget=-1
+    this.biteNear=null
+    this.biteContact=null
+    this.heldBite=false
+    this.grip=null
     this.strength=0
   }
 }

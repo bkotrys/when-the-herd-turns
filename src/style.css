@@ -115,7 +115,7 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
 .quick-key[data-bind="B"]::after {
   content: ''; position: absolute; inset: auto 0 -5px; height: 2px;
   background: #ffda92; box-shadow: 0 0 6px #ffda92a3;
-  transform-origin: left; transform: scaleX(var(--charge,0));
+  transform-origin: left; transform: scaleX(var(--charge,var(--readiness,0)));
 }
 .quick-key span:last-child { margin-left: .44em }
 .shortcuts kbd {
