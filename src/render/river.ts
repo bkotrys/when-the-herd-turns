@@ -102,14 +102,30 @@ const fragmentShader=common+shoalSource+heavens+depthSource+sunSource+caustics+r
     vec2 wading=contactAt(p.xz).gb;
     vec3 waves=swell(p.xz);
     float beach=smoothstep(170.,250.,p.x);
+    // At grazing angles one pixel spans many metres of open water.
+    // Replace unresolved wave trains with the slope of longer, crossing
+    // wind fronts. Bend their crests with the same eddies as the breakers.
+    vec2 seaDx=dFdx(p.xz),seaDy=dFdy(p.xz);
+    float footprint=max(dot(seaDx,seaDx),dot(seaDy,seaDy));
+    float offing=beach*smoothstep(83.,387.,dist);
     vec2 slope=waves.yz*(1.-(.78-.333*beach)*smoothstep(26.,176.,dist));
     if(beach>.02){
       vec2 openSea=texture2D(worldNoise,p.xz*vec2(.0127,.019)+time*vec2(-.0029,.0008)).ga-.5;
       vec2 windChop=texture2D(worldNoise,p.xz*vec2(.026,.008)+openSea*.054-time*vec2(.0091,.0)).ba-.5;
-      // The troughs carry the broad reflection. Break it into short
-      // facets along gust fronts and fade the chop before the horizon.
       float pressure=.77+.39*openSea.x+.44*windy+.43*airClock.z;
       slope+=(openSea*.217+windChop*.406)*beach*pressure*(1.-smoothstep(138.,481.,dist));
+      if(offing>.001){
+        mat2 axes=mat2(.00418,.00149,-.00169,.00307);
+        vec2 coord=axes*p.xz+vec2(.00138,-.00103)*time;
+        vec3 gust=textureGrad(worldNoise,coord,axes*seaDx,axes*seaDy).gba-.5;
+        vec2 rip=gust.yx+.386*eddy;
+        vec2 train=coord.yx*vec2(3.43,5.86)+rip*.042+vec2(.0024,.006)*time;
+        vec2 crossSea=textureGrad(worldNoise,train,(axes*seaDx).yx*vec2(3.43,5.86),(axes*seaDy).yx*vec2(3.43,5.86)).ag-.5;
+        float alive=1.-smoothstep(8.,236.,footprint);
+        vec2 glint=.067*gust.zx+.212*crossSea+.079*eddy+.169*windChop.xy;
+        slope=slope*(1.-offing*(.651+.298*(1.-alive)))+
+          glint*offing*pressure*(.351+.391*alive+.779*gust.y);
+      }
     }
     float damp=1.-.81*smoothstep(26.,135.,dist);
     slope+=(noiseA.xy+.61*noiseB.yx+.351*noiseC.yz)*(.149+.061*flow+.094*beach)*windy*damp;
@@ -219,6 +235,11 @@ const fragmentShader=common+shoalSource+heavens+depthSource+sunSource+caustics+r
       float swirls=smoothstep(.391,.776,pockets+.12*chop+.14*surge.z);
       float base=wash*(.207+.353*chop)*swirls;
       float windward=smoothstep(.136,.742,pockets+eddy.x*.812+eddy.y*.394);
+      // Patches of blown spume survive farther out than the breaking
+      // crest. Their coverage follows slope and wind and fades below a pixel.
+      float steepSea=.37*waves.x+.797*waves.y+.67*surge.x+.313*surge.y+.142*airClock.z;
+      float spray=smoothstep(.669,.873,steepSea)*smoothstep(.417,.631,foam.y+eddy.x*.541);
+      froth=max(froth,(.409+.213*airClock.z)*spray*offing*(1.-smoothstep(2.,57.,footprint)));
       float blueWater=breaker*(.201+.319*airClock.z)*curve*windward;
       float buildup=max(blueWater,max(torn*(.368+.532*chop),.339*shoal)+run*swirls*.45+base);
       if(buildup>.012){
