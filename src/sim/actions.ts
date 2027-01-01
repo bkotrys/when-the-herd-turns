@@ -11,6 +11,15 @@ import { feed, startEating } from './feeding.ts'
 
 const dist3=(a:Aim,b:Aim)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 
+function shoulderBite(w:World,a:Animal,b:Animal){
+  if(armoured(b)||b.mass<=a.mass*.27)return false
+  const facing=angle(bearing(b,a)-b.yaw)
+  // Follow the exposed shoulder through its turn while the legs catch
+  // up. Switching to a low frontal snap midway would close in empty air.
+  return Math.abs(facing)>1.04||b.stumbleAt===a.twistedAt&&w.time-b.stumbleAt<2.11&&
+    b.action!=='brace'&&b.action!=='charge'&&Math.sin(facing)*b.stumbleSide>.23
+}
+
 export function startAttack(w:World,a:Animal,hold=false){
   if(!a.canAct||a.stamina<.045)return
   if(a.kind==='para'){
@@ -35,8 +44,11 @@ export function startAttack(w:World,a:Animal,hold=false){
         const sine=Math.sin(bearing(a,b)-a.yaw)
         const side=sine*d/a.size
         a.biteSide=clamp(side*.84,-.63,.63)*(1-smooth(.18,.455,Math.abs(sine)))
-        const broad=!armoured(b)&&b.mass>a.mass*.27&&Math.abs(angle(bearing(b,a)-b.yaw))>1.04
-        a.biteTarget=broad?b.id:-1
+        a.biteTarget=shoulderBite(w,a,b)?b.id:-1
+        // A planted bite can flex around the near side of a shoulder.
+        // A running strike still needs the outstretched snout to check
+        // the animal's momentum before the teeth pass through the prey.
+        a.bitePlant=a.biteTarget<0?0:1-smooth(.87,3.76,Math.abs(a.speed))
       }
       break
     }
@@ -95,6 +107,10 @@ export function call(a:Animal) {
   a.exposed=3
 }
 
+export function canQueue(a:Animal){
+  return a.action==='none'&&a.cooldown>0&&a.cooldown<=.213&&a.recovery>0&&!a.falling
+}
+
 export function controls(w:World,a:Animal,c:Control,dt=1/60){
   // Taking over an animal preserves its pose. The first deliberate step
   // can leave an inherited stance without waiting out an AI action timer.
@@ -108,7 +124,7 @@ export function controls(w:World,a:Animal,c:Control,dt=1/60){
   // Accept one tap near the end of recovery. Holding a button through
   // a complete action never triggers an unrequested follow-up attack.
   if(c.call||c.use||a.falling||w.peaceful)a.queued=false
-  if(c.pressed&&a.action==='none'&&a.cooldown>0&&a.cooldown<=.213&&a.recovery>0&&!w.peaceful){
+  if(c.pressed&&canQueue(a)&&!w.peaceful&&!c.call&&!c.use){
     a.queued=true
   }else if(c.pressed||a.queued&&a.canAct){
     const guard=(a.kind==='trike'||a.kind==='anky')&&(c.pressed||c.primary)
@@ -136,12 +152,13 @@ export function fatal(w:World,a:Animal){
   a.behavior='dead'
   a.catchId=-1
   a.chaseFish=-1
-  a.do('die',2.72)
+  a.do('die',2.72*clamp((a.mass/5500)**.104,.623,1.202))
   a.air=false
   a.speed=0
   a.vector.x=a.vector.z=0
   a.yawRate=0
   a.vertical=Math.min(0,a.vertical)
+  a.strainX=a.strainZ=0
   a.drive=0
   const amount=clamp(Math.round(a.mass/475),1,24)
   const meat=w.habitat.place('carrion',a.x,a.z,a.y+a.radius*.89,amount)
@@ -162,8 +179,7 @@ function findContact(w:World,a:Animal,p:Aim,pointRadius:number,ignoreSpecies=fal
     // At shoulder height the teeth meet the animal as the mouth closes.
     // The lower jaw can catch small prey and the rim of a lowered frill
     // earlier in the stroke. Don't let a wide-open mouth wound a flank.
-    const broad=a.action==='bite'&&!armoured(other)&&other.mass>a.mass*.27&&
-      Math.abs(angle(bearing(other,a)-other.yaw))>1.04
+    const broad=a.action==='bite'&&shoulderBite(w,a,other)
     if(preview&&!broad||!preview&&broad&&a.progress<.472)continue
     for(const center of body(other,attackSurface)){
       const radius=center.r
@@ -355,8 +371,19 @@ function strike(w:World,a:Animal,dt:number){
     a.caution=w.time+2.3
   }
   const shield=other.kind==='anky'?mix(.712,.089,hunkered):guard?.14:1
-  wound(w,other,a,damage*shield*mix(.47,1,clean)*a.size,point)
-  if(a.action==='bite'&&!guard&&other.alive){
+  // A second clean bite across a still exposed shoulder has more
+  // purchase. A retreat, a late snap at the tail or a braced head is safe
+  // from that advantage. The original wound cannot tick for more damage.
+  let purchase=1
+  const age=w.time-other.stumbleAt
+  if(a.action==='bite'&&!guard&&age<2.11&&other.stumbleAt===a.twistedAt){
+    const side=Math.sin(bearing(other,a)-other.yaw)*other.stumbleSide
+    const along=((point.x-other.x)*Math.sin(other.yaw)+(point.z-other.z)*Math.cos(other.yaw))/other.size
+    const shoulder=smooth(-.32,.36,along)*(1-smooth(1.46,2.38,along))
+    purchase+=.286*shoulder*smooth(.37,.79,side)*(1-smooth(1.66,2.11,age))
+  }
+  wound(w,other,a,damage*shield*purchase*mix(.47,1,clean)*a.size,point)
+  if(a.action==='bite'&&!guard){
     catchHide(w,a,other,clean,point)
     force*=a.grip?.093:.58
   }
@@ -427,7 +454,10 @@ export function advanceAction(w:World,a:Animal,dt:number) {
     return
   }
   if(t===1){
-    a.cooldown=Math.max(a.cooldown,a.fighting?.56:.13)
+    // Letting go as the shoulder rolls away leaves the head over the
+    // target. The short recovery still requires another deliberate bite.
+    const ready=a.action==='bite'&&w.time-a.twistedAt<.693
+    a.cooldown=Math.max(a.cooldown,ready?.21:a.fighting?.56:.13)
     a.do('none',0)
   }
 }

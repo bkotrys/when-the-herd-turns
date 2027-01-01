@@ -88,6 +88,8 @@ export class QuickStrip {
     const progress=a.grip?1-a.grip.time/a.grip.limit:a.recovery?1-a.cooldown/a.recovery:0
     if(charging)this.keys.style.setProperty('--charge',guardPower(a).toFixed(3))
     else if(this.keys.style.length)this.keys.style.removeProperty('--charge')
+    if(a.grip?.turn&&!aiming&&!w.observer)this.keys.style.setProperty('--twist',a.grip.torque.toFixed(3))
+    else if(this.keys.style.length)this.keys.style.removeProperty('--twist')
     if(progress>0&&!aiming&&!w.observer&&!w.peaceful)this.keys.style.setProperty('--readiness',progress.toFixed(3))
     else if(this.keys.style.length)this.keys.style.removeProperty('--readiness')
     for(const key of this.caps){

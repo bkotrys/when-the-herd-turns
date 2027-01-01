@@ -1,5 +1,5 @@
 import { ground } from '../terrain.ts'
-import { hash, type XZ } from '../math.ts'
+import { hash, smooth, type XZ } from '../math.ts'
 import { traits,type Kind,type Species } from './species.ts'
 import type { Timber } from './timber.ts'
 
@@ -22,13 +22,15 @@ export interface Grip {
   time:number
   limit:number
   pull:number
+  turn:number
+  torque:number
   forward:number
   side:number
   vx:number
   vz:number
 }
 export interface Signal extends Aim {
-  type:'step'|'call'|'eat'|'drink'|'hit'|'death'|'lunge'|'alarm'|'splash'|'rustle'|'wing'|'thunder'|'twig'|'sniff'|'fish'|'rise'|'breath'|'drip'|'stroke'
+  type:'step'|'call'|'eat'|'drink'|'hit'|'death'|'collapse'|'lunge'|'alarm'|'splash'|'rustle'|'wing'|'thunder'|'twig'|'sniff'|'fish'|'rise'|'breath'|'drip'|'stroke'
   source:number
   strength:number
   time:number
@@ -123,6 +125,9 @@ export class Animal implements Aim {
   knockX=0
   knockZ=0
   stagger=0
+  stumbleAt=-1e4
+  stumbleSide=1
+  twistedAt=-1e4
   look=0
   glance=0
   headDown=0
@@ -140,6 +145,7 @@ export class Animal implements Aim {
   woundAt=0
   wounds:Wound[]=[]
   deadSince=-1
+  landed=false
   carcass=-1
   eaten=0
   scavenged=0
@@ -157,6 +163,7 @@ export class Animal implements Aim {
   strength=0
   dip=0
   biteSide=0
+  bitePlant=0
   biteTarget=-1
   biteNear:(Aim&{blend:number})|null=null
   biteContact:Wound|null=null
@@ -258,7 +265,15 @@ export class Animal implements Aim {
   }
   get eye(){return this.y+this.species.eye*this.size+this.spring}
   get speedFactor(){return Math.sqrt(this.size)}
-  get progress(){return this.duration?Math.min(1,this.elapsed/this.duration):0}
+  get progress(){
+    const t=this.duration?Math.min(1,this.elapsed/this.duration):0
+    // A fatal strike already supplies the head recoil and first stumble.
+    // Compress the standing prelude, leaving the natural speed of the
+    // fall and the same final pose for a body at rest.
+    if(this.action==='die'&&this.deadSince===this.woundAt&&this.wounds.length)
+      return t+.247*smooth(0,.285,t)*(1-smooth(.543,1,t))
+    return t
+  }
   get canAct(){return this.alive && !this.falling && this.action==='none' && this.cooldown<=0}
   get fighting(){return this.action==='charge'||this.action==='bite'||this.action==='slash'||this.action==='pounce'||this.action==='sweep'||this.action==='toss'}
   get eating(){return this.action==='eat'||this.action==='drink'||this.action==='tend'}
@@ -282,6 +297,7 @@ export class Animal implements Aim {
     this.contacted=false
     this.dip=0
     this.biteSide=0
+    this.bitePlant=0
     this.biteTarget=-1
     this.biteNear=null
     this.biteContact=null

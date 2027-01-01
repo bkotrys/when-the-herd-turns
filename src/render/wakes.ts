@@ -126,6 +126,16 @@ export class Wakes {
         this.disturb(w,e.x,e.z,(e.length||.4)*.249,.243+Math.sqrt(e.strength)*1.61,0,e.time)
       }else if(e.type==='stroke'){
         this.disturb(w,e.x,e.z,(e.length||.31)*.72,.217+e.strength*1.697,0,e.time)
+      }else if(e.type==='collapse'&&e.material==='water'){
+        const yaw=e.yaw??0,span=e.length??.6
+        // A rolling torso displaces a band of water. Start at the
+        // leading shoulder and let the crest trail toward the hips.
+        for(const t of [.74,.38,0,-.4,-.79]){
+          const x=e.x+Math.sin(yaw)*span*t,z=e.z+Math.cos(yaw)*span*t
+          if(surface(x,z,e.time,w.weather.flood)<=ground(x,z)+.01)continue
+          const load=e.strength*(1-.41*Math.abs(t))
+          this.disturb(w,x,z,span*.344,.61+load*1.78,load*.61,e.time+.038*(.74-t))
+        }
       }else if(e.type==='step'&&e.material==='water'){
         const s=Math.sqrt(e.strength)
         const depth=surface(e.x,e.z,t,w.weather.flood)-e.y

@@ -34,6 +34,17 @@ function outline(a:Animal,into:Volume[]){
     const chest=into[3]
     chest.y-=.53*a.size
     chest.core+=.158*a.size
+    // The full head envelope still receives horn hits. During closure
+    // the jaws straddle the skin. Put the solid support at the hinge,
+    // otherwise the tip can shove a shoulder away a frame before impact.
+    if(a.bitePlant){
+      const t=a.progress
+      const close=smooth(.278,.406,t)*(1-smooth(.644,.913,t))*a.size*a.bitePlant
+      const hinge=into[5]
+      hinge.x-=Math.sin(a.yaw)*.989*close
+      hinge.z-=Math.cos(a.yaw)*.989*close
+      hinge.y+=.466*close
+    }
   }
 }
 

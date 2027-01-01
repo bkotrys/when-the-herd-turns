@@ -9,6 +9,7 @@ import { Silhouette } from './silhouette.ts'
 import { Runoff } from './runoff.ts'
 import { prepareMuscles, loadMuscles } from './muscle.ts'
 import { Skin } from './hide.ts'
+import { locate, posedPoint, type Anchor } from './impact.ts'
 import { favor } from '../sim/condition.ts'
 import { strikePoint } from '../sim/anatomy.ts'
 import { dipWeight } from '../sim/fishing.ts'
@@ -208,6 +209,30 @@ function recoilFromHit(a:Animal,bones:Map<string,T.Bone>,time:number){
   jaw.rotation.x+=Math.max(0,.365-jaw.rotation.x)*lag*.89
 }
 
+// The loaded shoulder buckles first. The heavy skull keeps moving as
+// the hips catch up. The leg solver below places the feet back on terrain.
+function stumble(a:Animal,bones:Map<string,T.Bone>,age:number){
+  const side=a.stumbleSide
+  const load=smooth(.008,.309,age)*(1-smooth(.411,1.016,age))
+  const catchUp=smooth(.099,.383,age)*(1-smooth(.446,.871,age))
+  const recover=smooth(.483,.823,age)*(1-smooth(.849,1.28,age))
+  const recoil=load-.24*recover
+  const hip=bones.get('Hips')!
+  const chest=bones.get('Chest')!
+  const neck=bones.get('Neck1')!
+  const head=bones.get('Head')!
+  hip.position.x+=a.species.radius*side*(.183*load-.091*recover)
+  hip.position.y-=a.species.radius*(.337*load+.054*catchUp)
+  hip.rotateZ(-.093*side*recoil)
+  chest.rotateX(.123*recoil)
+  chest.rotateZ(-.187*side*recoil)
+  neck.rotateX(.244*catchUp-.124*recover)
+  neck.rotateY(.211*side*(catchUp-recover))
+  head.rotateZ(side*(.157*load-.228*catchUp+.038*recover))
+  head.rotateX(.111*catchUp-.142*recover)
+  bones.get('Jaw')!.rotateX(.313*catchUp+.139*recover)
+}
+
 // Opposite sides of the same load. A planted animal drives the shoulder
 // away from the contact and turns to face it. The hunter heaves in short
 // pulses, keeping its lower teeth apart while there is hide in the mouth.
@@ -256,6 +281,8 @@ export class Rig {
   lastUpdate=-100
   private reading=0
   private pulling=0
+  private twisting=0
+  private meal?:{goal:object;anchor:Anchor|null}
   private released?:{at:number;hip:T.Vector3;rotations:T.Quaternion[]}
   socket=new T.Vector3()
   temple=new T.Vector3()
@@ -332,10 +359,12 @@ export class Rig {
 
   update(time:number,detail=true,alpha=1,daylight=1){
     const a=this.animal
+    if(a.action!=='eat')this.meal=undefined
     const dt=clamp(time-this.lastUpdate,0,.1)
-    if(a.unplantAt>this.lastUpdate&&time-a.unplantAt<.17&&time-this.lastUpdate<.13){
+    const releaseAt=a.alive?a.unplantAt:a.deadSince
+    if(releaseAt>this.lastUpdate&&time-releaseAt<.17&&time-this.lastUpdate<.13){
       const saved=this.released??={at:0,hip:new T.Vector3(),rotations:this.list.map(()=>new T.Quaternion())}
-      saved.at=a.unplantAt
+      saved.at=releaseAt
       saved.hip.copy(this.bones.get('Hips')!.position)
       for(let j=0;j<this.list.length;j++)saved.rotations[j].copy(this.list[j].quaternion)
     }
@@ -349,6 +378,8 @@ export class Rig {
     this.poseTime+=dt
     const f=a.size
     this.pulling+=((a.grip?.pull??0)-this.pulling)*(1-Math.exp(-14*dt))
+    const turn=a.grip?a.grip.torque*a.grip.turn:0
+    this.twisting+=(turn-this.twisting)*(1-Math.exp(-11*dt))
     const air=a.airborne
     const stride=a.stride
     const phase=stride-Math.floor(stride)
@@ -500,6 +531,13 @@ export class Rig {
       }
       if(a.kind==='raptor')spread(this.bones,a)
       if(!this.browsing&&a.eating&&a.goal)lowerToFeed(a,this.bones,active)
+      if(a.action==='eat'&&a.kind==='rex'){
+        const drag=smooth(.37,.545,t)*(1-smooth(.67,.848,t))
+        const lift=smooth(.604,.772,t)*(1-smooth(.81,.928,t))
+        neck.rotateY(.071*Math.sin(26*t)*drag)
+        neck.rotateX(-.091*lift)
+        skull.rotateZ(.122*drag*Math.sin(21.3*t))
+      }
       paddle(a,this.bones)
       if(a.kind==='spino')fishPose(a,this.bones)
       else if(a.action==='fish'&&!air)this.bones.get('Neck1')!.rotateX(.56*active)
@@ -515,12 +553,13 @@ export class Rig {
           const age=time-a.struckAt
           const weight=smooth(.008,.123,age)*(1-smooth(.506,.684,t))
           const effort=weight*this.pulling
+          const twist=weight*this.twisting
           const rock=Math.sin(age*10.4),heave=Math.sin(age*7.9+.57)
           this.bones.get('Spine1')!.rotateX(-effort*(.089+.053*heave))
-          this.bones.get('Chest')!.rotateY((weight*.044+.058*effort)*rock)
+          this.bones.get('Chest')!.rotateY((weight*.044+.058*effort)*rock+.086*twist)
           neck.rotateX(.079*effort*heave)
-          neck.rotateZ((weight*.061+effort*.074)*rock)
-          skull.rotateZ((weight*.081+effort*.08)*Math.sin(age*10.4-.94))
+          neck.rotateZ((weight*.061+effort*.074)*rock+.138*twist)
+          skull.rotateZ((weight*.081+effort*.08)*Math.sin(age*10.4-.94)+.255*twist)
           this.bones.get('Jaw')!.rotateX(weight*(.072+.006*heave)-.013*effort)
         }
       }
@@ -533,9 +572,10 @@ export class Rig {
     if(a.kind==='ptera')trim(a,time,this.root,this.bones,this.wings,flying)
     if(a.woundAt>0&&reaction<.78)recoilFromHit(a,this.bones,reaction)
     if(a.alive&&(a.strainX||a.strainZ))resistBite(a,this.bones,time)
-    if(a.alive&&this.released){
+    if(a.alive&&time-a.stumbleAt<1.28)stumble(a,this.bones,time-a.stumbleAt)
+    if(this.released){
       const from=this.released
-      const fade=1-smooth(0,a.fighting?.17:.261,time-from.at)
+      const fade=1-smooth(0,a.fighting?.17:a.alive?.261:.142,time-from.at)
       if(fade>0){
         this.bones.get('Hips')!.position.lerp(from.hip,fade)
         for(let j=0;j<this.list.length;j++)this.list[j].quaternion.slerp(from.rotations[j],fade)
@@ -635,6 +675,38 @@ export class Rig {
     desired.x+=.016*take*Math.sin(a.yaw)*a.size
     desired.z+=.016*take*Math.cos(a.yaw)*a.size
     reach(jaw,desired,this.biteChain,weight,.082,12)
+  }
+  // A food source is a broad reach test. Locate the rib on the rolled
+  // body once per mouthful, then track the same triangle as it deforms.
+  pinMeal(body:Rig){
+    const a=this.animal,b=body.animal,t=a.progress
+    if(!a.goal||a.action!=='eat'||b.alive||!b.landed)return
+    const weight=smooth(.108,.221,t)*(1-smooth(.758,.887,t))
+    if(!weight)return
+    if(this.meal?.goal!==a.goal){
+      const {x,y,z}=a.goal
+      desired.set(x,y,z)
+      tempV.set(Math.sin(a.yaw),-1,Math.cos(a.yaw))
+      const anchor=locate(body.meshes,desired,tempV)
+      this.meal={goal:a.goal,anchor}
+      if(posedPoint(anchor,tempV2)&&desired.distanceTo(tempV2)>.78*a.size)this.meal.anchor=null
+    }
+    const anchor=this.meal.anchor
+    if(!anchor)return
+    const shut=smooth(-.027,-.224,this.bones.get('Jaw')!.rotation.x)
+    const radius=Math.min(.59*b.species.radius,.753*a.radius/b.size)
+    body.skin.impacts.feed(anchor,radius,t,shut,a.hit,this.lastUpdate)
+    if(!posedPoint(anchor,desired))return
+    const jaw=this.bones.get('Jaw_End')!
+    // Let the first sniff clear the hide and lift cleanly after the
+    // third clench instead of dipping past the ribs a second time.
+    const enter=1-smooth(.161,.376,t)
+    const lift=smooth(.649,.894,t)
+    const back=(.37*enter+.462*lift)*a.size
+    desired.y+=(.687*enter+.972*lift)*a.size
+    desired.x-=Math.sin(a.yaw)*back
+    desired.z-=Math.cos(a.yaw)*back
+    reach(jaw,desired,this.biteChain.length?this.biteChain:this.chain,weight,.087,10)
   }
   eye(target:T.Vector3) {
     return target.copy(this.socket).applyMatrix4(this.bones.get('Head')!.matrixWorld)

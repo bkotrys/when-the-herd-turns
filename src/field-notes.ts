@@ -36,7 +36,8 @@ export function fieldNotes(game:Game){
         hit:a.hit,interest:a.interest,alert:a.alert,health:a.vitality,wound:a.wound,scars:a.wounds.length,bank:a.bank,
         hunger:a.hunger,thirst:a.thirst,stamina:a.stamina,eaten:a.eaten,contacts:a.contacted,
         meal:a.catchId,attack:a.fighting,travel:a.travel,gripping:a.grip?a.biteTarget:null,
-        pull:a.grip?.pull??0,cooldown:a.cooldown,queued:a.queued
+        pull:a.grip?.pull??0,torque:a.grip?.torque??0,stumbleAt:a.stumbleAt,landed:a.landed,
+        cooldown:a.cooldown,queued:a.queued
       })),
       events:events.map(e=>({...e})),tracks:w.tracks.length,
       impressions:w.tracks.slice(-80).map(t=>[t.source,t.time,t.x,t.z]),

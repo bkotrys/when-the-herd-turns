@@ -2,9 +2,10 @@ import * as T from 'three'
 import { clamp, random, TAU } from '../math.ts'
 import type { World } from '../sim/world.ts'
 import type { Signal } from '../sim/animal.ts'
-import { surface } from '../terrain.ts'
+import { ground, surface } from '../terrain.ts'
 import { type Sky, skyParams } from './sky.ts'
 import { probe } from './radiance.ts'
+import {SplashRims} from './splash.ts'
 
 const count=4932
 const vertexShader=skyParams+`
@@ -49,8 +50,8 @@ const vertexShader=skyParams+`
     vec3 move=mat3(viewMatrix)*speed;
     vec2 dir=normalize(move.xy+vec2(.0001));
     float size=velocitySize.w*(mist?.42+1.79*age:1.);
-    float radius=max(size,min(.00104*abs(view.z),2.73*size));
-    float reach=water||fleck?min(.057,.0068*length(move.xy)):0.;
+    float radius=max(size,min(.00086*abs(view.z),2.32*size));
+    float reach=water||fleck?min(.047,.00487*length(move.xy)):0.;
     float spin=seed*21.+t*(4.+12.*seed);
     if(!water&&!fleck)dir=vec2(sin(spin),cos(spin));
     vec2 axis=vec2(dir.y,-dir.x);
@@ -61,10 +62,10 @@ const vertexShader=skyParams+`
     vec3 direct=sunPower*cloud*(.56+.71*sun)*(.61+seed*.78);
     ambientSky=valleyLight(p);
     vec3 tint=skyTint(vec3(0.,1.,0.),ambientSky);
-    hue=water?((horizon*.346+zenith*.53)*tint+direct*.234):
+    hue=water?((horizon*.213+zenith*.317)*tint+direct*.067):
       fleck?vec3(.243,.017,.007)*((.23+airClock.y*.54)*tint+.31*direct):
       leaf?vec3(.11,.15,.043)*((.11+airClock.y*.676)*tint+.33*direct):
-      mist?(horizon*.61*tint+direct*.21):vec3(.146,.077,.037)*((.11+airClock.y*.55)*tint+.21*direct);
+      mist?(horizon*.38*tint+direct*.067):vec3(.146,.077,.037)*((.11+airClock.y*.55)*tint+.21*direct);
     float fade=smoothstep(.0,.053,age)*(1.-smoothstep(mist?.23:.67,1.,age))*min(1.,size/radius);
     typeLife=vec4(kind,seed,matter.z*fade,age);
     coord=position.xy;
@@ -87,14 +88,13 @@ const fragmentShader=skyParams+probe+`
     vec3 bounce=indirectLight(bentSky(normal,ambientSky))*skyTint(normal,ambientSky);
     vec3 c=hue*(.83+.47*bounce);
     if(kind<.5||kind>3.5){
-      float g=dot(coord-vec2(.17,.57),coord-vec2(.17,.57));
-      float lens=exp(-19.*g);
       vec3 dir=reflect(vec3(.0,.0,-1.)*mat3(viewMatrix),normal);
       vec3 reflected=radiance(dir,.174)*skySpecular(dir,ambientSky,.174);
       float film=kind<.5?1.:.31;
-      c=mix(c*(.77+.47*r),reflected,(.074+.38*r*r)*film);
-      c+=sunPower*cloud*lens*(.113+.721*seed)*film;
-      alpha*=1.-smoothstep(.42,.99,r);
+      float lens=pow(max(0.,dot(dir,sunDirection)),33.);
+      c=mix(c*(.59+.47*r),reflected,(.247+.64*r*r)*film);
+      c+=sunPower*cloud*lens*(.089+.528*seed)*film;
+      alpha*=(.791+.181*seed)*(1.-smoothstep(.37,1.,r));
     }else if(kind>1.5&&kind<2.5){
       float puff=texture2D(worldNoise,coord*.096+seed*1.8).g;
       alpha*=pow(max(.0,1.-r),1.85)*(.14+puff*1.21);
@@ -116,7 +116,9 @@ export class Spray {
   until=0
   mesh:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
   rng=random(8862)
+  private rims:SplashRims
   constructor(scene:T.Scene,sky:Sky){
+    this.rims=new SplashRims(scene,sky)
     const material=new T.ShaderMaterial({
       vertexShader,fragmentShader,transparent:true,depthWrite:false,uniforms:sky.params
     })
@@ -144,6 +146,7 @@ export class Spray {
   }
 
   private splash(e:Signal,h:number,speed:number){
+    if(e.type==='step'||e.type==='collapse')this.rims.disturb(e,h,speed)
     const u=this.rng
     const sip=e.type==='drink'
     const power=clamp(Math.sqrt(e.strength)*(sip?.17:1),.093,1.44)
@@ -159,7 +162,7 @@ export class Spray {
       const spray=u()
       const v=size*(.43+.64*u()+1.29*spray)*(.71+.29*depth)
       const up=(.73+2.42*u()**1.8)*size*(.84+.16*depth)
-      const drop=(.0047+u()**2*.0171)*size
+      const drop=(.0037+u()**3*.0131)*size
       const along=.203*speed*spray
       this.emit(e.x+x*reach,h-.014,e.z+z*reach,e.time+u()*.079,
         x*v+Math.sin(e.yaw||0)*along,up,z*v+Math.cos(e.yaw||0)*along,drop,0,.318+.538*u(),up*.211+.021)
@@ -169,7 +172,7 @@ export class Spray {
       const angle=TAU*u()
       const dx=Math.cos(angle),dz=Math.sin(angle)
       this.emit(e.x+dx*extent,h+.04,e.z+dz*extent,e.time+.04*u(),dx*power,.51*size,dz*power,
-        (.176+.271*u())*size,2,.237*power,.48+.19*u())
+        (.129+.244*u())*size,2,(e.type==='collapse'?.062:.124)*power,.396+.166*u())
     }
   }
 
@@ -215,13 +218,21 @@ export class Spray {
           this.emit(e.x+dx*.17,e.y,e.z+dz*.17,e.time+u()*.05,dx+a.vector.x*.79,
             -.43+.853*u(),dz+a.vector.z*.79,size*(.0047+u()*.0139),0,.37+.47*u(),life)
         }
+      }else if(e.type==='collapse'&&e.material==='water'){
+        const yaw=e.yaw??0,span=e.length??.6
+        for(const t of [.71,.231,-.217,-.684]){
+          const x=e.x+Math.sin(yaw)*span*t,z=e.z+Math.cos(yaw)*span*t
+          const at=e.time+.053*(.71-t)
+          const h=surface(x,z,at,w.weather.flood),y=ground(x,z)
+          if(h>y+.01)this.splash({...e,time:at,x,y,z,strength:e.strength*(1-.472*Math.abs(t))},h,0)
+        }
       }else if(e.type==='splash'||e.type==='drink'||(e.type==='step'&&e.material==='water')){
         const h=surface(e.x,e.z,e.time,w.weather.flood)
         this.splash(e,h,Math.abs(a.speed))
-      }else if(e.type==='step'){
+      }else if(e.type==='step'||e.type==='collapse'){
         const s=Math.sqrt(e.strength)
         const y=e.y+.041
-        for(let i=0;i<17*s;i++){
+        for(let i=0;i<(e.type==='collapse'?68:17)*s;i++){
           const arc=u()*TAU
           const x=Math.sin(arc),z=Math.cos(arc)
           const r=(.11+.42*u())*(e.length||.32)
@@ -246,6 +257,7 @@ export class Spray {
       }
     }
     this.mesh.visible=w.time<this.until
+    this.rims.update(w.time)
     if(this.head!==previous)this.base.needsUpdate=this.speed.needsUpdate=this.kind.needsUpdate=true
   }
 }

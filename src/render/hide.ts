@@ -573,7 +573,7 @@ export class Skin {
     const pitch=.115*tilt*restless-.146*down-.076*a.headDown-(a.kind==='spino'?.119:0)
     this.gaze.set(yaw,pitch,.136*(1-daylight)+.024*a.alert,daylight)
     this.profile.w=time
-    this.surface.set(a.rain,a.waterLine,a.wet,a.wound)
+    this.surface.set(a.rain,a.waterLine,a.wet,Math.max(a.wound,a.eaten))
     this.residue.set(a.residue,a.residueSide)
     this.bankLight.set(daylight,1-smooth(-.32,.68,a.y-a.waterLine))
     if(!a.alive)this.remains.set(Math.min(1,a.elapsed/102),a.scavenged)

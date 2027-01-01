@@ -1,4 +1,4 @@
-import { angle, clamp, damp, distance, hash, mix, random, TAU, type XZ } from '../math.ts'
+import { angle, clamp, damp, distance, hash, mix, random, smooth, TAU, type XZ } from '../math.ts'
 import { ground, riverZ, surface } from '../terrain.ts'
 import { condition } from './condition.ts'
 import { advanceAction, controls } from './actions.ts'
@@ -306,13 +306,15 @@ export class World {
         a.elapsed+=dt
         a.scavenged=damp(a.scavenged,a.eaten,1.24,dt)
         const floor=ground(a.x,a.z)
+        const dropping=a.y>Math.max(a.waterLine,floor)+.01
         if(a.y>floor){
-          const old=a.y
           a.vertical-=9.81*dt
           a.y=Math.max(floor,a.y+a.vertical*dt)
           if(a.y===floor)a.vertical=0
-          if(old>a.waterLine&&a.y<=a.waterLine)this.emit(a,'splash',.84,{...a.at(0),y:a.waterLine})
+          const rib=this.habitat.food[a.carcass]
+          if(rib)rib.y=a.y+a.radius*.89
         }
+        if(!a.landed)this.collapse(a,floor,dropping)
         if(a.elapsed>156&&distance(this.playerAnimal,a)>89&&(!this.viewpoint||distance(this.viewpoint,a)>89))a.retired=true
         continue
       }
@@ -368,6 +370,22 @@ export class World {
         }
       }
     }
+  }
+  // The rib cage has its highest downward velocity around 55% of the
+  // authored clip. Water meets the hide earlier than exposed ground.
+  private collapse(a:Animal,floor:number,dropping:boolean){
+    const depth=a.waterLine-floor
+    if(a.y>Math.max(a.waterLine,floor)+.01)return
+    const contact=.603-.096*smooth(0,.611,depth/(a.species.chest*a.size))
+    if(!dropping&&a.progress<contact)return
+    a.landed=true
+    const power=clamp(1.43*(a.mass/4200)**.346,.163,2.52)
+    const p=a.at(a.species.radius*.35,0,-.168*a.species.radius)
+    p.y=ground(p.x,p.z)
+    const e=this.emit(a,'collapse',power,p)
+    e.material=surface(p.x,p.z,this.time,this.weather.flood)>p.y+.01?'water':p.y<1.28?'mud':p.y>8?'stone':'leaf'
+    e.length=2.13*a.radius
+    e.yaw=a.yaw
   }
   nearestSurvivor(from:Aim) {
     let survivor:Animal|undefined,near=Infinity

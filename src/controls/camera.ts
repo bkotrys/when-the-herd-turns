@@ -292,7 +292,13 @@ export class CameraRig {
       // direction under the mouse, independent of this shoulder movement.
       const close=a.kind==='rex'?a.action==='bite'||a.action==='eat':
         a.kind==='trike'&&(a.action==='charge'||a.action==='brace'||a.action==='toss')
-      if(close)this.loadUntil=w.time+(a.action==='bite'&&a.goal?1.13:.461)
+      if(close){
+        const prey=a.biteContact&&w.animals[a.biteTarget]
+        // Hold the same shoulder through the collapse and the short
+        // pause before feeding. A deliberate orbit still takes priority.
+        const falling=prey&&!prey.alive&&prey.deadSince===a.struckAt
+        this.loadUntil=falling?prey.deadSince+2.67:w.time+(a.action==='bite'&&a.goal?1.13:.461)
+      }
       // Bring the point of contact past the silhouette of the player's
       // shoulder. Leave the steering bearing and deliberate orbit alone.
       let opponent=0
@@ -330,7 +336,8 @@ export class CameraRig {
       if(this.leftFlank&&!flank)opponent=Math.max(opponent,.415)
       // Releasing the bite leaves the horns in play. Avoid sweeping back
       // across the head while the animals are still facing each other.
-      if(lastFlank&&opponent>.23&&!opening&&a.speed<2.7)this.leftFlank=true
+      if(lastFlank&&!opening&&!w.observer&&!this.reduced&&a.speed<2.7&&
+        (opponent>.23||Math.abs(a.speed)<.44||a.eating))this.leftFlank=true
       const proximity=this.duel.approach(opponent,7.06,4.39,dt)
       const duel=smooth(0,1.05,proximity)*(1-smooth(.01,.71,Math.abs(this.yaw)))*(1-smooth(.036,.5,Math.abs(this.pitch)))
       const auto=(1-smooth(.096,.95,Math.abs(this.yaw)))*(1-smooth(.036,.5,Math.abs(this.pitch)))

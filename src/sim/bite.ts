@@ -1,5 +1,5 @@
 import { angle, approach, bearing, clamp, damp, mix, smooth } from '../math.ts'
-import type { Aim, Animal } from './animal.ts'
+import type { Aim, Animal, Grip } from './animal.ts'
 import type { Volume } from './anatomy.ts'
 import type { World } from './world.ts'
 
@@ -39,10 +39,11 @@ export function biteEntry(a:Animal,p:Aim,center:Volume,d:number,point:Aim){
 /** A quick snap still follows the moving hide during closure. To bear
  * weight the teeth need a clean purchase on an unprotected animal. */
 export function catchHide(w:World,a:Animal,b:Animal,clean:number,point:Aim){
-  if(!b.alive)return
+  // Even a lethal bite needs a closing animation against the moving
+  // wound. A falling body must never become a physics constraint.
   a.biteTarget=b.id
   a.biteContact=b.wounds[b.wounds.length-1]
-  if(!a.heldBite||a.stamina<.115||clean<.13||b.mass>a.mass*1.52||
+  if(!b.alive||!a.heldBite||a.stamina<.115||clean<.13||b.mass>a.mass*1.52||
     b.kind==='anky'||b.kind==='stego'||b.kind==='trike'&&Math.abs(angle(bearing(b,a)-b.yaw))<.96)return
   const dx=point.x-a.x,dz=point.z-a.z
   const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
@@ -52,7 +53,11 @@ export function catchHide(w:World,a:Animal,b:Animal,clean:number,point:Aim){
   if(forward<3.84||forward>5.18||Math.abs(side)>1.23)return
   const stamina=smooth(.08,.58,a.stamina)
   const limit=(w.player===a.id&&!w.observer?1.88:.77)*(.67+.33*clean)*(.61+.39*stamina)
-  a.grip={time:0,limit,pull:0,forward:clamp(forward,4.22,5.08),side,vx:0,vz:0}
+  const flank=Math.sin(a.biteContact.angle)
+  // A pull across the shoulder has a moment arm. A hold square on
+  // the rump or on a swimming animal can tow, but cannot trip a leg.
+  const turn=Math.abs(flank)>.39&&b.swim<.46&&b.mass>.21*a.mass?Math.sign(flank):0
+  a.grip={time:0,limit,pull:0,turn,torque:0,forward:clamp(forward,4.22,5.08),side,vx:0,vz:0}
   a.speed*=.23
   b.speed*=.74
 }
@@ -60,6 +65,47 @@ export function catchHide(w:World,a:Animal,b:Animal,clean:number,point:Aim){
 export function releaseBite(a:Animal){
   a.heldBite=false
   a.grip=null
+}
+
+// Integrate actual rotation under load, not time spent holding a key.
+// The predator must step back and sweep the clamped shoulder across
+// the prey's support polygon before the opponent can face it squarely.
+function twistOffBalance(w:World,a:Animal,b:Animal,g:Grip,dt:number){
+  if(!g.turn)return
+  if(b.airborne||b.fighting){
+    g.torque=Math.max(0,g.torque-3.1*dt)
+    return
+  }
+  const braced=b.action==='brace'
+  const face=Math.abs(angle(bearing(b,a)-b.yaw))
+  const vulnerable=smooth(.236,.836,face)
+  const traction=(1-smooth(.16,.64,a.swim))*(1-smooth(.29,.64,b.swim))
+  const purchase=g.pull*smooth(.28,1.08,-a.speed/a.speedFactor)*traction
+  const sweep=a.yawRate*g.turn
+  const resistance=(.58+.57*b.mass/a.mass)*(braced?1.27:1)
+  const drive=purchase*sweep*vulnerable
+  const settle=mix(.81,.021,smooth(.006,.176,drive))
+  g.torque=clamp(g.torque+dt*(drive/(.205*resistance)-settle))
+  if(g.torque<1)return
+  const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
+  const force=clamp(a.mass/b.mass,.64,1.76)
+  b.knockX+=force*(1.16*c*g.turn-.592*s)
+  b.knockZ+=force*(-1.16*s*g.turn-.592*c)
+  b.yawRate-=g.turn*1.28
+  b.stumbleAt=w.time
+  b.stumbleSide=g.turn
+  b.speed*=.19
+  b.stamina=clamp(b.stamina-.137)
+  b.stagger=Math.max(b.stagger,1.28)
+  b.cooldown=Math.max(b.cooldown,1.946)
+  if(b.action!=='none'){
+    b.unplantAt=w.time
+    b.do('none',0)
+  }
+  // One contact, one injury. The reward is time to move around the horns.
+  a.stamina=clamp(a.stamina-.076)
+  a.twistedAt=w.time
+  releaseBite(a)
 }
 
 // Apply a compliant constraint before the solid-body pass. Its velocities
@@ -105,6 +151,7 @@ export function loadBite(w:World,a:Animal,dt:number){
   const yaw=bearing(b,a)-b.yaw
   b.strainX=damp(b.strainX,strain*Math.sin(yaw),10.4,dt)
   b.strainZ=damp(b.strainZ,strain*Math.cos(yaw),10.4,dt)
+  twistOffBalance(w,a,b,grip,dt)
 }
 
 export function followBite(w:World,a:Animal){

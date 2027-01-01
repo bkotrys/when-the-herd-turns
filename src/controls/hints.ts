@@ -1,4 +1,5 @@
 import type {World} from '../sim/world.ts'
+import {canQueue} from '../sim/actions.ts'
 import {mealInReach} from '../sim/feeding.ts'
 import {shoalBelow} from '../sim/shore.ts'
 import {angle,bearing,distance} from '../math.ts'
@@ -12,7 +13,7 @@ function approach(w:World){
   if(a.kind!=='rex'||w.peaceful||a.grip||a.eating)return
   const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
   let best=13
-  let advice:'horns'|'grip'|'bite'|undefined
+  let advice:'horns'|'grip'|'bite'|'again'|undefined
   for(const b of w.animals){
     if(b===a||!b.alive||b.air)continue
     const d=distance(a,b)
@@ -29,7 +30,8 @@ function approach(w:World){
       const reach=a.size*5.14+b.radius
       if(ahead>reach+closing*.69||ahead+b.radius<3.65*a.size)continue
       const flank=b.kind!=='anky'&&b.kind!=='stego'&&b.mass>a.mass*.27&&b.mass<a.mass*1.52&&facing>1.04
-      advice=flank?'grip':'bite'
+      const exposed=b.stumbleAt===a.twistedAt&&w.time-a.twistedAt<1.57
+      advice=exposed?'again':flank?'grip':'bite'
     }
     best=d
   }
@@ -48,6 +50,7 @@ export function actionHint(w:World):Binding {
   if(a.grip)return ['B','Release']
   if(a.queued)return ['B','Queued']
   if(a.recovery>0)return ['B','Recovering']
+  if(a.action==='bite'&&a.hit&&a.goal&&a.cooldown<=0)return ['B','Recovering']
   if(a.action==='bite'&&a.hit&&a.cooldown>0)return ['B',a.goal?'Blocked':'Interrupted']
   if(a.action==='bite'&&!a.hit&&a.heldBite)return ['B','Hold to grip']
   if(a.stamina<.045||a.exhausted)return ['X','Slow down']
@@ -85,7 +88,11 @@ export function quickControls(w:World,follow:boolean):Binding[] {
   if(a.kind==='ptera'&&a.air){
     return [move,['Space','Climb'],['C','Descend'],actionHint(w),select]
   }
-  if(a.grip)return [['S','Pull back'],['AD','Turn'],['B','Release'],select]
+  if(a.grip){
+    const turn=a.grip.turn
+    const twist:Binding=turn?[turn>0?'A':'D','Twist']:['AD','Turn']
+    return [['S','Pull back'],twist,['B','Release'],select]
+  }
   if(a.action==='brace'&&a.heldGuard&&!a.hit){
     return [['AD',a.kind==='trike'?'Aim horns':'Turn'],camera,actionHint(w),select]
   }
@@ -93,7 +100,8 @@ export function quickControls(w:World,follow:boolean):Binding[] {
   const hunt=approach(w)
   const pace:Binding=offer?['E',offer]:hunt==='horns'?['AD','Circle horns']:['Shift','Sprint']
   let action=actionHint(w)
-  if(a.canAct&&action[0]==='B'){
+  if(hunt==='again'&&(a.canAct||canQueue(a))&&!a.queued&&a.stamina>=.045)action=['B','Bite again']
+  else if(a.canAct&&action[0]==='B'){
     if(hunt==='grip')action=['B','Hold to grip']
     if(hunt==='bite')action=['B','Bite now']
   }
@@ -117,7 +125,11 @@ export function guidance(w:World,follow:boolean){
   if(w.observer)return follow?'Press O to take control of this animal or V to return to free flight.':
     'Hold Q, center an animal in your view and release to take control.'
   if(w.peaceful)return 'Attacks are off. Press P to restore hunting and defensive strikes.'
-  if(w.playerAnimal.grip)return 'Keep holding B. Back up with S to pull your prey off balance. Release B to let go before you tire.'
-  if(approach(w)==='horns')return 'The lowered horns can stop your bite. Back up with S and circle with A or D to reach the flank.'
+  const grip=w.playerAnimal.grip
+  if(grip?.turn)return 'Hold B and pull back with S. Hold '+(grip.turn>0?'A':'D')+' as you pull to make the shoulder buckle. Turning the other way can break your grip.'
+  if(grip)return 'Keep holding B. Back up with S to pull. Release B to let go before you tire.'
+  const opportunity=approach(w)
+  if(opportunity==='again')return 'The shoulder is exposed. Release B and press it again before the animal regains its footing.'
+  if(opportunity==='horns')return 'The lowered horns can stop your bite. Back up with S and circle with A or D to reach the flank.'
   return advice[w.playerAnimal.kind]
 }

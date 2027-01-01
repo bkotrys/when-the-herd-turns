@@ -91,6 +91,19 @@ export class TissueLoad {
     this.pivot.w=0
     this.displacement.setScalar(0)
   }
+  // The head braces against the hide, then lifts a fold between the
+  // teeth. A short recoil follows each release of the lower mandible.
+  feed(anchor:Anchor,radius:number,phase:number,clench:number){
+    if(anchor.mesh?.name!=='Body'||this.pivot.w||radius<=0)return
+    const press=smooth(.318,.402,phase)*(1-smooth(.414,.509,phase))
+    const draw=smooth(.405,.532,phase)*(1-smooth(.647,.763,phase))
+    const fold=draw*(.233+.767*clench)
+    if(press+fold<.001)return
+    const {center,normal,down}=anchor
+    this.displacement.copy(normal).multiplyScalar(-.123*press+.132*fold)
+      .addScaledVector(down,-.09*fold).clampLength(0,.177).multiplyScalar(radius)
+    this.pivot.set(center.x,center.y,center.z,1/(radius*radius))
+  }
   update(a:Animal,cut:Wound,anchor:Anchor,age:number){
     const {center,normal}=anchor
     // A hard frill or spike gives through its joint, not through its surface.

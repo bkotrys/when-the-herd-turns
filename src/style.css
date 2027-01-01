@@ -116,11 +116,12 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
 .quick-keys.concealed { visibility: hidden }
 .quick-keys,.quick-key,.shortcuts button { display: flex; align-items: center; gap: var(--gap); white-space: nowrap }
 .quick-key { gap: .22em; position: relative }
-.quick-key[data-bind="B"]::after {
+.quick-key:is([data-bind="B"],[data-bind="A"],[data-bind="D"])::after {
   content: ''; position: absolute; inset: auto 0 -5px; height: 2px;
   background: #ffda92; box-shadow: 0 0 6px #ffda92a3;
-  transform-origin: left; transform: scaleX(var(--charge,var(--readiness,0)));
+  transform-origin: left; transform: scaleX(var(--twist,0));
 }
+.quick-key[data-bind="B"]::after { transform: scaleX(var(--charge,var(--readiness,0))) }
 .quick-key span:last-child { margin-left: .44em }
 .shortcuts kbd {
   display: inline-grid; place-items: center; height: 1.86em; min-width: 1.86em; padding: 0 .4em;

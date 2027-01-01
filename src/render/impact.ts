@@ -133,25 +133,35 @@ export function locate(meshes:Map<string,T.SkinnedMesh>,point:T.Vector3,tear:T.V
   return Number.isFinite(best)?anchor:null
 }
 
+export function posedPoint(anchor:Anchor|null|undefined,out:T.Vector3){
+  if(!anchor?.mesh)return false
+  const {mesh,vertices:i,weights:w}=anchor
+  mesh.getVertexPosition(i.x,out).multiplyScalar(w.x)
+  out.addScaledVector(mesh.getVertexPosition(i.y,scratch),w.y)
+  out.addScaledVector(mesh.getVertexPosition(i.z,scratch),w.z)
+  out.applyMatrix4(mesh.matrixWorld)
+  return true
+}
+
 const style={bite:0,horn:1,rake:2,bruise:3}
 const vector=()=>new T.Vector4(0,0,0,0)
 
 export class Impacts {
   readonly pressure=new TissueLoad()
   private anchors=new WeakMap<Wound,Anchor|null>()
+  private meal?:{anchor:Anchor;radius:number;time:number}
   readonly center=[vector(),vector(),vector()]
   readonly normal=[vector(),vector(),vector()]
   readonly tangent=[vector(),vector(),vector()]
   readonly state=[vector(),vector(),vector()]
   posedPoint(cut:Wound,out:T.Vector3){
-    const anchor=this.anchors.get(cut)
-    if(!anchor?.mesh)return false
-    const {mesh,vertices:i,weights:w}=anchor
-    mesh.getVertexPosition(i.x,out).multiplyScalar(w.x)
-    out.addScaledVector(mesh.getVertexPosition(i.y,scratch),w.y)
-    out.addScaledVector(mesh.getVertexPosition(i.z,scratch),w.z)
-    out.applyMatrix4(mesh.matrixWorld)
-    return true
+    return posedPoint(this.anchors.get(cut),out)
+  }
+  // Keep the latest feeding mark on the rolled surface. It never counts
+  // as another injury or overwrites the strike that brought the prey down.
+  feed(anchor:Anchor,radius:number,phase:number,clench:number,consumed:boolean,time:number){
+    this.pressure.feed(anchor,radius,phase,clench)
+    if(consumed&&this.meal?.anchor!==anchor)this.meal={anchor,radius,time}
   }
   update(meshes:Map<string,T.SkinnedMesh>,a:Animal,time:number){
     this.pressure.clear()
@@ -181,6 +191,15 @@ export class Impacts {
       this.tangent[i].set(axis.x,axis.y,axis.z,healing*(.44+.56*cut.severity))
       this.state[i].set(1-smooth(5,47,age),smooth(.19,2.4,age)*Math.sqrt(grade)*cut.severity,slope,seed)
       if(i===a.wounds.length-1)this.pressure.update(a,cut,anchor,age)
+    }
+    if(!a.alive&&this.meal&&a.wounds.length<3){
+      const {anchor,radius,time:at}=this.meal
+      const {center,normal,down}=anchor
+      const i=a.wounds.length,age=Math.max(0,time-at)
+      this.center[i].set(center.x,center.y,center.z,1/(radius*.92))
+      this.normal[i].set(normal.x,normal.y,normal.z,style.bite)
+      this.tangent[i].set(down.x,down.y,down.z,.832*smooth(0,.086,age))
+      this.state[i].set(1-smooth(5,24,age),.19*smooth(.28,1.8,age),.283,hash(a.id,i,93))
     }
   }
 }

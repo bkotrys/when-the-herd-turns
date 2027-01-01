@@ -54,6 +54,8 @@ export function biteLocation(w:World,a:Animal,f:Food):Aim|undefined {
     const floor=ground(f.x,f.z)
     goal={x:mix(f.x,p.x,t),z:mix(f.z,p.z,t),y:mix(floor,f.y,left)}
   }else if(f.type==='carrion'){
+    const body=w.animals[f.source]
+    if(body&&!body.landed)return
     goal=rib(w,a,f)
   }else{
     if(w.peaceful)return

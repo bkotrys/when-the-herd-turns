@@ -284,9 +284,17 @@ export class Game {
       if(d<48 || a===p || w.time-rig.lastUpdate> (d<95?.033:.096))rig.update(w.time,d<32||a===p,alpha,w.weather.light)
     }
     for(const rig of this.bodies){
-      if(!rig.animal.biteContact||!rig.root.visible)continue
-      const victim=this.rigs[rig.animal.biteTarget]
-      if(victim?.root.visible)rig.pinBite(victim,w.time)
+      const a=rig.animal
+      if(!rig.root.visible||rig.lastUpdate!==w.time)continue
+      if(a.biteContact){
+        const victim=this.rigs[a.biteTarget]
+        if(victim?.root.visible)rig.pinBite(victim,w.time)
+      }else if(a.action==='eat'&&a.species.diet==='meat'){
+        const food=w.habitat.food[a.foodId]
+        if(food?.type!=='carrion'||food.source<0)continue
+        const body=this.rigs[food.source]
+        if(body?.root.visible&&body.lastUpdate===w.time)rig.pinMeal(body)
+      }
     }
     this.lens.rigs=this.bodies
     this.lens.update(w,this.rigs[p.id]!,dt)

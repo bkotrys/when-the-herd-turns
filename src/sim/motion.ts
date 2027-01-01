@@ -182,11 +182,17 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const sweep=a.action==='sweep'&&(a.kind==='anky'||a.kind==='stego')
   const guard=a.action==='brace'&&a.heldGuard&&a.id===w.player&&!w.observer
   const pivot=guard?(a.kind==='trike'?.946:.47):.1
-  const rate=charging?.36:a.grip?.59:sweep?.235:resting?pivot:a.air?mix(1.7,.77,smooth(4,17,a.speed)):
+  const rate=charging?.36:a.grip?.59:a.biteContact&&a.progress<.762?.83:sweep?.235:resting?pivot:a.air?mix(1.7,.77,smooth(4,17,a.speed)):
     spec.turn*(1-.63*fraction*fraction)/Math.max(.82,factor)
   const aim=input.azimuth
   let steer=aim!=null?clamp(angle(aim-a.yaw)*3.1,-rate,rate):input.steer*rate
   if(a.strainX||a.strainZ)steer*=1-.615*Math.hypot(a.strainX,a.strainZ)
+  const recovering=w.time-a.stumbleAt
+  if(recovering<1.39){
+    const balance=smooth(.437,1.39,recovering)
+    steer*=.138+.862*balance
+    steer-=a.stumbleSide*.94*(1-smooth(.217,.627,recovering))
+  }
   // Once the shoulders catch, take a step around the other animal.
   // Explicit steering, backing out or planting the feet always wins.
   if(input.thrust>0&&!input.steer&&!a.air&&!resting&&!a.fighting&&a.pressure>.075){
@@ -217,7 +223,17 @@ export function move(w:World,a:Animal,input:Control,dt:number){
     const top=sprint*factor*hurt*mix(1,.54,careful?1:0)
     let target=resting?0:top*(input.thrust<0?input.thrust*.48:input.thrust)
     if(a.grip)target=-a.grip.pull*1.94*factor
-    else if(a.action==='bite')target*=.41
+    else if(a.action==='bite'){
+      target*=.41
+      // Replant the front foot on the return stroke. This is a short
+      // weight shift along the committed heading, subject to normal
+      // acceleration, scenery and separation. Backing up cancels it.
+      if(!a.hit&&target>=0&&w.time-a.twistedAt<2.11&&a.biteTarget>=0&&
+        w.animals[a.biteTarget].stumbleAt===a.twistedAt){
+        const plant=smooth(.058,.214,a.progress)*(1-smooth(.385,.51,a.progress))
+        target=Math.max(target,plant*.739*factor*hurt)
+      }
+    }
     if(a.action==='slash')target*=.176
     if(a.action==='call')target*=.56
     if(a.action==='sweep')target*=sweep?.076:.31
@@ -357,18 +373,24 @@ export function finishMotion(w:World,a:Animal,dt:number){
         side,foot:side===1?0:1,yaw:a.yaw,length:foot.length*a.size,strength:jump?.226:.294})
     }
   }
-  if(!a.air&&!jump&&!landing&&a.swim<.72)emitSteps(w,a,before)
+  if(!a.air&&!jump&&!landing&&a.swim<.72)emitSteps(w,a,before,dt)
 }
 
-function emitSteps(w:World,a:Animal,before:number){
-  if(Math.abs(a.stride-before)<.00014||a.walk<.1)return
+function emitSteps(w:World,a:Animal,before:number,dt:number){
+  const age=w.time-a.stumbleAt
+  const moving=Math.abs(a.stride-before)>=.00014&&a.walk>=.1
+  if(!moving&&age>.79)return
   const forward=a.stride>before
   const tracks=gaitTracks(a.kind)
   for(let i=0;i<tracks.length*2;i++) {
     const track=tracks[i>>1],side=i%2===0?1:-1
     const {start,end}=support(track,a.gait,side)
     const offset=forward?start:end
-    if(Math.floor(before-offset)===Math.floor(a.stride-offset))continue
+    // Catch the body on the near forefoot, then push up on the other
+    // side. This should still leave a print during a standing pivot.
+    const catchAt=(i>=2||tracks.length===1)?(side===a.stumbleSide?.284:.655):.411
+    const stumble=age>=catchAt&&age-dt<catchAt&&(i>=2||tracks.length===1||side===a.stumbleSide)
+    if(!stumble&&(!moving||Math.floor(before-offset)===Math.floor(a.stride-offset)))continue
     if(w.time-a.lastPlants[i]<.18)continue
     a.lastPlants[i]=w.time
     const pt=padPosition(a,track,side,forward)
@@ -377,7 +399,8 @@ function emitSteps(w:World,a:Animal,before:number){
     const depth=surface(pt.x,pt.z,w.time,w.weather.flood)-pt.y
     const material=depth>0?'water':pt.y>floor+.073?'wood':pt.y<1.28?'mud':pt.y>8?'stone':'leaf'
     const tender=side===a.woundSide?1-.37*smooth(.072,.68,a.wound):1
-    const strength=clamp((.21+.79*smooth(.1,6,a.motion))*Math.pow(a.mass/5000,.32)*tender,.077,1.58)
+    const load=stumble?(side===a.stumbleSide?1.49:.761):(.21+.79*smooth(.1,6,a.motion))*tender
+    const strength=clamp(load*Math.pow(a.mass/5000,.32),.077,1.58)
     w.events.push({time:w.time,source:a.id,type:'step',...pt,material,
       side,foot:i,yaw:a.yaw,length:track.length*a.size,strength})
   }
