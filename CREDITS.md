@@ -36,7 +36,7 @@ When sharing a build or footage, include these credits for the models and link t
 
 ## Valley
 
-The opening illustration at `public/valley/ford.webp` was created for this game using OpenAI’s built-in image generation tool. [Original prompt and encoding notes](https://github.com/bkotrys/when-the-herd-turns/blob/main/tools/art/ford.md). It appears only during loading. All gameplay footage and gameplay screenshots show the interactive WebGL scene.
+The opening illustration at `public/valley/clash.webp` and the earlier study in `tools/art/ford.webp` were created for this game using OpenAI’s built-in image generation tool. [Original prompts and encoding notes](https://github.com/bkotrys/when-the-herd-turns/blob/main/tools/art/ford.md). The illustration appears only during loading. All gameplay footage and gameplay screenshots show the interactive WebGL scene.
 
 The sky radiance table in `public/valley/air.bin` is generated from the project's [atmosphere model](tools/art/optics.mjs) using Rayleigh scattering, a Henyey–Greenstein aerosol phase function, ozone absorption and an approximation of higher orders of scattering. It contains no photographic sky imagery.
 

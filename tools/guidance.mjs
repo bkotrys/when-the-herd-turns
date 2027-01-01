@@ -45,6 +45,28 @@ await desktop(async ({page:p,shot})=>{
     assert.deepEqual(overflow,[])
   }
   await check(()=>document.querySelector('#opening img')?.naturalWidth>0)
+  // Measure where object-fit: cover actually places the features across
+  // portrait, square and ultrawide displays. A visible image by itself
+  // would also pass if either dinosaur was cropped out or behind the title.
+  for(const [w,h] of [[320,320],[390,844],[720,900],[900,720],[2560,1080],[1440,900]]){
+    await resize(w,h)
+    const crop=await p.evaluate(()=>{
+      const art=document.querySelector('#opening img')
+      const title=document.querySelector('#opening h1').getBoundingClientRect()
+      const status=document.querySelector('.arrival').getBoundingClientRect()
+      const [x,y]=getComputedStyle(art).objectPosition.split(' ').map(el=>parseFloat(el)/100)
+      const width=art.clientWidth,height=art.clientHeight
+      const f=Math.max(width/art.naturalWidth,height/art.naturalHeight)
+      const visible=[[992,187],[1190,468],[908,206],[986,563],[1091,329]].every(([u,v])=>{
+        const px=(width-art.naturalWidth*f)*x+u*f
+        const py=(height-art.naturalHeight*f)*y+v*f
+        return px>0&&px<width&&py>0&&py<height&&(px>title.right||py<title.top)
+      })
+      return visible&&title.bottom<status.top&&status.bottom<=innerHeight&&title.right<innerWidth
+    })
+    assert.ok(crop,'Both animals and the title fit at '+w+'×'+h)
+    if(w===390)await screen('loading-phone')
+  }
   await screen('loading')
   await k.down('w')
   allow()

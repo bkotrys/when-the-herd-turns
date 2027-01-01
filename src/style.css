@@ -49,7 +49,7 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
   .guide h1 { margin: 0 }
 }
 
-/* A field painting is visible only while the first live frame is built. */
+/* Keep the eyes, horns and point of contact clear of the title. */
 .opening {
   --edge: clamp(24px, 7vw, 160px);
   position: fixed; inset: 0; z-index: 4; overflow: hidden;
@@ -57,10 +57,10 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
   text-shadow: 0 2px 24px #05101380;
 }
 .opening img,.opening::after {
-  position: absolute; inset: 0; height: 100%; width: 100%; object-fit: cover; object-position: 54% 46%;
+  position: absolute; inset: 0; height: 100%; width: 100%; object-fit: cover; object-position: 44% 34%;
 }
 .opening::after {
-  content: ''; background: linear-gradient(90deg, #04131277, transparent 62%),
+  content: ''; background: linear-gradient(90deg, #04131277, #04131243 34%, transparent 57%),
     linear-gradient(0deg,#071212aa, transparent 29%);
 }
 .opening h1 {
@@ -89,11 +89,15 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
 .failed svg,.failed .arrival-track { display: none }
 .failed button,.recovery button { color: #17201c; background: #f1d7aa; padding: 9px 16px; border: 0; border-radius: 3px; margin-top: 16px; font: inherit; cursor: pointer }
 .recovery { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; text-align: center; justify-items: center; background: #191f1c; letter-spacing: .045em }
-@media (max-aspect-ratio: 1/1) {
-  .opening img { object-position: 78% 45% }
-  .opening::after { background: linear-gradient(0deg,#071311f2, #07131162 40%,transparent 62%) }
-  .opening h1 { font-size: 13vw; top: 72% }
+@media (max-aspect-ratio: 6/5) {
+  .opening img { object-position: 73% 26%; height: 81%; mask-image: linear-gradient(black 68%,transparent) }
+  .opening::after { background: linear-gradient(0deg,#061010f7, #0713118a 32%,transparent 53%) }
+  .opening h1 { font-size: min(14.5vw,12vh); top: 71% }
   .arrival { bottom: 7vh }
+  @media (max-height: 480px) {
+    .opening h1 { top: 66% }
+    .arrival { bottom: 4vh }
+  }
 }
 @media (prefers-reduced-motion: reduce) { .arrival-track::after { transition: none } }
 

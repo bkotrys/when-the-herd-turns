@@ -1,8 +1,20 @@
 # At the ford
 
-[The opening illustration](../../public/valley/ford.webp) is visible while the scene loads. It is an original still made with the built-in OpenAI image generation tool and encoded as WebP at quality 87. The live game renders the terrain, wildlife and atmosphere separately in WebGL.
+[The opening illustration](../../public/valley/clash.webp) shows a Tyrannosaurus and a Triceratops fighting in the shallows. It is an original still made with the built-in OpenAI image generation tool and encoded at its full 1672 × 941 resolution as WebP quality 89. The title and loading progress are HTML. The artwork disappears on the first playable frame. The live game renders the terrain, wildlife and atmosphere separately in WebGL.
 
-## Generation prompt
+## Loading screen prompt
+
+```text
+Create a single breathtaking, ultra-realistic 16:9 horizontal cinematic natural history photograph for the full-screen loading artwork of a premium dinosaur survival game. Original lifelike wildlife scene, shot from just above water level with a real large-format cinema camera and a 60mm lens at dawn. The most important thing is the forceful physical contact of the two faces, recognizable as Tyrannosaurus rex fighting Triceratops. Full-bleed image, no lettering.
+
+An immensely powerful adult Tyrannosaurus rex lunges diagonally down from the LEFT toward the RIGHT, jaws wide open over the raised horns of a huge adult Triceratops charging from the RIGHT toward the LEFT in a shallow rocky river ford. This is the split second the Triceratops catches the charging predator and shoves back, one long curved brow horn glancing past the T. rex's near cheek, the other braced under its jaw. The T. rex is reeling, twisting its muscular neck as it tries to bite past the horns. The animals meet head on. Show the wild amber eye of the tyrannosaur, its powerful deep massive skull, heavy brow, warm umber and dark charcoal banded pebbled hide, moist gums and irregular, well-rooted ivory teeth. Show the Triceratops's unmistakable broad rust and burgundy frill edged with short worn triangular scales silhouetted against the sunrise, exactly two long cream brow horns and one shorter nose horn, a hooked beak and ash-grey flanks. Its head lowered, huge foreleg planted at an angle and muscles bunching with the force of the collision. No gore or blood. Explosive arcs of sunlit droplets and clear muddy water flung from their feet. Real mass, tension and a clash of opposing diagonals.
+
+ART DIRECTION: both animals are large and close, both heads entirely inside the frame in a clear, graphic, almost side profile. The dinosaur heads and the crossing tips of the horns are grouped together in the RIGHT HALF of the frame. Place the rex's eye near 55 percent across and 32 percent down, the Triceratops eye near 78 percent across and 55 percent down. Crop the ends of the tails as necessary. The LEFT third to 40 percent is deep shadow, quiet low contrast blue-black forest and the broad dark shoulder or flank of the rex passing into shadow, perfect clean negative space for a title to be added later. Leave the lower left extremely dark. Keep essential detail within the middle 65% of the height. On the right a brilliant shaft of honey-gold backlight breaks through drifting slate blue mist between the two silhouettes, catching the very fine wet skin relief, translucent saliva, flying droplets and ripples. Cool rich forest shadows, dark ferns, mossy boulders and sparse towering conifers receding in luminous layers. Deep photographic chiaroscuro with rich natural color, restrained film grain, razor-sharp focus on the eyes and horns, the background visibly softer and atmospheric. A believable prehistoric world. No people, no other dinosaurs, no modern objects, no framing devices, no logos, no watermarks, no text of any kind, no borders, no interface.
+```
+
+## Early concept
+
+The [earlier study of the herd](./ford.webp) is kept here at WebP quality 87 for reference. It is excluded from the game build.
 
 ```text
 Create one original panoramic 16:9 standalone illustration to be used as the full-bleed loading artwork for a serious, naturalistic wildlife game. Cinematic paleoart, an exquisite realistic oil painting with the finely observed skin, breath and texture of a natural history expedition plate and very subtle visible brush grain. A moment of intimacy and danger, not a roaring monster. No writing of any kind.
