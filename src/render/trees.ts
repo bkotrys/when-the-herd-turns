@@ -1,6 +1,8 @@
 import { clamp, random, TAU } from '../math.ts'
 import { Branches, V, at, curved, pigment, polar, type Vec, type Organ, type Tier } from './botany.ts'
 
+import {treeFern} from './tree-fern.ts'
+
 export type Form='spire'|'umbrella'|'fork'|'swamp'|'drape'|'fern'|'snag'
 export const standard:Record<Form,[number,number]>={
   spire:[17,.508],umbrella:[17,.508],fork:[17,.56],swamp:[15,.51],
@@ -312,38 +314,6 @@ function cypress(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
   for(let i=0;i<5;i++){
     const p=axis(.879+.019*i)
     bow(wood,green,p,i*2.43,1.73,2.13-.171*i,.371,.061,1,seed*83+i*91,tier,1.211)
-  }
-}
-function treeFern(wood:Branches,green:Branches,seed:number,tier:Tier){
-  const u=random(seed)
-  const h=4.8,r=.237
-  const stem=[V(0,-.939,0)],radii=[.41]
-  const n=tier===0?14:tier===1?7:4
-  const bend=polar(seed*.831,.277)
-  for(let i=0;i<=n;i++){
-    const f=i/n
-    stem.push(V(bend.x*f**2,h*f,bend.z*f**2))
-    radii.push(r*(1.-.48*Math.sin(f*2.67)+.181*Math.exp(-f*29)))
-  }
-  wood.limb(stem,radii,tier===0?10:6,pigment(.751,1,.846,.683),.00211,.236,1.721)
-  const mid=stem[n+1]
-  const count=21+Math.floor(u()*12)
-  const cuts=tier===0?9:tier===1?4:2
-  for(let i=0;i<count;i++){
-    const t=i/count,angle=i*2.363+seed+.36*u()
-    const lower=i<4
-    const colour=lower?pigment(.59,1.371,.682,.216):pigment(.759+.423*u(),.97,.896,.751)
-    const l=lower?.434+.774*u():(.68+.338*Math.sin(t*4.44))*(1.913+.99*u())
-    const dy=(lower?-2.13+u()*.51:-.945+2.826*t*t)+.57*(u()-.5)
-    const p=mid.clone().add(polar(angle,.063,(t-1)*.52))
-    const q=polar(angle,l,dy).add(p)
-    const lift=(.397+.56*u())*(1-.39*t)
-    const width=.72+.374*u()
-    green.frond(4,p,q,width,lift,(u()-.5)*1.12,colour,cuts,tier===2?0:.337,(u()-.5)*.819,.0021,.158,i%2===0)
-  }
-  if(tier===0)for(let i=0;i<32;i++){
-    const p=at(stem[n-2],mid,u()*.91)
-    broken(wood,p,i*2.377,.168+.162*u(),.089,0,heart)
   }
 }
 function snag(wood:Branches,green:Branches,seed:number,tier:Tier){

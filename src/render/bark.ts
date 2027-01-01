@@ -75,10 +75,16 @@ export const barkSample=`
 export const barkColour=`
   #include <color_fragment>
   crownCoverage();
-  vec2 uvWood=vec2(dot(barkWorld.xz,vec2(.097,.066)),barkWorld.y*.106);
+  // Two oblique projections break up the growth even where a long
+  // root and a vertical trunk cross. The broad stain stays in world
+  // space, with the finer colonies following bark pores and grooves.
+  vec2 uvWood=vec2(dot(barkWorld,vec3(.113,.041,-.097)),dot(barkWorld,vec3(.046,.119,.084)));
   vec3 moss=texture2D(worldNoise,uvWood).gab;
-  float age=clamp(.634-.089*stem.y+.249*max(.0,surfaceUp.y),0.,1.);
-  float cover=smoothstep(.342,.742,moss.y+.37*(moss.x-.5)+.22*(moss.z-.5))*age;
+  vec2 crossUV=vec2(dot(barkWorld,vec3(.172,-.127,.211)),dot(barkWorld,vec3(-.23,-.196,.052)));
+  vec3 patchwork=texture2D(worldNoise,crossUV+.134*(moss.xy-.5)).gab;
+  float age=clamp(.637-.103*stem.y+.278*max(.0,surfaceUp.y),0.,1.);
+  float maturity=dot(moss-.5,vec3(.497,.315,.174))+dot(patchwork-.5,vec3(.463,.361,.129));
+  float cover=smoothstep(-.156,.217,maturity)*age;
   float bank=1.-smoothstep(.04,.724,barkWorld.y-moisture.z-(barkWorld.x< -213.?29.:0.)+.19*moss.g);
   float wet=clamp(bank+.39*moisture.x,0.,1.);
   float height=barkRise(woodRelief.a);
@@ -93,18 +99,20 @@ export const barkColour=`
     // reveal the original reddish fibres, broken by pale crusts.
     float dew=clamp(.162-.54*height,.0,.58);
     wet=clamp(wet*(1.+detail*dew),.0,1.);
-    float shade=clamp(.88*cover+.261*bank+.137*dew,.0,1.);
-    float colony=textureGrad(worldNoise,barkUV*1.72,bu*1.72,bv*1.72).g;
-    float growth=shade+.28*(moss.x-.5)+.442*(colony-.48)-.194*height+.323*mottling;
-    cover=mix(cover,.961*smoothstep(.24,.617,growth),detail);
-    float lichen=smoothstep(.632,.709,colony+.288*mottling+.145*(moss.g-.5));
+    float shade=clamp(.766*cover+.154*bank+.144*dew,.0,1.);
+    vec3 colony=textureGrad(worldNoise,barkUV*1.72,bu*1.72,bv*1.72).gba;
+    float growth=shade+.271*(moss.x-.5)+.573*(colony.x-.48)-.247*height+.379*mottling;
+    growth+=.207*(colony.z-.5)+.314*(patchwork.y-.5)+.254*(colony.y-.5);
+    float tuft=.691+.145*colony.y+.164*patchwork.z;
+    cover=mix(cover,tuft*smoothstep(.187,.678,growth),detail);
+    float lichen=smoothstep(.644,.74,colony.x+.288*mottling+.168*(colony.z-.5)+.229*(patchwork.y-.5));
     float exposure=clamp(.971+.419*height+.39*mottling,.517,1.31);
     diffuseColor.rgb*=mix(1.,exposure,detail);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.183,.213,.137)*exposure,detail*.647*lichen*(1.-cover));
     fibres=small*detail*(.611+cover*.836);
     woodRelief.b+=.198*detail*(flakes.b-.724);
   }
-  vec3 velvet=diffuseColor.rgb*vec3(.591,.954,.379)+vec3(.051,.076,.019)*moss.x;
+  vec3 velvet=diffuseColor.rgb*vec3(.517,.747,.358)+vec3(.053,.081,.017)*(.362*moss.x+.213*patchwork.x+.425*patchwork.z);
   diffuseColor.rgb=mix(diffuseColor.rgb,velvet,cover);
   diffuseColor.rgb*=(1.-wet*.342)*(.794+.427*moss.x);
   if(stem.x<-.5){

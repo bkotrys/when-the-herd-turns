@@ -1,3 +1,4 @@
+import {bedWidth,bedHeight,fitRoots} from './root-bed.ts'
 import {plantMotion} from './plant-motion.ts'
 import {barkTrace,barkSample,barkColour,barkNormal} from './bark.ts'
 import * as T from 'three'
@@ -315,9 +316,13 @@ export function loadMap(file:string,colour=true,repeat=false){
   return maps.get(file)!
 }
 
+function stipeMaps(){
+  return [loadMap('stipes.webp',true,true),loadMap('stipes-n.webp',false,true)]
+}
+
 export function prepareAtlas(){
   return Promise.all([loadMap('sprays.webp'),loadMap('bark.webp',true,true),loadMap('bark-n.webp',false,true),
-    loadMap('stones.webp'),loadMap('stone-n.webp',false),loadMap('sprays-n.webp',false)])
+    loadMap('stones.webp'),loadMap('stone-n.webp',false),loadMap('sprays-n.webp',false),...stipeMaps()])
 }
 
 const direction=new T.Vector3()
@@ -327,6 +332,7 @@ export class Leaves {
   needles!:T.ShaderMaterial
   cuttings!:T.ShaderMaterial
   branch!:T.MeshStandardMaterial
+  stipe!:T.MeshStandardMaterial
   fronds!:T.ShaderMaterial
   wood=new T.MeshStandardMaterial({vertexColors:true,roughness:.846})
   woodShadow=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
@@ -347,11 +353,11 @@ export class Leaves {
     oldBrowsers:{value:0}
   }
   constructor(sky:Sky,prints:Prints){
-    this.uniforms={...sky.params,...prints.uniforms,...this.previous,movers:{value:this.movers},
+    this.uniforms={rootBed:{value:null},...sky.params,...prints.uniforms,...this.previous,movers:{value:this.movers},
       eyeGuard:{value:this.eyeGuard},aimGuard:{value:this.aimGuard},shoulderGuard:{value:this.shoulderGuard},
       neck:{value:this.neck},browsers:this.browsers}
     this.ready=Promise.all([loadMap('sprays.webp'),loadMap('bark.webp',true,true),
-      loadMap('bark-n.webp',false,true),loadMap('sprays-n.webp',false)]).then(([map,bark,bump,facets])=>{
+      loadMap('bark-n.webp',false,true),loadMap('sprays-n.webp',false),...stipeMaps()]).then(([map,bark,bump,facets,stipe,root])=>{
       this.uniforms.bladeFacets={value:facets}
       this.needles=this.greens(map)
       this.cuttings=this.greens(map)
@@ -363,16 +369,23 @@ export class Leaves {
       this.wood.customProgramCacheKey=()=> 'damp bark'
       this.wood.onBeforeCompile=shader=>{
         Object.assign(shader.uniforms,this.uniforms)
-        shader.vertexShader=wind+woodVary+shader.vertexShader
+        shader.vertexShader=wind+woodVary+fitRoots+shader.vertexShader
+          .replace('#include <beginnormal_vertex>',`
+            #include <beginnormal_vertex>
+            vec3 planted=position;
+            rootJoint(planted,objectNormal);
+          `)
           .replace('#include <uv_vertex>',`
             #include <uv_vertex>
             #if defined(USE_INSTANCING) && !defined(CUTTINGS)
               // A fixed offset per tree hides repeated knots. Detached
               // boughs retain their original grain as they move.
-              if(flex.y>=.0)vMapUv+=fract(mat2(.149,.593,.349,.294)*instanceMatrix[3].xz);
+              vec2 off=fract(mat2(.149,.593,.349,.294)*instanceMatrix[3].xz);
+              if(flex.y>=.0)vMapUv+=off;
+              if(flex.y< -1.5)vMapUv.x+=off.x;
             #endif
           `)
-          .replace('#include <begin_vertex>', 'vec3 transformed=bendPlant(position);')
+          .replace('#include <begin_vertex>', 'vec3 transformed=bendPlant(planted);')
           .replace('#include <project_vertex>',`
             #include <project_vertex>
             vec4 space=vec4(transformed,1.);
@@ -380,7 +393,7 @@ export class Leaves {
               space=instanceMatrix*space;
             #endif
             barkWorld=(modelMatrix*space).xyz;
-            stem=vec2(flex.y,position.y);
+            stem=vec2(flex.y< -1.5?0.:flex.y,position.y);
             barkUp=inverseTransformDirection(transformedNormal,viewMatrix);
           `)
         shader.fragmentShader=skyParams+coverage+woodVary+barkTrace+fadeShadows(shader.fragmentShader,'barkWorld')
@@ -396,22 +409,37 @@ export class Leaves {
             reflectedLight.directSpecular*=grooveShadow;
           `)
       }
+      this.stipe=this.wood.clone()
+      this.stipe.map=stipe
+      this.stipe.normalMap=root
+      this.stipe.onBeforeCompile=this.wood.onBeforeCompile
+      this.stipe.customProgramCacheKey=this.wood.customProgramCacheKey
       this.branch=this.wood.clone()
       this.branch.defines={...this.wood.defines,CUTTINGS:1}
       this.branch.onBeforeCompile=this.wood.onBeforeCompile
       this.branch.customProgramCacheKey=()=> 'flexing bark'
       for(const depth of [this.shadow,this.groundShadow,this.woodShadow]){
-        depth.customProgramCacheKey=()=>depth===this.groundShadow?'ground wind':'trunk wind'
+        const timber=depth===this.woodShadow
+        depth.customProgramCacheKey=()=>depth===this.groundShadow?'ground wind':timber?'rooted wind':'trunk wind'
         depth.onBeforeCompile=shader=>{
           Object.assign(shader.uniforms,this.uniforms)
           const layer=depth===this.groundShadow?'#define GROUND_LAYER\n':''
-          shader.vertexShader=layer+wind+shader.vertexShader
-            .replace('#include <begin_vertex>', 'vec3 transformed=bendPlant(position);')
+          shader.vertexShader=layer+wind+(timber?fitRoots:'')+shader.vertexShader
+            .replace('#include <begin_vertex>',timber?`
+              vec3 planted=position,unused=vec3(.0);
+              rootJoint(planted,unused);
+              vec3 transformed=bendPlant(planted);
+            `:'vec3 transformed=bendPlant(position);')
           shader.fragmentShader=layer+coverage+shader.fragmentShader
             .replace('#include <alphatest_fragment>','#include <alphatest_fragment>\n crownCoverage();')
         }
       }
     })
+  }
+  groundRoots(field:Uint8Array){
+    const map=new T.DataTexture(field,bedWidth,bedHeight,T.RGFormat)
+    map.needsUpdate=true
+    this.uniforms.rootBed.value=map
   }
   greens(map:T.Texture,low=false){
     const material=new T.ShaderMaterial({

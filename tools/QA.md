@@ -98,7 +98,7 @@ node tools/follow.mjs sideview 123456789
 Na serwerze deweloperskim na porcie 5182 uruchamiaj próby pojedynczo. Odczyt pikseli z GPU zatrzymuje kolejkę renderowania. Do pomiaru płynności służy wyłącznie oddzielny przebieg `benchmark.mjs` w wersji produkcyjnej.
 
 ```sh
-for test in surfaces reflectance dermis glints transmission rays bounce bark relief water photometry penumbra contacts horizon atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility shoreline terraces terrain-stream quality
+for test in surfaces reflectance dermis glints transmission rays bounce bark roots relief water photometry penumbra contacts horizon atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility shoreline terraces terrain-stream quality
 do
   node "tools/$test.mjs" optics || break
 done
@@ -118,6 +118,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `glints` | Stabilność refleksów na suchej i mokrej skórze triceratopsa. Kamera przesuwa się o ćwierć piksela na klatkę. Test mierzy lokalny kontrast i drganie jasności przed wygładzeniem czasowym i po nim |
 | `transmission` | Przepuszczanie światła przez poruszane kośćmi skrzydło. Zmiany grubości przy identycznej pozie i porównanie trzech kanałów liniowego obrazu HDR. `node tools/membrane.mjs lot` zapisuje też widoki z czterech stron w trzech fazach lotu i przy trzech położeniach słońca |
 | `bounce` | Wymianę rozproszonego światła przy gnieździe. Test pozostawia oświetlenie i geometrię sceny bez zmian. W drugim przebiegu bada kolejno odbicie czerwieni, zieleni i błękitu, kontrolując pozostałe kanały w liniowym obrazie HDR |
+| `roots` | Terrain contact at the base of every tree and fern, including the shadow pass and normals |
 | `bark` | Paralaksę na powierzchni o znanych wysokościach, cień na jednolitej płaszczyźnie i zachowanie przy wyłączeniu wypukłości |
 | `relief` | Wszystkie dziewięć warstw podłoża po przesłaniu na GPU, kierunek przesunięcia przy patrzeniu pod kątem oraz oświetloną i zacienioną stronę wgłębienia po stopie |
 | `water`, `photometry` | Współczynniki Fresnela po obu stronach wody, całkowite wewnętrzne odbicie, geometria odbitej kamery, rozkład poświaty i czas reakcji ekspozycji |

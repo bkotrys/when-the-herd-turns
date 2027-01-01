@@ -7,7 +7,7 @@ import type { Views } from './visibility.ts'
 import {Instances,Batches} from './instances.ts'
 import { type Leaves } from './leaves.ts'
 import { standard, type Form } from './trees.ts'
-import type {Canopy,Plan,Timber} from './grove-worker.ts'
+import type {Canopy,Grove,Plan,Timber} from './grove-worker.ts'
 
 const white=new T.Color(1,1,1),matrix=new T.Matrix4(),scale=V()
 const axis=V(),xAxis=V(),yAxis=V(),start=V(),end=V()
@@ -126,7 +126,9 @@ function geometry({streams,index}:Timber){
 
 function distribute(set:FormSet,tree:Stand,mask:number,tier:number,edge=0,radius=1){
   const centre=.61*tree.loc.height+.063
-  set.trunks[tier].select(mask,tree.base,tree.trunk,centre,edge,radius)
+  // Positive treeBand.w fades small ground plants. A negative value
+  // marks a standing trunk whose foot must conform to the soil.
+  set.trunks[tier].select(mask,tree.base,tree.trunk,centre,edge,radius,-1)
   set.crowns[tier].select(mask,tree.base,tree.tint,centre,edge,radius)
 }
 
@@ -150,23 +152,29 @@ export class Forest {
       stands.get(id)!.group.push(instance(form,o))
     }
     const groups=Array.from(stands.values())
-    const shapes=await new Promise<Canopy>((resolve,reject)=>{
+    const {groups:shapes,field,lowest}=await new Promise<Grove>((resolve,reject)=>{
       const task=new Worker(new URL('./grove-worker.ts',import.meta.url),{type:'module'})
       task.onerror=error=>{task.terminate();reject(error)}
       task.onmessage=({data})=>{task.terminate();resolve(data)}
       const plans:Plan=groups.map(({form,variant})=>({form,seed:variant*97+form.charCodeAt(1)*23}))
-      task.postMessage(plans)
+      const roots=groups.flatMap(({group})=>group.map(({loc:{x,z,r}})=>({x,z,r})))
+      task.postMessage({plans,roots})
     })
-    return (scene:T.Scene,leaves:Leaves)=>new Forest(scene,leaves,habitat,groups,shapes)
+    return (scene:T.Scene,leaves:Leaves)=>{
+      leaves.groundRoots(field)
+      return new Forest(scene,leaves,habitat,groups,shapes,lowest)
+    }
   }
-  private constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat,groups:{group:Stand[]}[],shapes:Canopy){
+  private constructor(scene:T.Scene,leaves:Leaves,habitat:Habitat,groups:{group:Stand[]}[],shapes:Canopy,lowest:Float32Array){
+    let next=0
     this.group.name='Conifers, flood forest and tree ferns'
     for(const [index,{group}] of groups.entries()){
       const trunks:Batches[]=[],crowns:Batches[]=[]
+      const trunk=group[0].loc.type==='fernTree'?leaves.stipe:leaves.wood
       for(const tier of [0,1,2] as const){
         const {wood,green}=shapes[index][tier]
         const n=group.length
-        trunks.push(new Batches(this.group,geometry(wood),leaves.wood,n,true))
+        trunks.push(new Batches(this.group,geometry(wood),trunk,n,true))
         crowns.push(new Batches(this.group,geometry(green),leaves.needles,n,true))
       }
       const bounds=new T.Box3()
@@ -178,7 +186,11 @@ export class Forest {
           row[i].split(row[Math.min(2,i+1)],true,row===trunks?leaves.woodShadow:leaves.shadow)
         }
       }
-      for(const tree of group)tree.bounds.copy(bounds).applyMatrix4(tree.base).expandByScalar(1.11)
+      for(const tree of group){
+        // Keep all three culling volumes conservative on descending banks.
+        const b=tree.bounds.copy(bounds).applyMatrix4(tree.base).expandByScalar(1.11)
+        b.min.y+=Math.min(0,lowest[next++]-tree.loc.y)
+      }
       this.sets.push({group,trunks,crowns})
     }
     this.food=habitat.food.filter(f=>f.type==='crown')

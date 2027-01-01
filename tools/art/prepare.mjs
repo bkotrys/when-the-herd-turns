@@ -37,5 +37,6 @@ console.log('Verified %d environment inputs',inputs.length)
 if(!args.includes('--check')){
   await import('./floor.mjs')
   await import('./leaves.mjs')
+  await import('./stipes.mjs')
   await import('./relief.mjs')
 }

@@ -1,5 +1,6 @@
 import type {BufferGeometry} from 'three'
 import {tree,type Form} from './trees.ts'
+import {rootBed,type Root} from './root-bed.ts'
 
 export type Timber={
   streams:{name:string;array:Float32Array;size:number}[]
@@ -8,9 +9,11 @@ export type Timber={
 export type Canopy={wood:Timber;green:Timber}[][]
 export type Plan={form:Form;seed:number}[]
 
-// The worker only builds the shared meshes. Their placement and identity
-// remain in the habitat that handles navigation, sight lines and browsing.
-self.onmessage=({data}:MessageEvent<Plan>)=>{
+export type Grove={groups:Canopy;field:Uint8Array;lowest:Float32Array}
+
+// The visual roots use the navigation surface. Tree identity and the
+// collision shapes stay in the habitat through growth and browsing.
+self.onmessage=({data}:MessageEvent<{plans:Plan;roots:Root[]}>)=>{
   const buffers:Transferable[]=[]
   function send(g:BufferGeometry):Timber{
     const index=g.index!.array as Uint16Array|Uint32Array
@@ -22,9 +25,11 @@ self.onmessage=({data}:MessageEvent<Plan>)=>{
     })
     return {streams,index}
   }
-  const groups:Canopy=data.map(({form,seed})=>([0,1,2] as const).map(tier=>{
+  const groups:Canopy=data.plans.map(({form,seed})=>([0,1,2] as const).map(tier=>{
     const {wood,green}=tree(form,seed,tier)
     return {wood:send(wood),green:send(green)}
   }))
-  self.postMessage(groups,{transfer:buffers})
+  const {field,lowest}=rootBed(data.roots)
+  buffers.push(field.buffer,lowest.buffer)
+  self.postMessage({groups,field,lowest},{transfer:buffers})
 }
