@@ -103,14 +103,21 @@ async function draw(kind:Kind,view:string,mode:string,t:number,plain=false){
   let cameraOffset=new T.Vector3(1,.17,.63)
   let d=size*1.41
   switch(view){
+    case 'icon':
     case 'field': {
-      const [reach,rise,span,yaw,pitch]={
+      const [reach,rise,span,yaw,pitch]=(view==='icon'?{
+        rex:[.351,-.216,2.11,.805,.079],trike:[.119,.043,2.345,.81,.165],
+        raptor:[.293,-.147,1.936,.779,.126],brachio:[.364,-.12,2.006,.78,.039],
+        ptera:[.15,-.068,1.142,1.35,.043],anky:[.129,-.091,1.842,.83,.146],
+        para:[.056,-.045,2.164,.671,.096],stego:[.26,-.136,1.86,.63,.123],
+        spino:[.247,-.18,1.795,.951,.127],
+      }:{
         rex:[.229,-.172,2.079,.631,.045],trike:[.129,.15,2.02,.58,.128],
         raptor:[.273,-.091,1.91,.56,.052],brachio:[.199,-.082,1.975,.58,.027],
         ptera:[.183,-.032,1.153,1.3,.063],anky:[.176,-.04,1.71,.56,.18],
         para:[-.03,.097,2.13,.478,.069],stego:[.152,-.089,1.62,.49,.063],
         spino:[.312,-.157,1.65,.767,.115],
-      }[kind]
+      })[kind]
       cameraOffset.set(1,pitch,yaw)
       d=size*span
       target.z=head.z+size*reach

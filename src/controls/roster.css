@@ -1,0 +1,70 @@
+.roster {
+  --tile: clamp(42px,min(3.43vw,5.98vh),62px);
+  --slot: clamp(4px,.48vw,10px);
+  position: fixed; top: clamp(12px,2.85vh,56px); right: clamp(14px,2vw,80px);
+  display: flex; align-items: flex-start; gap: var(--slot); z-index: 1;
+  user-select: none; -webkit-font-smoothing: antialiased; font-size: var(--tile);
+  pointer-events: none;
+}
+.roster[hidden] { display: none }
+.roster::before {
+  content: ''; position: absolute; inset: -1.7em -1em -.9em;
+  background: radial-gradient(ellipse at 56% 36%,#04120e68,transparent 71%);
+}
+.roster button {
+  position: relative; width: 1em; height: 1em; margin: 0; padding: 0;
+  pointer-events: auto; touch-action: manipulation;
+  font: inherit; background: transparent; color: #fffdf5; border: 0; border-radius: 50%;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.roster .likeness {
+  position: absolute; inset: .041em; overflow: hidden; border-radius: 50%;
+  background: radial-gradient(ellipse at 56% 31%,#576253cf 0,#22312bde 50%,#081410eb 96%);
+  border: 1px solid #fff9db75; box-shadow: 0 1px 5px #07131096;
+}
+.roster .likeness::before {
+  content: ''; position: absolute; inset: 0;
+  background: url('/field/heads.webp') var(--face) / 300% 300% no-repeat;
+  filter: drop-shadow(0 .022em .036em #051412e6) brightness(1.25);
+}
+.roster kbd {
+  position: absolute; left: 50%; bottom: -.37em; transform: translateX(-50%);
+  display: grid; place-items: center; width: 1.48em; height: 1.42em;
+  font: 650 max(11px,.237em)/1 system-ui,sans-serif; font-variant-numeric: tabular-nums;
+  background: #0c1713f5; border: 1px solid #fff6dba3; border-radius: .33em;
+  box-shadow: 0 1px 4px #0413118c;
+}
+.roster [aria-pressed=true] .likeness {
+  inset: -.018em; border: .044em solid #ffdc95;
+  box-shadow: 0 0 0 1px #312415d9, 0 0 .241em #ffc44d57, 0 2px 6px #04151096;
+  background: radial-gradient(ellipse at 52% 32%,#d69749,#5d3d21 63%,#211608);
+}
+.roster [aria-pressed=true] kbd {
+  color: #211b0e; background: #ffda92; border-color: #ffefbf;
+}
+.roster button:disabled { filter: grayscale(1); opacity: .46; cursor: default }
+.roster button:focus-visible { outline: 2px solid #fff8df; outline-offset: 3px }
+.roster .active-animal {
+  position: absolute; left: 50%; top: calc(100% + .81em); transform: translateX(-50%);
+  width: max-content; color: #fff5dd; font: 600 clamp(12px,.86vw,16px)/1.2 system-ui,sans-serif;
+  letter-spacing: .018em; text-shadow: 0 1px 3px #010705,0 1px 7px #05150c;
+}
+@media (hover:hover) {
+  .roster button:enabled:hover .likeness { border-color: #fffbe6; filter: brightness(1.18) }
+  .roster button:enabled:hover { transform: translateY(-.05em) }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .roster button { transition: transform .14s }
+  .roster .likeness { transition: inset .14s,filter .14s,border-color .14s }
+}
+@media (max-width: 700px), (max-height: 490px) {
+  .roster { --tile: clamp(33px,5.7vw,39px); --slot: 3px; top: 9px; right: 10px }
+}
+@media (max-width: 549px) {
+  .roster { --tile: clamp(28px,calc((100vw - 42px)/9),44px); top: 58px; right: 9px }
+  .roster .active-animal {
+    top: -30px; left: auto; right: 1px; transform: translateY(-50%);
+    max-width: calc(100vw - 198px); text-align: right; font-size: clamp(11px,3.54vw,14px);
+  }
+  .roster [aria-pressed=true] .likeness { border-width: 2px }
+}

@@ -22,6 +22,8 @@ node tools/startup.mjs watch
 node tools/startup.mjs eyes
 node tools/guidance.mjs guide
 node tools/field-guide.mjs field
+node tools/roster.mjs lineup
+node tools/timing.mjs crossing 7
 node tools/retry.mjs retry
 node tools/recover.mjs reset
 node tools/loading.mjs
@@ -35,6 +37,8 @@ node tools/benchmark.mjs route
 
 - **Cold start** — Open a fresh tab, hold W immediately and drag with the right mouse button. Repeat without touching the controls. The marks `valley.controls`, `valley.connected`, `valley.first-draw` and `valley.live` separate input capture, connection to the simulation, first draw and the live loop. `startup.mjs` delays the game module by 300 ms to test an early W press, a press and release, and O and V before the first frame.
 - **Encounters** — `release.mjs` opens a fresh browser for each route. To run a subset, try `node tools/release.mjs quiet defend grip hunt`. The default world seed is 22193 and the simulation step is 1/60 s. The scripts use mouse and keyboard events and read snapshots from `?sample`. The game advances its own clock.
+- **Switching** — `roster.mjs` clicks a portrait, cycles through two Triceratops and checks that the active portrait and name follow every number key, the keypad and observer mode. It checks the bounds of the controls at twelve viewport sizes.
+- **Bite cues** — `timing.mjs` watches the live action key and presses B after the specified number of simulation steps. It checks the wound on a crossing calf and the grip on an adult. Use `node tools/timing.mjs crossing 3 7 10` to compare response times. A late bite can graze a second calf.
 - **Visibility** — `sightline.mjs` moves the observer behind a tree, aims at the rex and releases Q. The player should remain in observer mode until moving sideways clears the line of sight. Compare `conifer-hidden.jpg` and `conifer-clear.jpg` in `.cache/review/`.
 - **Controls** — Check first click, drag, rapid body switches, resizing, H, Esc, focus loss and recovery. In a visible browser, hold W, switch tabs, return and release W. Tab visibility events can differ in headless mode.
 - **Hints and loading** — `guidance.mjs` delays the game module, captures the opening illustration and presses W before the first frame. It tests the shoreline prompt, charge, body switch, flight, tap and hold H, the Help button, pause, observation, peaceful mode, small windows and the saved I preference. `field-guide.mjs` compares live meters with the animals, then exercises the three pages, cursor release, mode toggles, species choice and ten viewport sizes. `retry.mjs` blocks one model and retries loading. `loading.mjs` measures main thread delays. Its optional `--trace` also tracks driver queries and affects timing.
@@ -88,6 +92,7 @@ To inspect the eye or horn sheath at full scale, use the turntable in a developm
 
 ```sh
 node tools/field-portraits.mjs .cache/portraits
+node tools/field-portraits.mjs .cache/portraits --icons
 WIDTH=1440 node tools/portraits.mjs reaction rex,trike pupil,side recoil 0,0.04,0.09,0.13,0.21,0.275,0.37,0.49
 WIDTH=1440 node tools/portraits.mjs warning trike head,grey-three,side display 0,0.21,0.33,0.55,0.76
 ```

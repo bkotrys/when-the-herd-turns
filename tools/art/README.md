@@ -47,3 +47,14 @@ The tissue script samples thickness and ambient visibility on the adjusted geome
 The `pigment.mjs` helper takes seven samples per triangle, weights them by surface area and averages the color at shared UV boundaries. Run the tissue step again after changing a mesh, body shape or animal texture. All detail levels use the same data. The `--check` flag compares the result without writing.
 
 The last script cuts horizontal sections of the resting bodies at several heights. It stores points on the exposed surface in centimetres in `src/sim/flanks.json`. The simulation can then test reach even for animals outside the camera view. Rebuild the sections after changing the torso, the final pose of a fall or the ground contact adjustment. Use `--check` to verify the current game files.
+
+## Animal portraits
+
+Start `npm run dev -- --port 5182 --strictPort` and leave it running. In another terminal at the project root, run
+
+```sh
+node tools/field-portraits.mjs
+node tools/field-portraits.mjs --icons
+```
+
+The first command writes nine 480 × 320 portraits into `public/field`. The second renders each head from a closer camera and packs nine 140 × 140 views into `public/field/heads.webp` in number key order. Add a directory argument such as `.cache/portraits` to review the images before replacing the shipped files.

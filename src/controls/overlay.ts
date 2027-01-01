@@ -1,4 +1,5 @@
 import { FieldGuide } from './field-guide.ts'
+import { Roster } from './roster.ts'
 import { Vitals } from './vitals.ts'
 import { QuickStrip } from './quick-strip.ts'
 import type { World } from '../sim/world.ts'
@@ -21,7 +22,9 @@ export class Overlay {
   transient=panel('notice')
   noticeLeft=0
   private field:FieldGuide
+  private roster:Roster
   constructor(key:(code:string)=>void){
+    this.roster=new Roster(key)
     this.field=new FieldGuide(this.guide,key,()=>this.strip.guide(false))
     this.pause.innerHTML='<span>Paused</span> <small>Esc · Resume &nbsp; &nbsp; H · Controls</small>'
     this.transient.setAttribute('role','status')
@@ -48,7 +51,9 @@ export class Overlay {
     this.noticeLeft-=dt
     const hideNotice=this.noticeLeft<=0||help||preview||paused
     if(this.transient.hidden!==hideNotice)this.transient.hidden=hideNotice
-    this.vitals.update(w.playerAnimal,this.strip.enabled&&!help&&!w.observer&&!paused)
+    const visible=this.strip.enabled&&!help&&!paused
+    this.vitals.update(w.playerAnimal,visible&&!w.observer)
+    this.roster.update(w,visible,follow)
     this.field.update(w,this.strip.enabled,help,paused,follow,dt)
   }
 }

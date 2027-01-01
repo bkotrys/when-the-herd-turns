@@ -16,7 +16,7 @@ The preparation tool downloads original GLB files by [vinish.dev](https://vinish
 | [Stegosaurus](https://vinish-characters.pages.dev/premium-dinosaurs/stegosaurus.glb) | 8 | 12 | Tail Spike Swing |
 | [Spinosaurus](https://vinish-characters.pages.dev/premium-dinosaurs/spinosaurus.glb) | 9 | 14 | Claw Swipes, Bite |
 
-The nine portraits in `public/field/` were rendered from these animals with their in-game materials by `tools/field-portraits.mjs`.
+`tools/field-portraits.mjs` renders the nine guide portraits in `public/field/` from these animals with their in-game materials. The numbered buttons use separate close-ups of the same models, packed into `public/field/heads.webp`.
 
 All of the playable rigs use independent skeletons, retimed and blended actions, additional contact and balance animation, individual pigmentation, wetness, eye and skin shading. See `src/render` for the adaptations.
 

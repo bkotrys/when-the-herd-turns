@@ -19,6 +19,10 @@ const keys = new Set([
   'Escape','KeyB'
 ])
 
+function bindingCode(code:string){
+  return code.startsWith('Numpad')&&/^Numpad[1-9]$/.test(code)?'Digit'+code.slice(-1):code
+}
+
 export class Input {
   held=new Set<string>()
   pending=new Set<string>()
@@ -74,13 +78,14 @@ export class Input {
       }catch{this.lockFailed=true}
     }
     window.addEventListener('keydown',e=>{
-      if(!keys.has(e.code)||e.ctrlKey||e.altKey||e.metaKey)return
-      if(e.code==='Space'&&e.target instanceof HTMLButtonElement)return
+      const code=bindingCode(e.code)
+      if(!keys.has(code)||e.ctrlKey||e.altKey||e.metaKey)return
+      if(code==='Space'&&e.target instanceof HTMLButtonElement)return
       e.preventDefault()
       if(this.suspended)return
-      if(e.repeat||this.held.has(e.code))return
+      if(e.repeat||this.held.has(code))return
       game.wake()
-      if(e.code==='Escape'){
+      if(code==='Escape'){
         if(performance.now()<this.suppressEscUntil)return
         if(game.guide(false))return
         if(game.isPaused())game.resume()
@@ -90,18 +95,19 @@ export class Input {
         }
         return
       }
-      if(game.isPaused()&&e.code!=='KeyH'&&e.code!=='KeyI')game.resume()
-      if(e.code==='KeyH')this.helpSince=performance.now()
-      this.held.add(e.code)
-      if(e.code==='KeyR'||e.code==='KeyE'||e.code==='KeyB')this.pending.add(e.code)
-      game.key(e.code)
+      if(game.isPaused()&&code!=='KeyH'&&code!=='KeyI')game.resume()
+      if(code==='KeyH')this.helpSince=performance.now()
+      this.held.add(code)
+      if(code==='KeyR'||code==='KeyE'||code==='KeyB')this.pending.add(code)
+      game.key(code)
     })
     window.addEventListener('keyup',e=>{
-      const was=this.held.delete(e.code)
+      const code=bindingCode(e.code)
+      const was=this.held.delete(code)
       if(!was)return
       // Short taps latch the guide. A held key is a temporary peek,
       // even with the simulation paused or the mouse captured.
-      if(e.code==='KeyH'){
+      if(code==='KeyH'){
         const pin=performance.now()-this.helpSince<270
         const open=game.guide(pin)
         // Release the cursor for the interactive guide. A held H remains
@@ -112,8 +118,8 @@ export class Input {
         }
       }
       if(game.isPaused())return
-      if(e.code==='KeyQ')game.select()
-      if(e.code==='KeyB')this.pending.add('release')
+      if(code==='KeyQ')game.select()
+      if(code==='KeyB')this.pending.add('release')
     })
     canvas.addEventListener('pointerdown',e=>{
       if(this.suspended)return

@@ -17,7 +17,9 @@ Open the address printed by Vite, usually [127.0.0.1:5173](http://127.0.0.1:5173
 
 You can move from the first frame. Press a key or click once to enable sound. Click the scene to capture the mouse. If your browser blocks capture, drag to look and use **B** for the animal’s action.
 
-The row at the bottom changes with your surroundings. **E** appears when you can reach food, water or a nest. The four rings in the upper left show health, stamina, food and water out of 100. A light arc marks health just lost. **I** hides the rings and shortcuts and remembers the setting.
+**Switch animals** with **1–9** on the number row or keypad. You can also click a portrait at the top right when your cursor is free. Gold marks the animal you control. Choose the same species again to cycle through its living members.
+
+The four rings at the top left show health, stamina, food and water out of 100. A light arc marks health just lost. The controls along the bottom change with your surroundings. **E** appears near food, water or a nest. Hold it and watch the line under the key fill. **I** hides the portraits, meters and shortcuts and remembers the setting.
 
 Tap **H** or click **Help** to open the field guide. Select **Animals** to change bodies or **Survival** to adjust the rules and see how to recover. The bracket keys **[** and **]** also change pages. Hold **H** for a quick look while keeping mouse control. Refreshing starts a new session.
 
@@ -30,7 +32,7 @@ Tap **H** or click **Help** to open the field guide. Select **Animals** to chang
 
 ### Hunt from the side
 
-1. Hold **X** to stalk. Pass the lowered horns and turn toward the flank. Hold **B** or the left mouse button as the shoulder comes within reach.
+1. Hold **X** to stalk. Pass the lowered horns and turn toward the flank. Watch the rex turn its head and the line under **B** fill. When the key turns gold, tap **B** to snap at small prey or hold **B** or the left mouse button to grip an adult’s flank.
 2. Keep holding the bite and press **S** to pull back. When **Twist** appears, hold the indicated **A** or **D** key as you pull. The line under that key grows as you turn. The line under **B** shows how long your grip can last.
 3. If the shoulder buckles, release the keys. When you see **Bite again**, press **B** for a second strike. If the prey falls, face its ribs and hold **E** when you see **Eat**.
 
@@ -74,7 +76,7 @@ With **F + W** held, the animal slows as it reaches the branch. Release **F** or
 | **O** | Observe or take control. While observing, **V** switches between following and free flight. Number keys in free flight search near the camera |
 | **Space** · **C** | Take off or climb · descend or land. Also works in free flight |
 | **M** · **P** | Toggle survival · toggle peaceful mode independently |
-| **H** · **I** | View controls and condition, even while paused · toggle the meters and shortcut row |
+| **H** · **I** | View controls and condition, even while paused · toggle portraits, meters and shortcuts |
 | **K** · **Esc** | Mute or unmute · close the guide, pause and release the mouse, or resume |
 
 You start in **Exploration**. Other animals hunt and forage, but your hunger and thirst don’t drain health. **Survival** makes food, water and rest matter. After a death in survival, the camera follows a living animal. Press **O** to take control. **Peaceful** suspends attacks and damage without resetting the herd.

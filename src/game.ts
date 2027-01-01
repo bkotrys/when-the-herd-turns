@@ -24,7 +24,10 @@ export class Game {
   private models=species.map(async k=>[k,await loadModel(k)] as const)
   world=new World()
   lens=new CameraRig()
-  overlay=new Overlay(code=>this.key(code))
+  overlay=new Overlay(code=>{
+    if(!this.paused)this.sound.wake()
+    this.key(code)
+  })
   // Permanent history IDs need not keep a whole skeleton alive.
   rigs:(Rig|undefined)[]=[]
   private bodies:Rig[]=[]
