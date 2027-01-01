@@ -1,18 +1,18 @@
 // The scans are centred on the physical ground. Trace in the tangent
 // plane of the slope. The measured height and the normal, colour and
 // roughness samples must all move by the same amount under a low lens.
-export const earthRelief=`
+export const profileTrace=`
   vec3 lateral(vec3 n,vec3 direction){
     float facing=dot(direction,n);
     return (direction-n*facing)*(smoothstep(.043,.223,facing)/max(.156,facing));
   }
-  vec2 traceSoil(vec2 uv,float id,vec2 span,vec2 dx,vec2 dy){
+  vec2 traceSoil(highp sampler2DArray field,vec2 uv,float id,vec2 span,vec2 dx,vec2 dy){
     float level=.5;
-    float previous=1.-textureGrad(relief,vec3(uv+.5*span,id),dx,dy).a;
+    float previous=1.-textureGrad(field,vec3(uv+.5*span,id),dx,dy).a;
     const float stepSize=1./7.;
     for(int i=1;i<=7;i++){
       level=.5-float(i)*stepSize;
-      float h=textureGrad(relief,vec3(uv+level*span,id),dx,dy).a-.5;
+      float h=textureGrad(field,vec3(uv+level*span,id),dx,dy).a-.5;
       float gap=level-h;
       if(gap<=.0){
         level+=stepSize*clamp(-gap/max(.00001,previous-gap),0.,1.);
@@ -23,6 +23,9 @@ export const earthRelief=`
     return uv+level*span;
   }
 
+`
+
+export const earthRelief=profileTrace+`
   struct SoilSample {vec3 col;vec2 grad;float friction;float elevation;};
   SoilSample sampleSoil(vec2 points,float id,vec2 span,float share){
     vec2 dx=dFdx(points),dy=dFdy(points);
@@ -32,7 +35,7 @@ export const earthRelief=`
     if(share<=0.)return SoilSample(vec3(.0),vec2(.0),.0,.0);
     float weight=smoothstep(.047,.421,share);
     if(weight>.001&&dot(span,span)>1.e-9){
-      points=traceSoil(points,id,span*weight,dx,dy);
+      points=traceSoil(relief,points,id,span*weight,dx,dy);
     }
     vec3 c=textureGrad(earth,vec3(points,id),dx,dy).rgb;
     vec4 n=textureGrad(relief,vec3(points,id),dx,dy);

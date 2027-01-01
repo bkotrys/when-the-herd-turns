@@ -148,7 +148,7 @@ node tools/follow.mjs sideview 123456789
 Run one test at a time on the development server at port 5182. Reading pixels stalls the GPU pipeline. Measure frame pacing separately with `benchmark.mjs` on a production build.
 
 ```sh
-for test in surfaces reflectance dermis glints transmission rays bounce bark roots relief water photometry latitude penumbra contacts horizon highlands cloud-bank atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility shoreline terraces terrain-stream quality acoustics
+for test in surfaces reflectance dermis glints transmission rays bounce bark roots relief water photometry latitude penumbra contacts horizon highlands cloud-bank atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight scree treeline meadow visibility shoreline terraces terrain-stream quality acoustics
 do
   node "tools/$test.mjs" optics || break
 done
@@ -189,6 +189,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `disocclusion`, `flyby` | Check trails behind moving edges over bright and dark backgrounds. Follow a Pteranodon and compare newly exposed sky pixels before and after temporal filtering |
 | `afterlight` | Lightning above the ford. The brightest frame should coincide with the flash. Brightness should return to the current frame once the flash fades |
 | `shoreline` | Compare the HDR water layer against full reflections over ridges, on banks and during banked flight at three river levels. Skip reflections only outside the view or behind terrain. Use `--sweep` for more cameras and higher resolution |
+| `scree` | Check the actual lowest transformed rock vertices against terrain at all three resolutions and verify the roots of hanging plants and stone ferns |
 | `treeline`, `meadow`, `visibility` | Check tree silhouettes and 13 understory types across detail levels. Compare the HDR scene, reflection and shadow map to all groups in range. The visibility sweep covers 17 views across five conditions including night, heavy rain and high water. It checks both HDR buffers for invalid values |
 | `terraces` | Compare 18 pairs of terrain detail settings using a fixed view, active reflections and the nearest shadow map |
 | `terrain-stream` | Compare terrain buffers while a worker prepares meshes ahead of movement and after a camera jump with the worker stalled |

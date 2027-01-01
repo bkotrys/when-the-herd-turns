@@ -37,8 +37,8 @@ await desktop(async ({page:p})=>{
           gl_FragColor=texelFetch(relief,ivec3(texel,id),0);
         }else if(mode==1){
           vec3 ray=lateral(vec3(.0,1.,.0),normalize(vec3(x,1.,-.7*x)));
-          vec2 uv=traceSoil(vec2(.5),float(id),ray.xz*.038,vec2(.01,0.),vec2(0.,.01));
-          vec2 disabled=traceSoil(vec2(.5),float(id),vec2(.0),vec2(.01,0.),vec2(0.,.01));
+          vec2 uv=traceSoil(relief,vec2(.5),float(id),ray.xz*.038,vec2(.01,0.),vec2(0.,.01));
+          vec2 disabled=traceSoil(relief,vec2(.5),float(id),vec2(.0),vec2(.01,0.),vec2(0.,.01));
           gl_FragColor=vec4((uv-.5)*1000.,(disabled-.5)*1000.);
         }else{
           vec2 middle=vec2(.457,.5);

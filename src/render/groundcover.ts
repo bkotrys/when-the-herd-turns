@@ -4,9 +4,11 @@ import { ground, riverZ, sideChannel, waterLevel } from '../terrain.ts'
 import { cover, Grid, type Food, type Habitat } from '../sim/habitat.ts'
 import { nestRadius } from '../sim/broods.ts'
 import { trail, type Soil } from './soil.ts'
+import { hanging } from './hanging.ts'
 import { tinyPlant, type LowPlant } from './duff.ts'
 import { Branches, V, polar, pigment, type Tier } from './botany.ts'
 import type { Leaves } from './leaves.ts'
+import type {RockPlant} from './scree.ts'
 import { Batches } from './instances.ts'
 import {cluster,Cuts,Patch,type Views} from './visibility.ts'
 
@@ -24,6 +26,7 @@ type Clump={
   pose?:PlantPose|null
   food?:Food
   ledge?:boolean
+  incline?:T.Vector3
 }
 export const beds={
   cycad:[36,63,148],fern:[22,47,83],bank:[23,48,116],bay:[27,61,141],
@@ -38,25 +41,13 @@ const grades:Record<Plant,[number,number,number]>={
 
 function geometry(type:Plant,tier:Tier){
   if(type==='scale'||type==='sprout'||type==='caps'||type==='litter')return tinyPlant(type,tier)
+  if(type==='hanging')return hanging(tier)
   const u=random(1473+layers.indexOf(type)*261)
   const g=new Branches()
   const near=tier===0,mid=tier===1
   const lift=near?5:mid?2:1
   const folds=near?.221:.0
-  if(type==='hanging'){
-    for(let i=0;i<12;i++){
-      const side=(u()-.5)*.815
-      const root=V(side*.46,-.08,-.13)
-      const point=V(side,u()*.17,.22+.38*u())
-      const tip=V(point.x+.127*(u()-.5),-.7-u()*2.694,point.z+.243*u())
-      const hue=pigment(.641+u()*.47,.959,1.073,.821)
-      const width=(.33+.277*u())*(near?1:mid?1.071:1.16)
-      if(!near&&(i%3===2||!mid&&i%3!==0&&i!==4))continue
-      g.frond(5,root,point,width,.19,.319*i,hue,near?3:1,.221,.313,.031,.023)
-      g.frond(5,point,tip,width*(near?1:1.168),.14,.962*i,hue,near?5:mid?2:1,.163,.393,.013,.141)
-      g.frond(4,root,point.clone().add(V(.21,.57,.53)),.576,.62,i*.48,hue,near?4:1,.213,.731,.019,.082)
-    }
-  }else if(type==='cycad'||type==='fern'||type==='lotus'){
+  if(type==='cycad'||type==='fern'||type==='lotus'){
     const palm=type==='cycad',broad=type==='lotus'
     const count=palm?24:broad?14:19
     const base=V(0,palm?.24:0,0)
@@ -507,6 +498,9 @@ export class Groundcover {
     }
     scene.add(this.patch)
   }
+  addCrags(ferns:Grid<RockPlant>){
+    this.patches.push(...cluster<Clump>(ferns.buckets,plantBounds))
+  }
   // Geometry, tint and incline belong to a rooted plant. Wind, bending,
   // changes in browsing and projection-dependent detail remain live.
   private root(o:Clump):PlantPose|null{
@@ -531,7 +525,9 @@ export class Groundcover {
     if(o.hue>.929)colour.multiply(amber)
     if(o.plant==='scale'||o.plant==='sprout')colour.multiply(floorGreen)
     if(o.plant==='rush'||o.plant==='bank')colour.multiply(sedge)
-    return {height,colour,upright:new T.Quaternion().setFromAxisAngle(yRotation,o.rot),
+    const upright=new T.Quaternion().setFromAxisAngle(yRotation,o.rot)
+    if(o.incline)upright.premultiply(tilt.setFromUnitVectors(yRotation,o.incline))
+    return {height,colour,upright,
       detail:detail(o,this.reach,this.sets[o.plant])}
   }
   update(c:T.PerspectiveCamera,time:number,views:Views){

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Mouthfuls } from './mouthful.ts'
 import { Crops } from './crops.ts'
 import { Leaves } from './leaves.ts'
+import { crags } from './scree.ts'
 import { Driftwood } from './driftwood.ts'
 import { Groundcover } from './groundcover.ts'
 import { Forest } from './stands.ts'
@@ -75,6 +76,7 @@ export class Landscape {
       this.understorey=new Groundcover(scene,this.leaves,world.habitat,this.soil)
     })
     this.ready=Promise.all([coast,this.soil.ready,this.sky.ready,this.debris.ready,forest,light,flyers]).then(([rock])=>{
+      this.understorey.addCrags(crags(this.debris.props))
       this.uplands=new Uplands(scene,this.leaves,this.soil.mountainMap.value!.image.data as Uint8Array,rock)
     })
   }

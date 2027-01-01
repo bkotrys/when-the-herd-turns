@@ -1,4 +1,4 @@
-import { granite } from './granite.ts'
+import { weatheredStone } from './granite.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { hash, noise, random, smooth, TAU } from '../math.ts'
@@ -12,6 +12,7 @@ import { V } from './botany.ts'
 import { fadeShadows } from './lighting.ts'
 import { type Sky, skyParams } from './sky.ts'
 import { logShape } from '../sim/timber.ts'
+import { seatStone, talus } from './scree.ts'
 import { shingle } from './deposits.ts'
 
 const space=`
@@ -34,7 +35,7 @@ async function surface(sky:Sky){
         stoneUp=inverseTransformDirection(transformedNormal,viewMatrix);
         vLichen=1.-smoothstep(.0,.751,position.y);
       `)
-    shader.fragmentShader=space+skyParams+granite+'uniform sampler2D fibres;\n'+fadeShadows(shader.fragmentShader,'vTimber')
+    shader.fragmentShader=space+skyParams+weatheredStone+'uniform sampler2D fibres; uniform highp sampler3D densityVolume;\n'+fadeShadows(shader.fragmentShader,'vTimber')
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 st=(vTimber.xz+vTimber.y*vec2(.694,.904))*.031;
@@ -46,41 +47,87 @@ async function surface(sky:Sky){
         float green=smoothstep(.386,.76,n.y+.474*(n.w-.52)+.18*(fleck.z-.46))*(.36+.63*vLichen);
         vec3 base=diffuseColor.rgb;
         vec3 up=normalize(stoneUp);
-        float zoom=1.-smoothstep(3.,14.,distance(cameraPosition,vTimber));
+        float d=distance(cameraPosition,vTimber);
+        vec3 local=vTimber*.427+vec3(.017*fleck.y);
+        vec3 dx=dFdx(local),dy=dFdy(local);
+        vec2 gritUv=vec2(dot(local,vec3(3.43,-.86,1.67)),dot(local,vec3(-1.23,3.98,2.13)));
+        vec2 dgx=dFdx(gritUv),dgy=dFdy(gritUv);
+        float zoom=1.-smoothstep(6.,22.,d);
         float friction=0.;
         vec3 fine=vec3(.0);
         vec2 fibre=vec2(.0);
         bool mineral=vMapUv.x<.33333&&(vMapUv.y<.33333||vMapUv.y>.66667);
-        if(zoom>.001){
-          if(mineral){
-            vec3 local=vTimber*.737+vec3(.081*fleck.y);
-            float asperity;
-            vec3 textureHere=granite(local,up,fine,asperity);
-            float light=dot(textureHere,vec3(.26,.64,.1));
-            base*=mix(1.,clamp(.476+light*4.62,.451,1.654),zoom);
-            base=mix(base,textureHere,.29*zoom);
-            float flecks=texture2D(worldNoise,(vTimber.xz+vTimber.y*vec2(.5,.91))*.749).z;
-            green=clamp(green+(.153+.327*max(.0,up.y))*smoothstep(.48,.723,fleck.z+.414*(flecks-.5)),0.,1.);
-            fine*=zoom*(.761-.164*damp);
-            friction=zoom*(asperity-.761)*.377;
-          }else{
+        if(mineral){
+          // Weathered basalt is cooler than the iron staining on the
+          // sunward face. Use the scan's colour and its local contrast.
+          vec3 sediment=base*vec3(.642,.829,.942);
+          float mica=smoothstep(.376,.742,fleck.z+.38*(n.g-.5)+.19*(n.a-.5));
+          float occlusion=1.;
+          float lichens=.0;
+          float tuft=1.;
+          float growth=.129*up.y+.185*vLichen;
+          green=.324*n.y+.46*n.w+.176*fleck.z+.117*fleck.a+growth;
+          // The same noise volume used for the cloud deck gives moss
+          // an unbroken pattern on both vertical and horizontal faces.
+          vec4 pad=texture(densityVolume,vTimber*.171);
+          float rise=.226*up.y-.054*up.x+.061*up.z;
+          float veil=.35*pad.x+.319*pad.g+.144*pad.b+.158*n.g+rise+.132*vLichen;
+          green=mix(green,veil,.77);
+          if(zoom>.001){
+            vec2 grain;
+            vec3 ray=lateral(up,(cameraPosition-vTimber)/max(.001,d));
+            ray*=.0166*(1.-smoothstep(2.4,6.8,d));
+            vec3 stone=splitRock(local,dx,dy,up,ray,fine,grain);
+            float light=dot(stone,vec3(.26,.64,.1));
+            // Fine flaking rides over the primary joints. A warmer trace
+            // of dry quartz and pale lichens follows the protruding lips.
+            vec4 flecks=textureGrad(fracture,vec3(gritUv,4.),dgx,dgy);
+            float edge=grain.y+.431*(flecks.a-.5);
+            occlusion=mix(1.,.563+.738*smoothstep(.02,.735,edge),zoom);
+            float fissure=1.-smoothstep(.061,.34,edge);
+            vec3 fresh=stone*mix(vec3(.389,.555,.666),vec3(.616,.786,.838),mica);
+            fresh*=.716+1.79*light+.381*(flecks.a-.5);
+            sediment=mix(sediment,fresh,.72*zoom);
+            occlusion*=1.-.36*zoom*fissure;
+            vec4 mat=textureGrad(densityVolume,vTimber*1.336,dx*3.13,dy*3.13);
+            // The close moss layer inherits metre-scale cracks but carries
+            // a separate coarse fibre bed and measured micro-normal.
+            vec4 matN=textureGrad(fracture,vec3(gritUv*.316,8.),dgx*.316,dgy*.316);
+            vec3 moss=textureGrad(stratum,vec3(gritUv*.316,8.),dgx*.316,dgy*.316).rgb;
+            float age=(moss.g-moss.b)*7.28;
+            growth=.432*mat.b+.232*mat.g+.241*mat.a-.432;
+            green+=zoom*(.184*(.513-edge)+growth+.468*(flecks.a-.5)+.46*(age-.39)+.159*(matN.a-.5));
+            tuft=mix(1.,clamp(6.7*moss.g+matN.a*.45,.174,1.53),zoom);
+            float spot=mat.b+.541*mat.g+.234*flecks.x;
+            lichens=smoothstep(1.191,1.3,spot)*smoothstep(.42,.657,pad.b)*zoom;
+            vec2 tiny=((flecks.xy-.5)+.81*(matN.xy-.5)*smoothstep(.68,.847,green))*vec2(.993,-.993);
+            vec3 slope=vec3(.93,-.23,.452)*tiny.x+vec3(-.263,.846,.453)*tiny.y;
+            fine=(fine*1.181+slope-up*dot(up,slope))*zoom;
+            friction=zoom*(grain.x-.761)*.581;
+          }
+          // Repeated flooding washes the moss from exposed rock. A narrow
+          // oxidised stain remains above the waterline on the dry side.
+          float highWater=h+.138*(fleck.r-.5)+.192*(n.g-.5);
+          float exposed=smoothstep(.016,.413,highWater);
+          float line=1.-smoothstep(.013,.119,abs(highWater-.181));
+          sediment*=mix(vec3(1.),vec3(.897,.679,.498),line*.794);
+          sediment=mix(sediment,vec3(.249,.262,.194),lichens*.48*exposed);
+          green=smoothstep(.762,.917,green)*exposed;
+          vec3 coat=mix(vec3(.011,.026,.004),vec3(.091,.118,.023),.684*pad.g+.316*mica);
+          coat*=tuft*(.746+.451*fleck.y+.963*growth);
+          friction+=green*.12;
+          base=mix(sediment,coat,green*.811)*occlusion;
+        }else{
+          if(zoom>.001){
             vec3 bark=texture2D(fibres,vMapUv*vec2(16.13,13.4)).xyz;
             fibre=zoom*(bark.xy-.5)*.636;
             base*=1.+zoom*(bark.z-.704)*1.311;
             friction=zoom*(bark.z-.704)*.486;
           }
+          vec3 coat=base*vec3(.474,.914,.282)+vec3(.014,.019,.004)*(.142+fleck.y);
+          base=mix(base,coat,green*.887);
         }
-        vec3 coat=base*vec3(.474,.914,.282)+vec3(.014,.019,.004)*(.142+fleck.y);
-        // Repeated flooding washes the moss from exposed rock. A narrow
-        // oxidised stain remains above the waterline on the dry side.
-        if(mineral){
-          float highWater=h+.138*(fleck.r-.5)+.192*(n.g-.5);
-          green*=smoothstep(.051,.393,highWater);
-          float line=1.-smoothstep(.013,.119,abs(highWater-.181));
-          base*=mix(vec3(1.),vec3(.887,.717,.564),line*.683);
-        }
-        diffuseColor.rgb=mix(base,coat,green*.887)*(.847+.327*n.w);
-        diffuseColor.rgb*=1.-.427*damp;
+        diffuseColor.rgb=base*(.847+.327*n.w)*(1.-.427*damp);
       `)
       .replace('#include <roughnessmap_fragment>',`
         vec3 facet=texture2D(normalMap,vNormalMapUv).rgb;
@@ -171,6 +218,7 @@ export class Driftwood {
     // Keep the bottom of the photographically reconstructed surface sunk in
     // soil. A ledge is referenced to its face rather than its open back.
     transform.multiply(local.makeTranslation(-centre.x,-box.min.y,form==='scarp'?-box.max.z*.68:-centre.z))
+    if(form==='stone'&&span>.31)seatStone(group[2].mesh.geometry,transform,scaleY)
     const volume=box.clone().applyMatrix4(transform).expandByScalar(.154*span)
     const entry={x,z,form,group,box:volume,matrix:transform,colour:colour.clone(),scale:span,far}
     if(keep)keep.push(entry)
@@ -285,6 +333,15 @@ export class Driftwood {
         }
       }
     }
+    // Generate the loose stones with their parent tile. They share the
+    // pebble batches and sit well below the height of a solid obstacle.
+    this.props.near((ix+.5)*cells,(iz+.5)*cells,cells*.708,item=>{
+      if(Math.floor(item.x/cells)!==ix||Math.floor(item.z/cells)!==iz)return
+      talus(item,(x,y,z,length,width,rise,angle,id,albedo)=>{
+        tint.setRGB(.783,.893,.904).multiplyScalar(albedo)
+        this.plant('stone',id,x,z,y,angle,length,rise,width,tint,.808,13+Math.min(15,length*21),list)
+      })
+    })
     shingle(ix,iz,cells,(x,y,z,r,angle,hue,id)=>{
       // Flood-polished basalt, pale quartz and ochre fragments lie flat.
       const rise=r*(.52+.43*hash(x*311,z*177))
@@ -311,6 +368,7 @@ export class Driftwood {
       const mid=Math.min(124,12.41+scale*24)
       let tier=d<high?0:d<mid?1:2
       if(form==='stone'&&scale<.62)tier=d<scale*15?1:2
+      else if(form==='stone'&&far<=28)tier=d<4.2*scale?0:d<12*scale?1:2
       if(form==='scarp'&&d>21)tier=d<63?1:2
       tier=Math.min(group.length-1,tier)
       const batch=group[tier]
