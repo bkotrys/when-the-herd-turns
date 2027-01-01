@@ -1,5 +1,7 @@
 # When the Herd Turns
 
+[Play in your browser](https://herd-turnes.kotrys.dev/)
+
 You’re a Tyrannosaurus at the ford. As you run toward the herd, a Triceratops lowers its horns. Hold **Q**, center the defender in your view, then release. The rex you were steering is now coming straight at you.
 
 This single-player game runs in a desktop browser. Take control of any living dinosaur or Pteranodon, follow a family across the water or fly above the valley. Each animal keeps its momentum, injuries, needs and memory when you switch.
@@ -62,6 +64,16 @@ Press **4** to switch to a Brachiosaurus. Hold **F** to look for leaves it can r
 
 With **F + W** held, the animal slows as it reaches the branch. Release **F** or steer to keep walking. When **Strip leaves** appears, hold **E** and watch the bough bend as you pull. Each mouthful takes leaves from that tree.
 
+## Listen for a reply
+
+Press **3** to take over a Velociraptor. When **Call pack** appears, tap **R**. Listen for replies and watch the other raptors move to either side. Approach the rustling cover. When **Flush prey** appears, tap **R** again. Your partners run toward the far side of the prey. Time your own pounce with **B** before it reaches its burrow.
+
+As Spinosaurus (**9**), wade into the shallows and press **R** to scatter a shoal. Watch for leaps and rings. Use **F** to track the fish and **B** to strike. A T. rex (**1**) can roar with **R** to drive nearby raptors off a meal.
+
+## Moving through trees
+
+Hold **W** to ease around a trunk, rock or log and resume your course. Steer with **A** or **D** to choose your own line. Hold **X** for precise steps. A direct approach can bring the animal to a stop. Back away with **S** or, as a raptor, press **B** to vault low timber.
+
 ## Controls
 
 | Input | Action |
@@ -101,6 +113,8 @@ The valley brings together animals from different times and continents. Their co
 
 The sun, cloud cover and horizon change through the day. The same HDR panorama lights the scales, trees, ground and water. Normal and roughness maps give wet skin, bark and mud different highlights. Light passes through the Pteranodon’s wings according to the thickness, fibers and vessels in the membrane.
 
+The riverbank has patches of reeds, exposed roots and shingle along the waterline. The branches of old conifers fork at different heights. Nearby leaves respond to the same gust and bend around their attachment points. Reflections, shadow maps and motion vectors follow the same wind.
+
 On a close approach, the head, moving jaw and ribs of one animal block light reaching the other. The renderer approximates this with volumes attached to the skeletons and a separate contact pass. The iris appears beneath a reflective cornea and the lids react to a hit.
 
 The river combines an additional reflected view with refraction and depth-dependent absorption. Each submerged leg leaves a wake that changes direction as the leg moves against the current. A falling animal displaces water along its body from shoulder to hip. Local reflections on wet surfaces use visible scene geometry, with the HDR panorama as a fallback beyond the frame. The two highest settings also estimate diffuse light bounced from nearby surfaces.
@@ -118,6 +132,12 @@ npm run preview
 ```
 
 The build checks TypeScript and creates `dist`. Open the URL printed by the preview server. The game needs an HTTP server to load its assets.
+
+### Cloudflare
+
+The Worker configuration serves the contents of `dist` on `herd-turnes.kotrys.dev`. After building, the site owner can deploy with `npx wrangler@4.131.2 deploy --config wrangler.jsonc --strict`. The `_headers` rule gives only the content-hashed Vite bundles an immutable cache lifetime.
+
+The hosted game loads the same Google Analytics 4 tag as kotrys.dev. The game strips the query and fragment from the page location it sends, requests no ad personalization and skips the tag in local builds, previews, `?sample` playtests and browsers that signal Do Not Track or Global Privacy Control.
 
 - [Test routes and measurements](tools/QA.md)
 - [Rebuild the models and materials](tools/art/README.md)

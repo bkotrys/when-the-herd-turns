@@ -1,4 +1,5 @@
 import {Input} from './controls/input.ts'
+import {recordVisit} from './analytics.ts'
 
 const opening=document.querySelector<HTMLElement>('#opening')!
 const progress=(amount:number)=>opening.style.setProperty('--ready',String(amount))
@@ -18,6 +19,7 @@ async function start(){
   const canvas=document.querySelector<HTMLCanvasElement>('#world')!
   const input=new Input(canvas)
   performance.mark('valley.controls')
+  if(import.meta.env.PROD)setTimeout(recordVisit,0)
   progress(.08)
   const {Game}=await import('./game.ts')
   progress(.2)

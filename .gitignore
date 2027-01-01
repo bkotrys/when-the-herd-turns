@@ -17,6 +17,7 @@ node_modules/
 dist/
 coverage/
 .vite/
+.wrangler/
 *.blend[0-9]*
 
 # Local production notes and unreviewed captures

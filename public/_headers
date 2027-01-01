@@ -1,0 +1,4 @@
+# Only Vite bundles carry content hashes. Revalidate the HTML and named
+# models, textures and audio so they stay in sync after a release.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
