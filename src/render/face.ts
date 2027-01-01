@@ -3,13 +3,14 @@ import type {Animal} from '../sim/animal.ts'
 import type {Kind} from '../sim/species.ts'
 import {hash,mix,smooth,TAU} from '../math.ts'
 import {Surface,attach} from './anatomical-surface.ts'
+import {palate} from './palate.ts'
 
 const margins=[
   [.365,4.846,3.151,.178],[.405,4.823,3.278,.206],
   [.393,4.792,3.457,.197],[.350,4.764,3.618,.183],
-  [.316,4.734,3.747,.284],[.291,4.707,3.895,.335],
-  [.272,4.67,4.013,.351],[.252,4.618,4.162,.269],
-  [.245,4.598,4.306,.274],[.226,4.586,4.419,.267],
+  [.316,4.734,3.747,.249],[.291,4.707,3.895,.274],
+  [.272,4.67,4.013,.309],[.252,4.618,4.162,.293],
+  [.245,4.598,4.306,.281],[.226,4.586,4.419,.267],
   [.201,4.586,4.536,.271],[.174,4.586,4.611,.243],
   [.119,4.612,4.68,.22],[.058,4.629,4.709,.194],[0,4.633,4.714,.178]
 ]
@@ -36,16 +37,17 @@ function lips(s:Surface){
     const height=new T.CatmullRomCurve3(edge.map((a,i)=>new T.Vector3(i,a[3],0)))
     const sideway=new T.Vector3()
     for(const side of [1,-1]){
-      s.patch(68,11,(_i,_j,u,v)=>{
+      s.patch(106,14,(_i,_j,u,v)=>{
         const start=line.getPoint(u)
         const rise=height.getPoint(u).y
         const tan=line.getTangent(u)
         sideway.set(tan.z,0,-tan.x).normalize()
-        const wrinkle=.0018*Math.sin(124*u+.8*side+5*v)+.0023*Math.sin(76*u+side+v*1.6)
+        const plate=TAU*(u*(lower?18:22)+.314*Math.sin(u*19)+.21*v+side*.08)
+        const wrinkle=.0036*Math.sin(plate)+.0028*Math.sin(76*u+side+v*1.6)
         const contour=v<.73?1-smooth(.04,.77,v):smooth(.765,1.37,v)
         const round=Math.sin(v*3.23)
-        const width=mix(lower?-.112:-.073,.018,round)-smooth(.69,.989,v)*.047
-        start.addScaledVector(sideway,width+wrinkle-.014*smooth(.71,.95,u))
+        const width=mix(lower?-.112:-.064,.014,round)-smooth(.69,.989,v)*.047
+        start.addScaledVector(sideway,width+wrinkle-.014*smooth(.71,.95,u)-.006*Math.sin(TAU*v))
         start.y+=(lower?-1:1)*(rise*contour*(lower?.761:1)+wrinkle)
         start.y-=lower?0:.019*smooth(.28,.61,u)
         start.x*=side
@@ -59,14 +61,14 @@ function lips(s:Surface){
         if(lower)for(const p of [start,retract])p.sub(hinge).applyAxisAngle(axis,.344).add(hinge)
         c.copy(base).lerp(dark,smooth(.21,.785,v)).lerp(inner,smooth(.789,1,v))
         c.multiplyScalar(.87+.16*hash(Math.floor(54*u),6))
-        s.point(start,c,u,v,lower?jaw:head,0,0,undefined,retract)
+        s.point(start,c,(lower?-3:-1)-u,v,lower?jaw:head,0,0,undefined,retract)
       },side>0!==lower)
     }
   }
   // The corner of the mouth stretches between the skull and moving jaw.
   for(const side of [1,-1]){
     s.patch(18,12,(_i,_j,u,v)=>{
-      const x=.398-.133*u+.032*Math.sin(v*Math.PI)-.102*(1-smooth(0,.5,u))-.085*smooth(.69,1,v)-.058*(1-smooth(0,.3,v))
+      const x=.398-.133*u+.012*Math.sin(v*Math.PI)-.102*(1-smooth(0,.5,u))-.135*smooth(.633,1,v)-.058*(1-smooth(0,.3,v))
       const z=3.12+.465*u-.053*Math.sin(Math.PI*v)
       const y=4.996-.14*u-v*(.419+.134*u)
       c.set('#654730').lerp(inner,smooth(.6,1,u)*Math.sin(v*Math.PI))
@@ -199,7 +201,7 @@ export function makeFace(root:T.Group,meshes:Map<string,T.SkinnedMesh>,kind:Kind
   let g=cache.get(base.geometry)
   if(!g){
     const surface=new Surface(kind,base.skeleton)
-    if(kind==='rex'){lips(surface);maxillaryRow(surface)}
+    if(kind==='rex'){lips(surface);maxillaryRow(surface);palate(surface)}
     if(kind==='raptor')maxilla(surface)
     if(kind==='brachio')browseLip(surface)
     lids(surface)

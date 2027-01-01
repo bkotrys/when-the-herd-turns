@@ -142,6 +142,36 @@ function bulge(x:number,y:number,z:number){
   return Math.exp(-x*x-y*y-z*z)
 }
 
+// Shape the paired bosses, the arch beneath the eye and the recess in
+// front of it with the same continuous field on head, lids and lip rolls.
+// The crest is asymmetric and interrupted over the inner corner of the eye.
+function rexSkull(p:T.Vector3,x:number,y:number,z:number){
+  const u=Math.abs(x),side=Math.sign(x)
+  const crown=bulge(u/.32,(y-5.587)/.239,(z-3.048)/.369)
+  const temple=bulge((u-.458)/.176,(y-5.187+.112*(z-3.24))/.135,(z-3.237)/.164)
+  const masseter=bulge((u-.394)/.252,(y-4.684)/.394,(z-3.122)/.287)
+  const arch=bulge((u-.476)/.133,(y-4.988+.29*(z-3.37))/.106,(z-3.349)/.369)
+  const rear=bulge((u-.43)/.125,(y-5.19)/.218,(z-3.474+.267*(y-5.184))/.076)
+  const line=y-5.371+.117*(z-3.59)+.013*side
+  const cap=bulge((u-.382)/.107,line/.086,(z-3.554)/.199)
+  const peak=bulge((u-.344)/.096,(line-.042)/.109,(z-3.513+.28*line)/.093)
+  const brow=bulge((u-.323)/.113,(line+.027)/.097,(z-3.781-.17*line)/.072)
+  const basin=bulge((u-.251)/.149,(y-5.066+.21*(z-4.023))/.106,(z-4.03)/.221)
+  const rim=bulge((u-.291)/.112,(y-5.019)/.192,(z-3.85+.334*(y-5.134))/.067)
+  // Two low nasal ridges converge toward the nares. The soft intervening
+  // tissue leaves a shallow slot visible even on the silhouette at grazing angles.
+  const height=y-5.254+.543*(z-4.054)
+  const nasal=bulge((u-.115+.082*(z-4.182))/.069,height/.097,(z-4.193)/.384)
+  const bridge=bulge(u/.244,height/.164,(z-4.246)/.365)
+  const edge=bulge((u-.247)/.125,(y-4.936+.22*(z-4.266))/.104,(z-4.272)/.309)
+  const wear=.86+.069*Math.sin(z*39+side*2+y*9)+.061*Math.sin(z*57+side+y*19)
+  const lateral=-.046*temple+.037*masseter+.043*arch+.037*rear+
+    .036*cap+.012*peak+.029*brow-.045*basin+.017*rim+.031*edge
+  p.x+=side*lateral*smooth(0,.154,u)+x*(.097*nasal+.134*bridge)
+  p.y+=wear*(.038*cap+.064*peak+.056*brow+.032*nasal)+.033*bridge-.063*crown-.017*temple
+  p.z+=-.021*peak+.012*nasal+.024*rim-.029*masseter
+}
+
 export function sculpt(p:T.Vector3,kind:Kind) {
   const {x,y,z}=p
   const side=Math.abs(x)
@@ -153,28 +183,25 @@ export function sculpt(p:T.Vector3,kind:Kind) {
     const ridge=bulge(side/.56,(y-4.34)/.94,(z-1.42)/1.44)
     const throat=bulge(side/.48,(y-3.68)/.60,(z-2.52)/.67)
     const neck=bulge(0,(y-4.15)/1.04,(z-2.1)/1.03)
-    const folds=Math.sin(z*30-y*11+Math.sin(y*7)+3*x*x)*.015+
-      Math.sin(31*y-18*z+.41*Math.sin(z*7))*.011
+    const folds=Math.sin(z*30-y*11+Math.sin(y*7)+3*x*x)*.007+
+      Math.sin(31*y-18*z+.41*Math.sin(z*7))*.006
     const chest=bulge(0,(y-3.3)/.93,(z-1.37)/1.07)
     const bulk=bulge(0,(y-3.23)/.99,(z+1.79)/1.44)
-    const brow=bulge((side-.36)/.15,(y-5.339)/.10,(z-3.66)/.197)
     const cheek=bulge((side-.359)/.20,(y-4.96)/.281,(z-3.47)/.323)
     const jaw=bulge(0,(y-4.20)/.39,(z-3.65)/.57)
     p.x*=1+.183*neck+.089*chest+.081*bulk+head*(.039+.113*nose)+.087*cheek+.111*jaw
     p.x+=x*folds*neck*1.75
-    p.y+=.283*ridge+.193*neck*top+throat*(folds-.073)+.078*brow
+    p.y+=.283*ridge+.193*neck*top+throat*(folds-.073)
     p.y+=head*(.082*(y-4.85)+nose*(y-4.783)*.156)-.097*jaw
     p.y-=.051*bulge(side/.31,(y-5.55)/.27,(z-3.13)/.37)
-    const lacrimal=bulge((side-.288)/.085,(y-5.326)/.12,(z-3.77)/.113)
-    p.y+=.068*lacrimal
-    p.x+=x*.096*lacrimal
     p.x+=x*.106*bulge((side-.249)/.121,(y-4.994)/.167,(z-4.391)/.248)
     p.y+=.066*bulk*(y-3.25)
     p.y+=.032*bulge((side-.17)/.12,(y-4.503)/.079,(z-4.344)/.269)
     p.z+=head*(z-3.08)*.047+neck*.012
     const flank=bulge((side-.93)/.22,(y-2.35)/.78,(z-.27)/.92)
     p.x+=x*(.038*flank+.028*bulge(0,(y-1.26)/.73,(z+.74)/1.14))
-    p.y+=Math.sin(z*18.6+.41*Math.sin(13*z))*.011*ridge
+    p.y+=Math.sin(z*13.9+.59*Math.sin(9*z))*.006*ridge
+    if(y>3.74&&z>2.16)rexSkull(p,x,y,z)
   }else if(kind==='trike'){
     // A broad, flared shield with a slightly asymmetrical scalloped edge.
     const casque=smooth(2.66,3.21,y)*(1-smooth(2.18,2.77,z))

@@ -67,3 +67,39 @@ test('inhaling and loading the limbs rotate the underlying skin without a crease
     }
   }
 })
+
+test('the tongue rises inside the mandible while the vaulted palate stays on the skull',async()=>{
+  const rig=await body(models[0]),face=rig.face
+  const {uv,skinIndex,skinWeight,position}=face.geometry.attributes
+  const opened=face.geometry.morphAttributes.position![1]
+  const bone=(i:number)=>face.skeleton.bones[skinIndex.getX(i)].name
+  const a=new Vector3(),b=new Vector3()
+  let raised=0,roof=0,flex=0,peak=0
+  for(let i=0;i<position.count;i++){
+    const u=-uv.getX(i)
+    if(u<5)continue
+    a.fromBufferAttribute(position,i)
+    b.fromBufferAttribute(opened,i)
+    if(u<=6){
+      assert.equal(bone(i),'Jaw')
+      assert.equal(skinWeight.getX(i),1)
+      // The submental fold curves upwards at the very tip. Keep the
+      // flexing surface behind it, above the bottom of the chin.
+      assert.ok(a.z<4.385&&a.y>3.97)
+      assert.ok(b.y>=a.y)
+      peak=Math.max(peak,b.y-a.y)
+      if(b.y-a.y>.018)raised++
+    }else if(u<=8){
+      assert.equal(bone(i),'Head')
+      assert.ok(a.equals(b))
+      roof++
+    }else if(u>=11){
+      assert.equal(bone(i),'Head')
+      assert.equal(face.skeleton.bones[skinIndex.getY(i)].name,'Jaw')
+      assert.ok(Math.abs(skinWeight.getX(i)+skinWeight.getY(i)-1)<1e-6)
+      if(a.distanceTo(b)>.003)flex++
+    }
+  }
+  assert.ok(peak>.048&&peak<.084)
+  assert.ok(raised>215&&roof>625&&flex>105)
+})

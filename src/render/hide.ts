@@ -9,6 +9,8 @@ import { cavity, tissueVertex, transmitted } from './transmission.ts'
 import {patagium} from './patagium.ts'
 import {Impacts} from './impact.ts'
 import {injuries} from './scar-map.ts'
+import {mantle,lips} from './tyrannosaur.ts'
+import {mucosa} from './palate.ts'
 
 const space=`
 varying vec3 vBind;
@@ -109,31 +111,7 @@ const colour=`
   // Break up the graphic contrast of the painted ridges at close range.
   natural=mix(natural,sqrt(natural)*vec3(.277,.263,.236),.474);
   if(kind==0){
-    // Broken bars and pale flank spots belong to each individual.
-    natural*=mix(vec3(.84,.9,.82),vec3(1.3,1.08,.82),mark);
-    natural*=1.-dorsal*patchwork*.39;
-    float saddle=band((p.z+.43+1.43*mark+.33*p.y+grain*.42)*2.1)*dorsal;
-    natural*=1.-.39*saddle;
-    float broken=.62*broad.a+.23*cow.g+.15*crest.g;
-    natural*=1.+.43*band(8.7*(p.y/bodyY-.93)-1.44*cow.g)*smoothstep(.529,.751,broken);
-    // Mottle the mantle behind the eye.
-    float mask=oval((vec3(abs(p.x),p.y,p.z)-vec3(.367,5.25,3.713))/vec3(.34,.176,.51));
-    natural*=1.-mask*.59;
-    float lip=band(3.04*(p.y-4.56+(p.z-3.8)*.259))*smoothstep(2.991,3.35,p.z);
-    natural=mix(natural,vec3(.092,.048,.025)*(.64+.62*cow.g+.21*broad.a),lip*.71);
-    height+=lip*(cow.r-.64)*.57;
-    float nose=oval((vec3(abs(p.x),p.y,p.z)-vec3(.216,4.963,4.68))/vec3(.16,.167,.158));
-    friction-=.156*nose;
-    natural*=1.-.38*nose;
-    float neck=smoothstep(.4,2.,p.z)*(1.-smoothstep(2.4,3.41,p.z));
-    float flex=sin((p.z-p.y*.42)*36.+grain*3.1+sin(p.y*8.)*.61);
-    float wrinkle=neck*pow(smoothstep(-.25,1.,flex),3.);
-    natural*=1.-wrinkle*.163;
-    height-=wrinkle*.56;
-    // Small healed scratch. Width rather than hue makes it read under backlight.
-    float scar=band(87.*(p.y-3.74+.28*p.z-.13*cow.g-mark*.23))*band((p.z-1.11)*2.8);
-    natural=mix(natural,vec3(.214,.142,.094),scar*.49);
-    height-=scar*.49;
+    ${mantle}
   }else if(kind==1){
     natural*=mix(vec3(.84,.83,.76),vec3(1.36,1.08,.92),mark);
     natural*=1.-.26*patchwork*dorsal;
@@ -308,6 +286,7 @@ const colour=`
     height+=.54*(cow.r-.68);
     friction-=.088;
   }
+  ${lips}
   ${folds}
   ${film}
   // Soften the repeating source grain, retain fine directional detail.
@@ -358,7 +337,7 @@ const colour=`
     float soft=redMouth*(1.-tooth);
     vec3 tongue=vec3(.184,.038,.037)*(.48+.48*grain+.169*crest.r+.14*speck);
     tongue*=1.-.6*rear;
-    diffuseColor.rgb=mix(diffuseColor.rgb,tongue,.74*soft);
+    diffuseColor.rgb=mix(diffuseColor.rgb,tongue,.93*soft);
     organic=mix(organic,.28,tooth);
     height=mix(height,.121*edge+.059*speck,tooth);
     reliefMix*=1.-tooth;
@@ -375,6 +354,7 @@ const colour=`
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.126,.009,.006)*(.52+.92*cow.g),smear);
       friction-=.169*smear;
     }
+    ${mucosa}
   }
 `
 const tooth=`
