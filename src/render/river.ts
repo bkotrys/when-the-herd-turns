@@ -31,9 +31,21 @@ export const flowSource=oceanSource+`
     vec3 slope=cos(phase)*amplitude;
     vec3 v=vec3(dot(sin(phase),amplitude),dot(slope,vec3(.88,.34,2.07)),dot(slope,vec3(.51,-.77,-.12)));
     float boil=plunge(p);
-    if(boil>.001){
+    if(boil>.0){
       float a=2.07*p.x+1.73*p.y-6.31*t,b=p.y*4.68-.71*p.x-4.133*t;
-      v+=boil*vec3(.138*sin(a)+.066*cos(b),.286*cos(a)+.047*sin(b),.239*cos(a)-.309*sin(b));
+      float c=3.86*p.x-2.08*p.y-6.127*t,d=p.x*5.19+p.y*.91-7.673*t;
+      vec4 slopes=vec4(.078*cos(a),-.041*sin(b),.053*cos(c),.032*cos(d));
+      // The waves also tilt where turbulence dies away along the edge
+      // of the pool. Differentiate the smooth envelope as well as phase.
+      vec3 u=clamp(vec3((abs(p.x+207.81)-1.13)/10.18,(p.y+6.)/4.3,(p.y-17.)/4.),.0,1.);
+      vec3 rate=6.*u*(1.-u)/vec3(10.18,4.3,4.);
+      vec3 gate=u*u*(3.-2.*u);
+      float dx=-sign(p.x+207.81)*rate.x*gate.y*(1.-gate.z);
+      float dz=(1.-gate.x)*(rate.y-rate.z);
+      float h=.078*sin(a)+.041*cos(b)+.053*sin(c)+.032*sin(d);
+      v.yz+=vec2(dx,dz)*h;
+      v+=boil*vec3(h,
+        dot(slopes,vec4(2.07,-.71,3.86,5.19)),dot(slopes,vec4(1.73,4.68,-2.08,.91)));
     }
     return ocean(p,t,v);
   }
@@ -232,18 +244,36 @@ const fragmentShader=common+shoalSource+heavens+depthSource+sunSource+caustics+r
       // downhill and reconnects with the narrow streaks in the current.
       float basin=plunge(p.xz);
       float rim=smoothstep(-223.,-213.,p.x)*(1.-step(-213.,p.x));
-      vec2 washing=p.xz*vec2(.089,.146)-vec2(.136,.008)*time;
+      // On the rim the current is fast and threads pass over the lip.
+      // Below the falls the flow breaks up at the base of the two
+      // cataracts. Use bubble filaments from the spare contact page.
+      vec2 washing=p.xz*vec2(.068,.135)-vec2(.112,.019)*time;
+      washing.y+=basin*.137*eddy.x;
       vec3 foamVein=texture2D(worldNoise,washing*.378+noiseA.yx*.038).gab;
       vec3 milk=texture2D(worldNoise,washing*1.243+foamVein.zx*.051).gab;
-      float bloom=.414*foamVein.x+.317*foamVein.y+.201*milk.y+.067*milk.z;
-      float apron=smoothstep(.252,.673,bloom+.626*basin-.13);
-      float feather=1.-smoothstep(.17,.62,abs(bloom-.526)*3.3);
-      float volume=(.36+apron*.373)*(.21+.797*milk.x+.36*foamVein.z)+feather*.18+.12*milk.z;
-      volume*=smoothstep(.213,.647,bloom+basin*.126+.087*noiseB.x);
-      float aeration=max(basin,rim*.79);
-      vec3 pale=mix(zenith*.54,horizon*.712,.57)*tint+sunPower*sun*.119;
-      colour=mix(colour,pale*(.58+.69*milk.z),clamp(volume*pow(aeration,.731),0.,.946));
-      colour=mix(colour,vec3(.041,.238,.218)*(.097+.903*airClock.y),.236*(1.-apron)*sqrt(aeration));
+      float bloom=.421*foamVein.x+.317*foamVein.y+.186*milk.y+.076*milk.z;
+      float volume=max(basin,rim);
+      vec2 riverSpace=p.xz-vec2(1.37,.251)*time;
+      vec2 bent=riverSpace+foamVein.yz*1.124+eddy*1.88+noiseB.xy*.158;
+      float cream=membranes(bent*vec2(.081,.327));
+      float ripple=membranes((bent.yx+milk.rg*.423)*vec2(.395,.567));
+      float sheets=smoothstep(.246,.732,bloom+.671*(cream-.42)+.253*(ripple-.391)+.33*(milk.y-.43));
+      float thickness=smoothstep(.164,.827,bloom+.197*noiseB.x+.17*volume);
+      float depthHue=smoothstep(.21,.56,milk.x+.176*noiseB.z+.129*milk.z);
+      float crest=clamp(sheets*.746+.319*thickness+.31*smoothstep(.021,.196,waves.x),0.,1.);
+      float churn=smoothstep(.041,.736,volume);
+      float impact=smoothstep(.292,.873,basin+.189*(foamVein.z-.5));
+      float toe=(1.-smoothstep(.21,1.344,gap))*impact;
+      impact=clamp(impact+.374*toe,.0,1.);
+      vec3 aerated=mix(vec3(.019,.098,.113),vec3(.068,.287,.253),depthHue)*(.043+.957*airClock.y);
+      colour=mix(colour,aerated,(.124+.317*cream+.139*impact)*churn);
+      vec3 pale=(mix(zenith*.681,horizon*.769,.49)*tint+sunPower*sun*.151)*vec3(.909,.994,1.064);
+      float share=volume*thickness*(.113+crest*1.04+impact*.344)*(.956-.27*rim);
+      float aeration=clamp(.313+.383*cream+.43*milk.z+.24*ripple+.387*toe,0.,1.);
+      share=max(share,impact*aeration);
+      pale+=impact*(.31*zenith+.163*horizon)*mix(tint,vec3(1.),.252);
+      colour=mix(colour,pale*(.662+.651*milk.z),clamp(share,0.,.982));
+      colour=mix(colour,sand,toe*.913);
     }
     colour=mix(sand,colour,smoothstep(.0,.022,depth));
     // The strongest contributor follows its own previous position. The

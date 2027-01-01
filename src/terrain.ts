@@ -123,7 +123,9 @@ export function surface(x:number,z:number,time:number,flood:number) {
   const turbulent=x>=fallsX&&x<-196?plunge(x,z):0
   const ripple=Math.sin(x*.88+z*.51-time*1.9)*.026+
     Math.sin(x*.34-z*.77-time*1.44)*.022 + Math.sin(2.07*x-.12*z-time*3.1)*.008
-  const spray=turbulent?turbulent*(.138*Math.sin(2.07*x+1.73*z-6.31*time)+.066*Math.cos(z*4.68-.71*x-4.133*time)):0
+  const spray=turbulent?turbulent*(
+    .078*Math.sin(2.07*x+1.73*z-6.31*time)+.041*Math.cos(z*4.68-.71*x-4.133*time)+
+    .053*Math.sin(x*3.86-z*2.08-6.127*time)+.032*Math.sin(x*5.19+z*.91-7.673*time)):0
   return waterLevel(x,flood)+spray+surfHeight(x,z,time,flood,ripple)
 }
 export const channelSpeed = (x:number,z:number,flood=0) =>

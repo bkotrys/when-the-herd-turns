@@ -1,10 +1,11 @@
 import {desktop} from './browser.mjs'
+import {FloatType} from 'three'
 import assert from 'node:assert/strict'
 
 // Sample the actual GPU function used by the river, rain and cliff spray.
 // The numerical reference is the water the simulation uses to swim.
 await desktop(async ({page})=>{
-  const result=await page.evaluate(async()=>{
+  const result=await page.evaluate(async floatType=>{
     const {flowSource}=await import('/src/render/river.ts')
     const {skyParams}=await import('/src/render/sky.ts')
     const {pass}=await import('/src/render/fullscreen.ts')
@@ -17,20 +18,22 @@ await desktop(async ({page})=>{
     const arch=g.scene.getObjectByName('Sea arch')
     const impacts=rockSites(arch.geometry)
     const points=impacts.slice(0,512)
-    const width=512,rows=16,block=t.frame.temporal.frame.clone()
+    const width=512,rows=24,block=t.frame.temporal.frame.clone()
     const access={value:points.map(p=>[p.x,p.z]).flat()}
+    // Resolve steep derivatives before the half float colour conversion.
+    block.texture.type=floatType
     block.setSize(width,rows)
     const test=pass(skyParams+flowSource+contactSource+shoalSource+`
       uniform vec2 sites[512];
       void main(){
         vec2 i=floor(gl_FragCoord.xy);
         vec2 p=vec2(163.+.5*i.x,-160.+20.875*i.y);
+        if(i.y>=16.)p=vec2(-212.875+i.x*.03125,-5.75+(i.y-16.)*3.6875);
         vec3 wave=swellAt(p,airClock.x);
         gl_FragColor=vec4(wave,reefLine(sites[int(i.x)]));
       }
     `,{...t.sky.params,...contacts.uniforms,sites:access})
-    const scratch=new Uint16Array(width*rows*4)
-    const pixels=new Float16Array(scratch.buffer)
+    const pixels=new Float32Array(width*rows*4)
     const coast=new Uint16Array(tideWidth*tideHeight*4)
     const read=data=>r.readRenderTargetPixels(contacts.atlas,1024,768,tideWidth,tideHeight,data)
     read(coast)
@@ -42,12 +45,12 @@ await desktop(async ({page})=>{
       day.x=clock
       r.setRenderTarget(block)
       r.render(test,c)
-      r.readRenderTargetPixels(block,0,0,width,rows,scratch)
+      r.readRenderTargetPixels(block,0,0,width,rows,pixels)
       r.setRenderTarget(null)
       const sample=(x,z)=>surface(x,z,clock,high)-waterLevel(x,high)
       const step=.002
       for(let j=0,k=0;j<rows;j++)for(let i=0;i<width;i++,k+=4){
-        const x=163+i*.5,z=-160+j*20.875
+        const x=j<16?163+i*.5:-212.875+i*.03125,z=j<16?-160+j*20.875:-5.75+(j-16)*3.6875
         const base=sample(x,z)
         const dx=(sample(x+step,z)-sample(x-step,z))/(2*step)
         const dz=(sample(x,z+step)-sample(x,z-step))/(2*step)
@@ -69,9 +72,9 @@ await desktop(async ({page})=>{
     block.dispose()
     test.material.dispose()
     return {count,height,slope,seam,error,change,invalid,samples:points.length,gl:r.getContext().getError()}
-  })
+  },FloatType)
   console.log(result)
-  assert.ok(result.count===32768&&result.height<.00061&&result.slope<.00043)
+  assert.ok(result.count===49152&&result.height<.00061&&result.slope<.00043)
   assert.ok(result.samples===512&&result.error<.231&&result.error>.02)
   assert.equal(result.invalid+result.change+result.seam+result.gl,0)
 },{width:960,height:540})

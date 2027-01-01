@@ -11,6 +11,7 @@ import { Sky, skyParams } from './sky.ts'
 import { fadeShadows } from './lighting.ts'
 import { Prints } from './prints.ts'
 import { ContactField, contactSource } from './contact.ts'
+import type {RockPlant} from './scree.ts'
 import { columns } from './basalt.ts'
 import { rings } from './caustics.ts'
 import {earthRelief,printRelief} from './earth-relief.ts'
@@ -239,13 +240,26 @@ const paint=`
     float seam=sin(vGround.y*21.84+fold.y*16.+fold.z);
     mineral*=1.-.327*smoothstep(.851,.995,seam)*smoothstep(.341,.84,fold.x);
     float seep=1.-smoothstep(.134,.84,fold.y+.18*flake.y+.1*worldN.y);
-    float sprayZone=1.-smoothstep(8.,23.,distance(vGround.xz,vec2(-209.,7.)));
-    wet=clamp(max(wet,sprayZone*.36)+seep*.77,0.,1.);
+    float sprayZone=1.-smoothstep(8.,34.,distance(vGround.xz,vec2(-209.,7.)));
+    vec3 rivulet=texture2D(worldNoise,cliff*vec2(.31,.022)+.019*fold.yz).gba;
+    vec3 crust=texture2D(worldNoise,cliff*vec2(.078,.136)+.013*flake.yz).gab;
+    float joint=1.-smoothstep(.31,.821,vField.z);
+    float streak=smoothstep(.417,.797,rivulet.z+.171*(rivulet.x-.5)+.37*(fold.x-.5));
+    float exposure=.391+.413*sprayZone+.198*seep;
+    wet=clamp(max(wet,sprayZone*.43)+.561*seep+streak*.624*exposure,0.,1.);
+    mineral*=1.-streak*(.175+.338*sprayZone);
+    mineral+=vec3(.087,.054,.023)*smoothstep(.478,.734,crust.r+.463*(fold.y-.5))*
+      (1.-.763*sprayZone)*(.614+.67*flake.y);
     float growth=smoothstep(.476,.831,fold.x+.253*(flake.y-.5)+.57*max(.0,worldN.y));
-    mineral=mix(mineral,vec3(.053,.081,.021)*(.42+.771*flake.y),growth*.72);
+    float cushion=smoothstep(.337,.853,.42*crust.r+.32*crust.g+.26*flake.y+.315*joint+.281*sprayZone-.207);
+    vec3 moss=mix(vec3(.021,.038,.009),vec3(.139,.201,.039),crust.g)*(.431+.873*flake.y);
+    mineral=mix(mineral,moss,clamp(growth*.49+cushion*.837,0.,.94));
+    float grain=smoothstep(.536,.766,crust.b+.246*(flake.z-.5)+.137*joint);
+    float lichen=grain*smoothstep(.513,.778,crust.r+.24*(fold.y-.5));
+    mineral=mix(mineral,vec3(.169,.192,.119)*(.78+.69*flake.z),lichen*.81);
     diffuseColor.rgb=mineral*vField.w*(.204+.81*vField.z)*(1.-wet*.51);
     soil.grad=granite.grad+vec2(fold.z-.5,.557*flake.x-.28)*.422;
-    soil.friction=.54+.314*flake.z;
+    soil.friction=clamp(.467+.392*flake.z+.119*cushion-.358*streak*sprayZone,.144,.94);
   }
   float gleam=smoothstep(.448,.863,tuft.g+.33*grains.a+.112*(vein.a-.5))*moistureBand;
   float slick=wet*wet*(.359+.554*gleam)*(1.-.421*stones);
@@ -388,6 +402,7 @@ function patch(n:number,bed:Patch){
 }
 
 export class Soil {
+  gardens:RockPlant[]=[]
   shoreline=new Shoreline()
   morph=new TerrainMorph()
   prints=new Prints()
@@ -408,7 +423,7 @@ export class Soil {
     const ring=this.ring=new T.Group()
     ring.name='Watershed'
     scene.add(ring)
-    const basalt=columns(habitat,material)
+    const basalt=columns(habitat,material,this.gardens)
     linkParent(basalt.geometry,null)
     ring.add(basalt)
     const mountainMap=this.mountainMap

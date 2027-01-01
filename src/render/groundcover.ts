@@ -354,6 +354,7 @@ class Colonies {
       colony(o.x-Math.sin(side)*radius,o.z+Math.cos(side)*radius,
         1.21+bank()*2.13,side,5+Math.floor(bank()*7),.508+bank()*.551,bank)
     }
+    for(const tuft of soil.gardens)this.grid.add(tuft)
     const seeds=random(33177)
     for(const o of habitat.obstacles){
       if(!o.basalt)continue

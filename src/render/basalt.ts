@@ -1,17 +1,19 @@
 import * as T from 'three'
 import { clamp, random, TAU } from '../math.ts'
+import type { RockPlant } from './scree.ts'
+import {ground,waterLevel} from '../terrain.ts'
 import type { Habitat } from '../sim/habitat.ts'
 import { V, type Vec } from './botany.ts'
 
 /** Individual cooling joints. A ring consists of a broken polygon with
  * chipped bevels. Successive beds step sideways at a fracture. */
-export function columns(habitat:Habitat,material:T.Material){
+export function columns(habitat:Habitat,material:T.Material,gardens:RockPlant[]=[]){
   const vertices:number[]=[],field:number[]=[],normals:number[]=[]
   const n=V(),edge=V()
   for(const column of habitat.obstacles){
     if(!column.basalt)continue
     const {x,z,y,yaw,r,height,seed}=column
-    const u=random(seed)
+    const u=random(seed),weather=random(seed+17648)
     const points=5+Math.floor(u()*3)
     const angular=TAU/points
     const edges=Array.from({length:points},(_,i)=>{
@@ -31,11 +33,14 @@ export function columns(habitat:Habitat,material:T.Material){
       }
     }
     const skew=(u()-.5)*.323,dip=(u()-.5)*.427
+    // The local bed dips through the entire rock. Preserve the same
+    // cut on both sides of each broken joint.
+    const fault=new Float32Array(points)
     const ring=(level:number,size:number,breakX:number,breakZ:number)=>{
       const t=level/height
-      return edges.map(p=>{
+      return edges.map((p,j)=>{
         const taper=size*(.95+.081*u())
-        return V(x+p.x*taper+(.5-t)*skew+breakX,y+level+p.y+.14*p.x+dip*p.z,z+p.z*taper+breakZ)
+        return V(x+p.x*taper+(.5-t)*skew+breakX,y+level+p.y+.14*p.x+dip*p.z+fault[j],z+p.z*taper+breakZ)
       })
     }
     let previous=ring(0,1.12,0,0)
@@ -48,15 +53,40 @@ export function columns(habitat:Habitat,material:T.Material){
       }
       previous=row
     }
+    // Colonise vertices where cooling joints actually open out into
+    // the valley. Reject fissures enclosed by another basalt column.
+    const spores=random(seed+4039)
+    const colonise=()=>{
+      if(spores()>.821)return
+      const root=previous[Math.floor(spores()*points)]
+      if(root.y<Math.max(ground(root.x,root.z)+.317,waterLevel(root.x)+.62))return
+      if(root.x< -204&&root.z> -3.08&&root.z<17.5&&root.y<28.94)return
+      const angle=Math.atan2(root.x-x,root.z-z)
+      const nx=Math.sin(angle),nz=Math.cos(angle)
+      const px=root.x+.23*nx,pz=root.z+.23*nz
+      if(root.y<=ground(px,pz)+.12)return
+      const enclosed=habitat.solid.near(px,pz,2.1,other=>other!==column&&other.basalt&&
+        root.y<other.y+other.height+.03&&Math.hypot(px-other.x,pz-other.z)<other.r*1.092)
+      if(enclosed)return
+      const length=.604+spores()*.863
+      gardens.push({
+        x:root.x-.033*nx,z:root.z-.033*nz,y:root.y-.008,rot:angle,
+        height:length,shape:.31+spores()*.68,hue:.128+.633*spores(),
+        plant:spores()<.648?'hanging':'fern',ledge:true
+      })
+    }
     let dx=0,dz=0
     for(let d=.916+u()*3.137;d<height-.837;d+=1.17+u()*3.87){
       const size=1.073-.093*d/height
+      for(let j=0;j<points;j++)fault[j]=(weather()-.5)*.352*r
       add(d-.091,size,dx,dz,.761)
-      add(d-.018,size*.874,dx,dz,.321)
+      colonise()
+      add(d-.018,size*(.723+.18*weather()),dx,dz,.321)
       dx=(u()-.5)*.276
       dz=(u()-.5)*.276
       add(d+.086,size*.973,dx,dz,.516)
     }
+    fault.fill(0)
     const step=clamp(height*.18,.086,r*.393)
     add(height-step,.966,dx,dz,.827)
     add(height,.741+u()*.169,dx,dz,.953)

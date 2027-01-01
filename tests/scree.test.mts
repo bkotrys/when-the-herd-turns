@@ -58,3 +58,27 @@ test('longest rock drape and root joints survive both detail changes',()=>{
     g.dispose()
   }
 })
+
+test('plants in the basalt face attach to actual broken joint vertices',async()=>{
+  const {World}=await import('../src/sim/world.ts')
+  const {columns}=await import('../src/render/basalt.ts')
+  const plants:import('../src/render/scree.ts').RockPlant[]=[]
+  const material=new T.MeshBasicMaterial()
+  const geo=columns(new World().habitat,material,plants).geometry
+  const p=geo.attributes.position
+  assert.ok(plants.length>=55)
+  for(const s of plants){
+    const x=s.x+.033*Math.sin(s.rot),y=s.y+.008,z=s.z+.033*Math.cos(s.rot)
+    let seated=false
+    for(let i=0;i<p.count;i++){
+      if(Math.abs(x-p.getX(i))>.000013)continue
+      if(Math.abs(z-p.getZ(i))>.000013||Math.abs(y-p.getY(i))>.000013)continue
+      seated=true
+      break
+    }
+    assert.ok(seated)
+    assert.ok(s.y>ground(s.x,s.z))
+  }
+  geo.dispose()
+  material.dispose()
+})
