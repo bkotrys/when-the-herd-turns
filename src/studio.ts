@@ -36,6 +36,15 @@ async function draw(kind:Kind,view:string,mode:string,t:number,plain=false){
     if(location.search.includes('young'))a.calf=true
     a.x=a.y=a.z=a.yaw=0
     rig=new Rig(model,a)
+    // The turntable has an unoccluded hemisphere and a single shadow map.
+    // Supply their physical values in place of the valley lighting volumes.
+    for(const mesh of rig.meshes.values()){
+      const m=mesh.material
+      if(!(m instanceof T.MeshStandardMaterial))continue
+      m.defines={...m.defines,
+        sunTransmittance:'1.0',gridLight:'vec4(1.0)',
+        lightFootprint:'vec4(0.00048828125,1.0,0.00465,1.0)'}
+    }
     rig.feet.elevation=()=>0
     scene.add(rig.root)
     active=0
@@ -75,6 +84,7 @@ async function draw(kind:Kind,view:string,mode:string,t:number,plain=false){
     case 'side':cameraOffset.set(1,0,0);d=size*1.56;break
     case 'pupil':{
       const eye=rig.meshes.get('Eye_R')!
+      if(!eye.geometry.boundingBox)eye.geometry.computeBoundingBox()
       const box=eye.geometry.boundingBox!
       target.set(0,0,0)
       const n=eye.geometry.attributes.position.count,temp=new T.Vector3()
