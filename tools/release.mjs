@@ -80,15 +80,22 @@ async function flank({k,look,now,read,at},mode){
   await k.down('Shift')
   await k.down('w')
   const start=await now()
-  await at(start+162)
+  // This calf crosses in front of a sibling. Leave time for the
+  // keyboard events to land while the first one is still in line.
+  await at(start+159)
   await k.up('Shift')
   await k.press('b')
   await at(start+183)
   await k.up('w')
+  const launched=await read()
+  const swing=events(launched,0,'lunge')[0]
+  assert.ok(swing,'flank attack did not start')
+  console.log('flank',mode,'start',start,'lunge',Math.round(swing.time*60)-start,
+    'brake',launched.ticks-start,'calf distance',dist(self(launched),aim(launched,2)))
   if(mode==='meal'){
     await at(start+276)
     const w=await read()
-    assert.ok(!w.animals[2].alive)
+    assert.ok(!w.animals[2].alive,'the closing jaws missed the moving calf')
     await k.down('e')
     await at(start+387)
     await k.up('e')
