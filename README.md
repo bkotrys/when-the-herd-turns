@@ -1,84 +1,79 @@
 # When the Herd Turns
 
-Wchodzisz do rzeki jako tyranozaur. Po drugiej stronie brodu triceratops opuszcza rogi. Przytrzymaj **Q**, spójrz na obrońcę i puść klawisz. Teraz to na Ciebie biegnie drapieżnik, którego przed chwilą prowadziłeś.
+You’re a Tyrannosaurus at the ford. As you run toward the herd, a Triceratops lowers its horns. Hold **Q**, center the defender in your view, then release. The rex you were steering is now coming straight at you.
 
-Jednoosobowa gra 3D na komputer. W tej samej dolinie możesz przejąć dowolnego żywego dinozaura lub pteranodona, podążyć za stadem albo obserwować zwierzęta z powietrza. Każde zachowuje położenie, rozpęd, kondycję i pamięć o zagrożeniach.
+This single-player game runs in a desktop browser. Take control of any living dinosaur or Pteranodon, follow a family across the water or fly above the valley. Each animal keeps its momentum, injuries, needs and memory when you switch.
 
-## Jak zagrać
+## Play locally
 
-Użyj Node.js 24 lub 26, npm i Chrome z akceleracją graficzną oraz WebGL 2. Po pobraniu repozytorium wykonaj w jego głównym katalogu
+Use Node.js 24 or 26, npm and Chrome with hardware acceleration, WebGL 2 and HDR buffer support. From the project directory, run
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Otwórz adres podany przez Vite, zwykle [127.0.0.1:5173](http://127.0.0.1:5173/). Przy kolejnych uruchomieniach wystarczy `npm run dev`. Modele, materiały i dźwięk są już w repozytorium. Podczas gry przeglądarka pobiera je z lokalnego serwera.
+Open the address printed by Vite, usually [127.0.0.1:5173](http://127.0.0.1:5173/). After setup, `npm run dev` is enough. Models, textures and sound are included and served locally.
 
-Od pierwszego kadru możesz się poruszać. Pierwsze naciśnięcie klawisza lub kliknięcie włącza dźwięk. Kliknij, aby przejąć mysz. Jeśli przeglądarka na to nie pozwala, przeciągaj obraz i używaj **B** do akcji. U dołu ekranu znajdziesz jeden rząd skrótów. Przy wodzie lub pokarmie pojawia się **E**. Wciśnij **H** lub kliknij **Pomoc**, aby otworzyć instrukcję dla aktualnego zwierzęcia. Przytrzymaj **H**, żeby tylko zerknąć. **I** ukrywa pasek i zapamiętuje wybór w tej przeglądarce. Odświeżenie strony rozpoczyna nową rozgrywkę.
+You can move from the first frame. Press a key or click once to enable sound. Click the scene to capture the mouse. If your browser blocks capture, drag to look and use **B** for the animal’s action.
 
-### Pierwsza minuta nad rzeką
+The row at the bottom changes with your surroundings. **E** appears when you can reach food, water or a nest. Tap **H** or click **Help** to open the guide for your current animal. Hold **H** for a quick look. **I** hides the shortcuts and remembers the setting. Refreshing starts a new session.
 
-1. **Zmień stronę.** Zaraz po starcie biegnij przez około półtorej sekundy prosto na stado, trzymając **W + Shift**. Zatrzymaj się, gdy dorosły triceratops obróci się ku Tobie. Przytrzymaj **Q**. Kółko pokazuje wybranego osobnika. Puść **Q** nad obrońcą.
-2. **Osłoń młode.** Przytrzymaj **B**, a gdy drapieżnik zbliży się do wody, puść, by ruszyć z opuszczonymi rogami. Cienka kreska pod **B** pokazuje siłę szarży. Zbyt wczesna szarża może minąć cel. Po starciu użyj **R**, żeby przywołać młode. Możesz też przytrzymać **F**, a potem nacisnąć **V**, żeby między rogami wypatrzyć odcisk stopy tyranozaura.
-3. **Spójrz z góry.** Naciśnij **5**, wznoś się spacją i skręć nad rzekę. Wróć przez **1** lub wybierz dawnego łowcę za pomocą **Q**. Ślady na brzegu pozostaną, dopóki nie zatrze ich woda albo deszcz.
+## Your first minute at the ford
 
-Gdy tyranozaur lub triceratops wyczuje świeży trop, przytrzymaj **F + H**, żeby sprawdzić, czyj to ślad. Przytrzymując prawy przycisk myszy, możesz samodzielnie obrócić kamerę.
+1. **Change sides.** Hold **W + Shift** for about a second and a half. Stop when the adult Triceratops turns to face you. Hold **Q** and release when the circle picks out the defender.
+2. **Protect the calf.** Hold **B** to plant your feet. A line under the key shows charge strength. Release as the predator closes in. If the rex presses into your horns while you’re braced, you can stop its bite. Press **R** to call the calf across the water.
+3. **Look for the tracks.** Hold **F** and press **V** to look between your horns. Hold **F + H** over a fresh track to see who made it.
+4. **Watch from above.** Press **5**, gain height with **Space** and turn back toward the river. Use **1** or **Q** to take over the rex again. The herd keeps moving and the footprints remain until water or rain wears them away.
 
-Spróbuj też podejść po cichu z **X**. Jeśli zaczekasz, stado samo ruszy ku drzewom. Dalej w górę rzeki znajdziesz kamienisty bród i wodospad. W dół nurtu mokradła przechodzą w lagunę.
+Try another approach with **X**. A quiet hunter can get closer before the herd reacts. If you wait, the animals will start crossing on their own. Follow the river upstream to a rocky crossing and waterfall or downstream to the lagoon.
 
-## Sterowanie
+## Controls
 
-| Klawisz | Działanie |
+| Input | Action |
 | --- | --- |
-| **W S** · **A D** | Do przodu i do tyłu · skręcanie |
-| Mysz · prawy przycisk · kółko | Rozglądanie · niezależny obrót kamery · odległość |
-| **Shift** · **X** · **F** | Wysiłek · skradanie · skupienie na odgłosach, zapachach i śladach |
-| Lewy przycisk lub **B** | Akcja gatunku. Pierwsze kliknięcie przechwytujące mysz jest bezpieczne |
-| **E** · **R** | Sięgnij po pokarm, napij się lub doglądaj gniazda w zasięgu · zawołaj |
-| **1–9** · **Q** | Najbliższy przedstawiciel gatunku, ponownie kolejny · przejęcie wybranego osobnika po puszczeniu |
-| **V** | Widok z oczu lub zza zwierzęcia |
-| **O** | Oddaj sterowanie zwierzęciu. W obserwacji **V** przełącza śledzenie i swobodny lot. **O** przywraca sterowanie, **Q** pozwala przejąć inne zwierzę. W swobodnym locie klawisze gatunków szukają osobnika najbliżej kamery |
-| **Spacja** · **C** | Start i wznoszenie · opadanie i lądowanie. Działają też w locie obserwatora |
-| **M** · **P** | Przetrwanie · niezależny tryb spokojny |
-| **H** · **I** | Instrukcja i stan zwierzęcia (także podczas pauzy) · włącz lub ukryj pasek skrótów |
-| **K** · **Esc** | Dźwięk · zamknij instrukcję lub wstrzymaj grę i zwolnij mysz |
+| **W S** · **A D** | Walk forward or back · turn |
+| Mouse · right button · wheel | Look · orbit independently · zoom |
+| **Shift** · **X** · **F** | Sprint · stalk · focus on sounds, scent and tracks |
+| Left click or **B** | Use the animal’s main action. The first click that captures the mouse is safe |
+| **E** · **R** | Eat, drink or tend a nearby nest · call |
+| **1–9** · **Q** | Pick the nearest animal of a species, press again to cycle · hold to aim and release to switch |
+| **V** | Switch between the animal’s eyes and a follow camera |
+| **O** | Observe or take control. While observing, **V** switches between following and free flight. Number keys in free flight search near the camera |
+| **Space** · **C** | Take off or climb · descend or land. Also works in free flight |
+| **M** · **P** | Toggle survival · toggle peaceful mode independently |
+| **H** · **I** | View controls and condition, even while paused · toggle the shortcut row |
+| **K** · **Esc** | Mute or unmute · close the guide, pause and release the mouse, or resume |
 
-Gra zaczyna się w trybie eksploracji. Zwierzęta polują, a głód i pragnienie nie odbierają graczowi zdrowia. W przetrwaniu szukaj wody i jedzenia, odpoczywaj i uważaj na urazy. Po śmierci kamera podąży za żywym zwierzęciem. Przejmij je przez **O**. Tryb spokojny wstrzymuje ataki, obrażenia i skutki głodu, zachowując dotychczasowe wydarzenia. Gra respektuje systemowe ustawienie ograniczenia ruchu kamery przy zmianie zwierzęcia.
+You start in **Exploration**. Other animals hunt and forage, but your hunger and thirst don’t drain health. **Survival** makes food, water and rest matter. After a death in survival, the camera follows a living animal. Press **O** to take control. **Peaceful** suspends attacks and damage without resetting the herd.
 
-## Dziewięć perspektyw
+## Animals
 
-| Klawisz | Zwierzę | Co wypróbować |
+| Key | Animal | Try this |
 | --- | --- | --- |
-| **1** | Tyranozaur | Wyprzedź uciekającą zdobycz. Zacznij ugryzienie przed kontaktem. Podejdź do tuszy i użyj **E** |
-| **2** | Triceratops | Krótkie uderzenie rogami albo obrona i szarża po przytrzymaniu **B**. Jedz niskie paprocie |
-| **3** | Welociraptor | Zatrzymaj się pod liśćmi. Nasłuchuj z **F**, skocz na drobnego ssaka, potem użyj **E** |
-| **4** | Brachiozaur | Sięgnij po gałąź przed pyskiem za pomocą **E**. Obróć się i zamachnij ogonem |
-| **5** | Pteranodon | Szukaj prądów wznoszących nad jasnymi zboczami. Zniż lot klawiszem **C** i chwyć rybę za pomocą **B** |
-| **6** | Ankylozaur | Obserwuj tył z **F**, przytrzymaj **B**, aby osłonić się pancerzem, i puść przy przeciwniku |
-| **7** | Parazaurolof | Przywołaj młode przez **R** lub zwołaj rodzinę długim głosem przez **B**. Poczekaj na odpowiedzi zza wody |
-| **8** | Stegozaur | Spójrz wzdłuż ogona z **F** i wyprzedź ruch napastnika uderzeniem kolców |
-| **9** | Spinozaur | Na brzegu śledź ryby z **F** i zanurz pysk przez **B**. Na suchym lądzie ten sam przycisk uruchamia cios łapą |
+| **1** | Tyrannosaurus rex | Lead a fleeing animal and start the bite just before contact. Aim for the flank to avoid the horns. Move up to a carcass and hold **E** |
+| **2** | Triceratops | Tap **B** to toss your horns or hold to brace and release to charge. Graze on low ferns |
+| **3** | Velociraptor | Pause under the leaves, listen with **F**, pounce on a rustle and feed with **E** |
+| **4** | Brachiosaurus | Reach for a low branch with **E**. Turn away from a threat and swing your tail |
+| **5** | Pteranodon | Find rising air above sunlit slopes. Drop with **C** and skim a shoal with **B** |
+| **6** | Ankylosaurus | Check behind with **F**, hold **B** to tuck under your armor and release to swing the club |
+| **7** | Parasaurolophus | Call the calf with **R** or rally the family with **B**. Listen for answers from across the water |
+| **8** | Stegosaurus | Look back with **F**. Start the tail swing before the attacker reaches the spikes |
+| **9** | Spinosaurus | Track fish along the bank with **F** and dip your snout with **B**. On dry ground the same button swipes with your claws |
 
-To wyobrażona dolina mezozoiczna. Łączy zwierzęta z różnych epok i kontynentów. Zachowania społeczne, głosy i kolory są interpretacją artystyczną. Potyczki korzystają z uproszczonych brył kontaktu. Przy ciasnych zwrotach i blisko roślin mogą zdarzyć się przenikające się fragmenty modeli.
+The valley brings together animals from different times and continents. Their colors, voices and social behavior are artistic interpretations. Contact uses a set of moving volumes on each body. Close turns can still produce some clipping between limbs, tails or plants.
 
-## Światło, obraz i wydajność
+## Image and performance
 
-Zwróć uwagę na światło pod koronami, na ślady stóp na mokrym brzegu i na odbicie nóg przechodzących przez nurt. Ta sama panorama HDR oświetla skórę, ziemię, roślinność i wodę. Chmury przesłaniają słońce, a przestrzenna mapa prześwitów uwzględnia korony, głazy i zbocza. Fakturę i połysk powierzchni zmieniają mapy normalnych i szorstkości. Z bliska widać zagłębienia kory, kamyki wystające z błota i podniesione krawędzie tropów. Powietrze nad wodą i mgła w oddali rozpraszają światło inaczej.
+The sun, cloud cover and horizon change through the day. The same HDR panorama lights the scales, trees, ground and water. Normal and roughness maps give wet skin, bark and mud different highlights. Light passes through the Pteranodon’s wings according to the thickness, fibers and vessels in the membrane.
 
-Wznieś się pteranodonem nad dolinę o świcie. W stronę słońca grzbiety rozjaśniają się złociście, a z przeciwnej strony widać chłodniejszą mgłę. Barwa nieba, światła na zwierzętach i odbić zmienia się wraz z wysokością słońca. Nocą dolinę oświetla księżyc.
+The river combines an additional reflected view with refraction and depth-dependent absorption. Local reflections on wet surfaces use visible scene geometry, with the HDR panorama as a fallback beyond the frame. The two highest settings also estimate diffuse light bounced from nearby surfaces.
 
-Obejrzyj z dołu pteranodona przelatującego na tle słońca. Przez błonę skrzydła prześwituje światło, które słabnie przy włóknach i naczyniach. Gra uwzględnia grubość modelu i cień rzucany przez ciało. U dużych zwierząt światło przesuwa się po mięśniach także podczas wdechu i obciążania nogi.
+Temporal anti-aliasing and short motion blur track the camera, skeletons, leaves and water. Motion blur switches off during handoffs. Turn on reduced motion in your operating system and refresh to disable blur and limit automatic camera movement. Gradual exposure, restrained bloom and ACES tone mapping handle changes from sun to shade.
 
-Rzeka korzysta z osobnego widoku odbitego, załamania światła i pochłaniania zależnego od głębokości. Na lśniącej skórze, mokrej skale i w kałużach gra szuka lokalnego odbicia w obrazie kamery. Gdy obiekt znika z kadru, pozostaje przybliżenie z panoramy HDR. Przy dwóch najwyższych poziomach jakości bliskie powierzchnie dodatkowo odbijają na siebie rozproszone światło. To przybliżenie uwzględnia kolor materiałów, ich ułożenie i odległość w aktualnym kadrze. Efekty liczone są w czasie rzeczywistym w WebGL 2.
+The game adapts drawing distance, shadows, reflections and eventually internal resolution to frame time. Simulation timing and combat rules stay the same. If the browser loses its graphics context, the game pauses. After it recovers, press **Esc** or move to continue. If recovery fails, the page offers a fresh start.
 
-Gra śledzi ruch kamery, kości, skrzydeł, liści i powierzchni wody, żeby wygładzać krawędzie między klatkami. Krótkie rozmycie ruchu wyłącza się na czas zmiany ciała. Jeśli wolisz ostrzejszy ruch, włącz ograniczenie ruchu w ustawieniach systemu i odśwież grę. Ekspozycja dostosowuje się stopniowo. Delikatna poświata powstaje z jasnych partii obrazu przed odwzorowaniem barw ACES.
-
-Gra wymaga WebGL 2 z obsługą buforów HDR. Do gry w 1920 × 1080 zalecana jest akceleracja sprzętowa. Gra dobiera poziom szczegółów do rzeczywistego czasu klatek. Najpierw zmniejsza zasięg detali oraz rozdzielczość cieni i odbić, później rozdzielczość całego obrazu. Na słabszej karcie ogranicza też lokalne odbicia i krótkie cienie. Zachowuje ruch i wygląd sterowanego zwierzęcia, krok symulacji oraz reguły walki.
-
-Jeżeli przeglądarka chwilowo utraci dostęp do grafiki, gra zatrzyma czas. Gdy obraz wróci, naciśnij **Esc** lub rusz się, żeby kontynuować. Jeśli przeglądarka nie przywróci obrazu, dostępne będzie ręczne wczytanie gry od początku. Zamknięcie lub ponowne wczytanie karty rozpoczyna nową sesję.
-
-## Budowa i weryfikacja
+## Build and verification
 
 ```sh
 npm test
@@ -86,9 +81,9 @@ npm run build
 npm run preview
 ```
 
-`npm run build` sprawdza typy i tworzy katalog `dist`. Serwer podglądu podaje adres gotowej wersji. Plików gry nie należy otwierać przez `file://`.
+The build checks TypeScript and creates `dist`. Open the URL printed by the preview server. The game needs an HTTP server to load its assets.
 
-- [Scenariusze testowe i pomiary](tools/QA.md)
-- [Przygotowanie modeli i materiałów od podstaw](tools/art/README.md)
-- [Autorzy, licencje, adaptacje i odniesienia do paleontologii](CREDITS.md)
-- [Informacje o bibliotekach](THIRD_PARTY.md) · [Oryginalny opis produkcji](PROMPT.md)
+- [Test routes and measurements](tools/QA.md)
+- [Rebuild the models and materials](tools/art/README.md)
+- [Authors, licenses, adaptations and paleontology references](CREDITS.md)
+- [Third-party notices](THIRD_PARTY.md) · [Original production brief](PROMPT.md)

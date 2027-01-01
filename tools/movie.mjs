@@ -22,6 +22,10 @@ export async function rolling(page,name){
     if(!source)throw Error('The game sound mix is not ready')
     stream.addTrack(source.clone())
     const mimeType=[
+      // The live quality budget may resize the canvas mid-take. AVC3
+      // can carry a new sequence header in the affected key frame.
+      'video/mp4;codecs=avc3.64002a,mp4a.40.2',
+      'video/mp4;codecs=avc3.4d402a,mp4a.40.2',
       'video/mp4;codecs=avc1.64002a,mp4a.40.2',
       'video/mp4;codecs=avc1.4d402a,mp4a.40.2',
       'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus'
