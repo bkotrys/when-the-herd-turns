@@ -88,7 +88,7 @@ export const plantMotion=`
     }
     return flattened;
   }
-  vec3 brushed(vec3 world,float y,float flattened,vec4 movers[5],vec4 eyeGuard,vec4 aimGuard,vec4 shoulderGuard){
+  vec3 brushed(vec3 world,vec3 root,float y,float flattened,vec4 movers[5],vec4 eyeGuard,vec4 aimGuard,vec4 shoulderGuard){
     vec3 push=vec3(.0);
     float press=flattened;
     for(int i=0;i<5;i++){
@@ -122,6 +122,18 @@ export const plantMotion=`
     vec3 motion=stem*.458*push;
     motion.y-=max(stem*min(y*.82,.62)*press,max(.0,y)*.937*flattened);
     motion.xz+=flattened*max(.0,y)*vec2(.157,.261);
+    // A small animal meets a tall shoot at its stem, below most
+    // of the leaves. Bow the whole crown away from that contact,
+    // tapering to zero at the root and on either side of the pass.
+    vec4 chest=movers[0];
+    if(chest.w<.46&&abs(chest.y-root.y)<1.53&&shoulderGuard.w>.0){
+      vec2 away=root.xz-chest.xz;
+      float touching=1.-smoothstep(.06,.594+chest.w,length(away));
+      vec2 axis=away*inversesqrt(.026+dot(away,away));
+      float lever=max(.0,y)*(1.-flattened)*touching;
+      motion.xz+=axis*(lever*.693);
+      motion.y-=lever*.357*(1.-press*.743);
+    }
     return motion;
   }
   #else
@@ -208,7 +220,7 @@ export const plantMotion=`
     vec3 offset=blowing(plant[3].xyz,chord,joint,windFlux.xyz,windTravel,airClock.x);
     #ifdef GROUND_LAYER
       float flatNow=imprinted(world,plant[3].xz,height,footprintSpace,footprintMap);
-      offset+=brushed(world,local.y,flatNow,movers,eyeGuard,aimGuard,shoulderGuard);
+      offset+=brushed(world,plant[3].xyz,local.y,flatNow,movers,eyeGuard,aimGuard,shoulderGuard);
       offset*=height;
     #else
       offset=height*offset+browsed(world,plant[3].xyz,browsers,neck,eyeGuard);
@@ -238,7 +250,7 @@ export const plantMotion=`
         #ifdef GROUND_LAYER
           float imprint=flatNow;
           if(printChanged>.5)imprint=imprinted(point,origin.xz,span,oldPrintSpace,oldPrints);
-          before+=brushed(point,local.y,imprint,oldMovers,oldEye,oldAim,oldShoulder);
+          before+=brushed(point,origin,local.y,imprint,oldMovers,oldEye,oldAim,oldShoulder);
           before*=span;
         #else
           before=span*before+browsed(point,origin,oldBrowsers,oldNeck,oldEye);

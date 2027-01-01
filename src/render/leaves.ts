@@ -526,10 +526,21 @@ export class Leaves {
       this.movers[i++].set(neck.x+(a.goal.x-neck.x)*f,neck.y+(a.goal.y+.171*a.size-neck.y)*f,
         neck.z+(a.goal.z-neck.z)*f,a.radius*.979)
     }
-    if(a.kind==='brachio'&&a.alive&&!w.observer)
-      this.movers[i++].set(a.x,a.y+.518*a.radius,a.z,a.radius*1.161)
+    // Grounding at ankle height alone leaves a small animal walking
+    // through upright leaf clusters. Make room for the controlled
+    // animal first, including its skull as it noses through the brush.
+    const controlled=a.alive&&!w.observer&&!a.air
+    if(controlled){
+      const low=a.kind==='raptor'||a.kind==='ptera'
+      this.movers[i++].set(a.x,a.y+(low?.82*a.species.chest*a.size:.518*a.radius),a.z,
+        a.radius*(low?1.39:1.161))
+      if(low){
+        const bill=a.at(.867*a.species.skull,a.species.eye*.852)
+        this.movers[i++].set(bill.x,bill.y+a.spring,bill.z,a.radius*1.164)
+      }
+    }
     for(const animal of w.animals){
-      if(animal===a&&a.kind==='brachio'&&!w.observer)continue
+      if(animal===a&&controlled)continue
       if(!animal.alive||animal.air||Math.abs(animal.x-p.x)+Math.abs(animal.z-p.z)>19)continue
       this.movers[i++].set(animal.x,animal.y+.518*animal.radius,animal.z,animal.radius*1.161)
       if(i===5)break

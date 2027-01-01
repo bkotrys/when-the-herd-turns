@@ -121,7 +121,7 @@ export class Batches extends Stream {
   constructor(parent:T.Object3D,g:T.BufferGeometry,m:T.Material,n:number,blend=false){
     super(parent,g,m,n,false,undefined,blend)
   }
-  split(mirror:Batches|undefined,cast:boolean,depth?:T.Material){
+  split(mirror:Batches|undefined,cast:boolean,depth?:T.Material,caster=this.mesh.geometry){
     const blend=!!this.mesh.geometry.getAttribute('treeBand')
     const stream=(source:T.BufferGeometry,shadow:boolean)=>{
       const geometry=attributes(source,blend)
@@ -134,7 +134,7 @@ export class Batches extends Stream {
       this.reflected=stream(mirror.mesh.geometry,false)
       this.reflected.mesh.layers.set(2)
     }
-    if(cast)this.light=stream(this.mesh.geometry,true)
+    if(cast)this.light=stream(caster,true)
   }
   override begin(){
     super.begin()

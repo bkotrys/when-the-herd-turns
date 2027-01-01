@@ -190,7 +190,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `afterlight` | Lightning above the ford. The brightest frame should coincide with the flash. Brightness should return to the current frame once the flash fades |
 | `shoreline` | Compare the HDR water layer against full reflections over ridges, on banks and during banked flight at three river levels. Skip reflections only outside the view or behind terrain. Use `--sweep` for more cameras and higher resolution |
 | `scree` | Check the actual lowest transformed rock vertices against terrain at all three resolutions and verify the roots of hanging plants and stone ferns |
-| `treeline`, `meadow`, `visibility` | Check tree silhouettes and 13 understory types across detail levels. Compare the HDR scene, reflection and shadow map to all groups in range. The visibility sweep covers 17 views across five conditions including night, heavy rain and high water. It checks both HDR buffers for invalid values |
+| `treeline`, `meadow`, `visibility` | Check tree silhouettes and 14 understory types across detail levels. Compare the HDR scene, reflection and shadow map to all groups in range. The visibility sweep covers 17 views across five conditions including night, heavy rain and high water. It checks both HDR buffers for invalid values |
 | `terraces` | Compare 18 pairs of terrain detail settings using a fixed view, active reflections and the nearest shadow map |
 | `terrain-stream` | Compare terrain buffers while a worker prepares meshes ahead of movement and after a camera jump with the worker stalled |
 | `skin-stream` | Cross the ford, switch to the defender and visit all nine species. Check WebGL uploads for new muscle data when a herd enters view or detail changes |

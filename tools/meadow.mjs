@@ -74,6 +74,6 @@ await desktop(async ({page:p})=>{
   const {rows}=result
   console.log({peak:Math.max(...rows.map(q=>q.peak)),gl:result.gl})
   assert.equal(result.gl,0)
-  assert.ok(rows.length===26&&rows.every(q=>q.first>8&&q.last>8))
+  assert.ok(rows.length===28&&rows.every(q=>q.first>8&&q.last>8))
   assert.ok(rows.every(q=>q.steps>=10&&q.peak<.093&&q.ratio>.55&&q.ratio<1.17))
 },{width:304,height:246})

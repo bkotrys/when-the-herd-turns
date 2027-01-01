@@ -4,6 +4,7 @@ import { ground, riverZ, sideChannel, waterLevel } from '../terrain.ts'
 import { cover, Grid, type Food, type Habitat } from '../sim/habitat.ts'
 import { nestRadius } from '../sim/broods.ts'
 import { trail, type Soil } from './soil.ts'
+import {fordBeds,margins,quillwort} from './quillwort.ts'
 import { hanging } from './hanging.ts'
 import { tinyPlant, type LowPlant } from './duff.ts'
 import { Branches, V, polar, pigment, type Tier } from './botany.ts'
@@ -12,7 +13,7 @@ import type {RockPlant} from './scree.ts'
 import { Batches } from './instances.ts'
 import {cluster,Cuts,Patch,type Views} from './visibility.ts'
 
-const layers=['cycad','fern','bank','bay','lotus','rush','weed','horsetail','litter','scale','caps','sprout','hanging'] as const
+const layers=['cycad','fern','bank','bay','lotus','rush','weed','horsetail','litter','scale','caps','sprout','hanging','quill'] as const
 type Plant=typeof layers[number]
 type Clump={
   x:number
@@ -31,22 +32,23 @@ type Clump={
 export const beds={
   cycad:[36,63,148],fern:[22,47,83],bank:[23,48,116],bay:[27,61,141],
   lotus:[21,36,64],rush:[16,35,69],weed:[12,19,41],horsetail:[17,28,66],
-  litter:[6.5,11,15],scale:[10,17,26],caps:[7,12,16],sprout:[7,13,22],hanging:[27,67,133]
+  litter:[6.5,11,15],scale:[10,17,26],caps:[7,12,16],sprout:[7,13,22],hanging:[27,67,133],quill:[6.5,13,23]
 }
 const grades:Record<Plant,[number,number,number]>={
   cycad:[268,412,1470],fern:[668,2240,4224],bank:[387,764,1841],bay:[229,646,1860],
   lotus:[284,736,1920],rush:[547,1246,3712],weed:[811,1662,4608],horsetail:[260,518,1728],
-  litter:[366,527,716],scale:[562,1380,2112],caps:[48,63,76],sprout:[227,498,956],hanging:[236,263,576]
+  litter:[366,527,716],scale:[562,1380,2112],caps:[48,63,76],sprout:[227,498,956],hanging:[236,263,576],quill:[217,487,924]
 }
 
-function geometry(type:Plant,tier:Tier){
+function geometry(type:Plant,tier:Tier,shadow=false){
   if(type==='scale'||type==='sprout'||type==='caps'||type==='litter')return tinyPlant(type,tier)
   if(type==='hanging')return hanging(tier)
+  if(type==='quill')return quillwort(tier)
   const u=random(1473+layers.indexOf(type)*261)
   const g=new Branches()
   const near=tier===0,mid=tier===1
-  const lift=near?5:mid?2:1
-  const folds=near?.221:.0
+  const lift=near?(shadow?3:5):mid?2:1
+  const folds=near&&!shadow?.221:.0
   if(type==='cycad'||type==='fern'||type==='lotus'){
     const palm=type==='cycad',broad=type==='lotus'
     const count=palm?24:broad?14:19
@@ -69,7 +71,7 @@ function geometry(type:Plant,tier:Tier){
       if(!near&&(mid?i%3===0:i%3!==1))continue
       const slot=palm?3:broad?(i%2===0?6:9):4
       const spread=width*(near?1:mid?1.164:broad?1.784:palm?1.55:1.731)
-      g.frond(slot,p,q,spread,arch,roll,hue,near?7:mid?3:2,folds,twist,.016,.083,i%2===1)
+      g.frond(slot,p,q,spread,arch,roll,hue,near?(shadow?5:7):mid?3:2,folds,twist,.016,.083,i%2===1)
     }
     if(palm){
       for(let i=0;i<(near?8:4);i++){
@@ -103,7 +105,7 @@ function geometry(type:Plant,tier:Tier){
         const start=near?fork:elbow
         if(near||mid&&j!==2||j===0)
           g.frond(2,start,tip,width*(near?1:mid?1.27:1.71),.128+.104*(1-age),
-            roll,colour,near?4:mid?2:1,folds,.47,.029,.109,i%2===1)
+            roll,colour,near?(shadow?3:4):mid?2:1,folds,.47,.029,.109,i%2===1)
         if(side===1){
           const end=polar(axis+.169,.218+.116*u(),.096+age*.124).add(tip)
           if(near)g.frond(i%2?9:6,tip,end,.134,.052,-.476*roll,pigment(1.11,1.24,1.06,.886),3,.25,.631,.029,.13)
@@ -201,10 +203,14 @@ function castsMiddle(plant:Plant){
 function detail(o:Clump,reach:number,plots:Batches[]){
   const limits=beds[o.plant],micro=limits[2]<30
   const far=(Math.min(14,limits[2])+Math.max(0,limits[2]-14)*reach)*(.894+.23*o.shape)
-  const bias=1/(1.09-.193*o.shape)
+  // A young fern has the same number of pinnae as its parent,
+  // but they become subpixel much sooner. Keep tiny close shoots.
+  const size=micro||o.food?1:.52+.48*smooth(.179,.86,o.height)
+  const bias=size/(1.09-.193*o.shape)
   const first=limits[0]*bias
   const near=Math.min(8,first)+Math.max(0,first-8)*reach
-  const middle=8+(limits[1]*bias-8)*reach
+  const second=limits[1]*bias
+  const middle=Math.min(8,second)+Math.max(0,second-8)*reach
   const room=Math.max(.31,.5*(middle-near)-.72)
   const fade=Math.min(room,micro?1.32:Math.min(2.74,.35+.087*near))
   const distant=Math.min(room,micro?1.49:Math.min(3.92,.56+.064*middle))
@@ -334,6 +340,11 @@ class Colonies {
       [8.36,12.85,4.74,.34,31,1.136],[-7.16,12.63,3.98,-.198,26,.76],
       [-20.72,13.61,7.17,.23,40,1.16],[13.46,21.32,6.35,.187,32,1.12]])
       colony(x,z,r,a,n,s,random(Math.round(x*1259+z*3779)))
+    for(const o of fordBeds()){
+      o.height=this.browsed(o.x,o.z,o.height)
+      if(o.height>.37)soil.shelterPlant(o.x,o.z,o.height*(o.plant==='fern'?.825:.471))
+      this.grid.add(o)
+    }
     for(const o of habitat.obstacles){
       if(o.basalt||o.y<.03||o.y>54||o.r<.348||o.type==='log')continue
       const bank=random(o.seed+2416)
@@ -456,6 +467,7 @@ class Colonies {
         result.push({x:a,y,z:b,rot:TAU*bank(),plant,hue:clamp(tint+.263*(bank()-.29)),height,shape:bank()})
       }
     }
+    margins(x,z,tileSize,result)
     if(this.nearby.size>=158)this.nearby.delete(this.nearby.keys().next().value!)
     const patch=new Patch(result,plantBounds)
     this.nearby.set(key,patch)
@@ -493,7 +505,11 @@ export class Groundcover {
       for(const [tier,plot] of plots.entries()){
         const cast=tier===0||tier===1&&castsMiddle(key)
         const mirror=beds[key][2]>29?plots[Math.max(1,tier)]:undefined
-        plot.split(mirror,cast,leaves.groundShadow)
+        // Shadows keep the same axes, length, masks and animation. Fine
+        // folds inside a blade do not resolve on the sun's depth map.
+        const cost=tier===0&&(key==='fern'||key==='cycad'||key==='lotus'||key==='bay')
+        const caster=cost?geometry(key,0,true):plot.mesh.geometry
+        plot.split(mirror,cast,leaves.groundShadow,caster)
       }
     }
     scene.add(this.patch)
