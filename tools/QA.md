@@ -64,6 +64,7 @@ node tools/benchmark.mjs route
 
 ```sh
 node --experimental-strip-types tools/gait.mjs
+node --experimental-strip-types tools/browse-mouth.mjs
 node --experimental-strip-types tools/ford-steps.mjs
 node --experimental-strip-types tools/eye-clearance.mjs
 node --experimental-strip-types tools/pivots.mjs --sweep
@@ -71,6 +72,8 @@ node --experimental-strip-types tools/framing.mjs --sweep
 ```
 
 The first script follows a point on the skin of a planted foot from full weight bearing through the rest of the same stance on a flat surface. Compare `driftPct` with the target of 5% of foot length. The second script measures foot support during the river encounter. The third checks camera clearance against animated triangles during view changes. The pivot sweep checks 34 turn sequences for each animal on a level plane, including reversals at 29 different points, braking into a turn, and accelerating out. It measures the drift of a loaded pad, the distance from the ankle projection to the step event, and frames with every pad raised by more than 4.2% of its foot length. These measurements cover the sampled paths.
+
+The browsing check follows a Brachiosaurus through 38 jaw poses. It projects the teeth, lips and tongue from both sides of the skull, two oblique views and below the chin. A closed lip should hide the rows and the tongue should remain inside the lower jaw.
 
 The framing sweep replays ten camera paths while the Triceratops calls the herd, turns and backs away from the rex. It tests lines of sight to the player’s head and other joints against the moving camera collision shapes. `body` counts frames in which at least four landmarks are hidden. `near` counts frames in which the nearest other animal comes within 1.38 metres of the lens. Review close contact in the recording as well, since these shapes only approximate the skin.
 

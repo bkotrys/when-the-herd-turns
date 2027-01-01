@@ -4,6 +4,7 @@ import type {Kind} from '../sim/species.ts'
 import {hash,mix,smooth,TAU} from '../math.ts'
 import {Surface,attach} from './anatomical-surface.ts'
 import {palate} from './palate.ts'
+import {browseLip} from './browse-lip.ts'
 
 const margins=[
   [.365,4.846,3.151,.178],[.405,4.823,3.278,.206],
@@ -101,35 +102,6 @@ function maxillaryRow(s:Surface){
       const point=new T.Vector3((x+radius*Math.cos(phi)-.009*t*t)*side,
         y-h*t*age,z+radius*1.14*Math.sin(phi)-bend)
       s.point(point,color,2+u,t,bone)
-    },side>0)
-  }
-}
-
-function browseLip(s:Surface){
-  const bone=s.joint('Head')
-  const line=new T.CatmullRomCurve3([
-    [.228,11.122,5.742],[.264,11.107,5.861],[.27,11.077,5.98],
-    [.258,11.052,6.11],[.256,11.037,6.213],[.249,11.014,6.334],
-    [.236,10.981,6.466],[.236,10.944,6.59],[.232,10.911,6.705],
-    [.221,10.887,6.798],[.202,10.872,6.863],[.164,10.877,6.925],
-    [.101,10.898,6.974],[0,10.916,6.996]
-  ].map(p=>new T.Vector3().fromArray(p)))
-  const dark=new T.Color('#302822'),outer=new T.Color('#655c49')
-  for(const side of [1,-1]){
-    s.patch(57,10,(i,_j,u,v)=>{
-      const p=line.getPoint(u),tan=line.getTangent(u)
-      const normal=new T.Vector3(tan.z,0,-tan.x).normalize()
-      const variation=.0013*Math.sin(91*u+u*v)+.0023*Math.sin(63*u)
-      const round=Math.sin(v*3.23)
-      const width=mix(-.051,.023,round)-smooth(.72,1,v)*.042
-      p.addScaledVector(normal,width+variation)
-      p.y+=(.216-.059*smooth(.28,.934,u))*(1-smooth(.039,.719,v))+.024*smooth(.764,1,v)+variation-.026*smooth(.266,.715,u)
-      p.x*=side
-      const lifted=p.clone()
-      lifted.y+=.096*smooth(.175,.446,u)*smooth(.21,.62,v)
-      lifted.x-=.006*side
-      const col=outer.clone().lerp(dark,smooth(.13,.697,v)).multiplyScalar(.78+.36*hash(i,411))
-      s.point(p,col,u,v,bone,0,0,undefined,lifted)
     },side>0)
   }
 }

@@ -81,6 +81,20 @@ function crown(p:T.Vector3){
   p.z-=(z-cz+bend*t*t)*waist
 }
 
+// The original upper teeth share vertices with the surrounding maxilla.
+// Fold their exposed tips back into the gum bed before fitting the worn
+// cutting edge. Leave the opposite jaw and the lips free to move.
+function gumBed(p:T.Vector3){
+  if(p.z<6.036||p.y>11.32)return
+  const gap=p.y-11.053+.287*(p.z-6.295)
+  if(gap<-.092||gap>.157)return
+  const last=bulge(0,(p.y-11.116)/.088,(p.z-6.19)/.094)
+  const w=smooth(-.092,-.041,gap)*(1-smooth(-.04,.157,gap))*
+    smooth(6.202,6.347,p.z)*(1-smooth(6.838,6.973,p.z))*smooth(.131,.181,Math.abs(p.x))
+  p.x*=1-.138*w-.116*last*smooth(.163,.221,Math.abs(p.x))
+  p.y+=.043*w
+}
+
 /** Blend four new influences into the original four, keeping the strongest
  * four in total and preserving unit sum on both sides of each UV seam. */
 function throatBlend(mesh:T.SkinnedMesh,kind:Kind){
@@ -259,18 +273,70 @@ export function sculpt(p:T.Vector3,kind:Kind) {
     p.y-=.107*bulge(0,(y-1.41)/.36,(z-.32)/.816)
     p.x+=x*.097*bulge(0,(y-.781)/.51,(z-1.41)/.464)
   }else if(kind==='brachio'){
+    // The ribs hang in a sling between the limbs. Widen them towards
+    // the costal arch, preserving the inner leg channels and planted pads.
+    if(y>1.18&&y<7.53&&z<4.2){
+      const blend=smooth(1.18,2.93,y)*(1-smooth(6.3,7.53,y))*(1-smooth(3.47,4.2,z))
+      const inner=1-smooth(.52,1.336,side)
+      const core=y-4.82-.226*z
+      const breast=bulge(0,(core+.947)/1.32,(z-.19)/2.17)
+      const sidewall=bulge(0,(core+.119)/1.605,(z+.094)/1.176)
+      const loin=bulge(0,(y-4.77)/1.408,(z+2.42)/1.93)
+      const tail=bulge(0,(y-4.33)/1.261,(z+3.983)/1.74)
+      const haunch=bulge((side-1.742)/.765,(y-4.89)/1.401,(z+2.295)/1.187)
+      const blade=bulge(0,(y-5.716)/1.26,(z-1.023+.332*(y-5.51))/.682)
+      p.x+=x*blend*(.298*sidewall*(1-.716*smooth(.774,1.67,side))+.112*breast*inner+.173*tail-.092*haunch+.033*blade)
+      p.y+=blend*(.176*loin+.132*sidewall+.131*blade-.124*haunch-
+        (.186+.721*inner)*breast-.151*tail+.088*core*sidewall)
+      p.z+=blend*(.089*breast-.062*loin+.084*blade)
+      // Sweep the rear of the thigh into the base of the tail. The
+      // rear tendon follows a shallower line down towards the knee.
+      const back=smooth(-4.25,-2.924,z)*(1-smooth(-3.062,-1.49,z))
+      const ham=back*bulge(0,(y-3.18)/1.262,0)*smooth(.209,.917,side)
+      const gluteus=bulge((side-1.583)/.616,(y-4.81)/.993,(z+1.958+.38*(y-4.21))/.529)
+      const tendon=bulge(0,(y-3.914)/1.361,(z+1.757+.413*(y-3.519))/.228)
+      p.z+=blend*.561*ham
+      p.y+=blend*(.127*ham-.132*tail+.072*gluteus)
+      p.x+=x*blend*(.104*tail+.047*gluteus-.045*tendon-.051*ham)
+    }
+    // Ease the shafts toward a column, leaving the wrist and ankle
+    // directly over their pads. The olecranon still projects behind.
+    if(y>.531&&y<4.2&&z> -3.32&&z<3.12){
+      const blend=smooth(.531,1.23,y)*(1-smooth(3.21,4.2,y))*smooth(.384,.904,side)*
+        smooth(-3.32,-2.61,z)*(1-smooth(2.42,3.12,z))
+      const hind=1-smooth(-.862,.427,z)
+      const shin=bulge(0,(y-2.37)/1.31,(z+1.49)/1.041)
+      const arm=bulge(0,(y-2.92)/.998,(z-1.063)/1.183)
+      const shaft=bulge(0,(y-1.53)/.622,0)
+      const ring=(.044+.076*shaft+.047*arm-.049*shin)*blend
+      p.x+=Math.sign(x)*(side-1.21+.079*hind)*ring
+      p.z+=(-.176*shin+.154*arm)*blend+(z+1.809*hind-1.523*(1-hind))*ring
+    }
     const shoulder=bulge(0,(y-5.67)/1.31,(z-1.92)/1.72)
     const neck=smooth(5.2,7.44,y)*(1-smooth(10.21,11.44,y))
     const throat=bulge(0,(y-10.83)/.52,(z-5.71)/.53)
     const flex=Math.sin(23*y-4.71*z+Math.sin(7*x+y*2.71))
-    p.x*=1+.092*shoulder+(.09+.021*flex)*neck+.128*throat
-    p.y+=.218*shoulder
-    p.z+=.061*throat+neck*(.045+.012*flex)
+    const apron=smooth(5.32,6.978,y)*(1-smooth(8.746,10.804,y))
+    const dewlap=smooth(.038,.675,z-3.73-.497*(y-8.34))*apron
+    const spine=bulge(x/.391,0,(z-3.278-.577*(y-8.34))/.441)*neck
+    p.x*=1+.049*shoulder+(.128+.024*flex)*neck+.128*throat+.116*apron
+    p.y+=.221*shoulder+.096*spine-.098*dewlap
+    p.z+=.061*throat+neck*(.045+.018*flex)+.213*dewlap-.145*spine
     p.y-=.091*throat
     if(z>5.46&&y>10.23){
       const f=smooth(5.46,6.26,z)*smooth(10.23,11,y)
       p.x*=1+.148*f
       p.y+=.114*f*(y-11.21)
+      const brow=bulge((side-.288)/.109,(y-11.478+.104*(z-6.089))/.076,(z-6.066)/.193)
+      const cheek=bulge((side-.245)/.142,(y-11.26)/.132,(z-5.939)/.243)
+      const crest=bulge(0,(y-11.691)/.198,(z-6.227)/.221)
+      const hinge=bulge((side-.252)/.126,(y-11.084)/.162,(z-5.892)/.228)
+      const flare=bulge((side-.148)/.087,(y-11.571)/.064,(z-6.337)/.075)
+      const muzzle=bulge(0,(y-11.155)/.092,(z-6.664)/.233)
+      const rear=smooth(5.46,5.808,z)
+      p.x+=x*rear*(.139*brow+.064*cheek+.11*crest+.121*hinge+.12*flare+.054*muzzle)
+      p.y+=rear*(.019*brow+.064*crest-.018*hinge+.026*muzzle)
+      p.z+=rear*(.025*crest-.016*cheek-.012*flare)
     }
   }else if(kind==='raptor'){
     const neck=bulge(0,(y-.785)/.169,(z-.372)/.172)
@@ -368,6 +434,7 @@ export function shapeGeometry(geometry:T.BufferGeometry,kind:Kind,dental=false){
   const pos=geometry.attributes.position
   const norms=geometry.attributes.normal
   const h=kind==='raptor'?.00042:.0014
+  const teeth=dental?(kind==='rex'?crown:gumBed):undefined
   for(let i=0;i<pos.count;i++){
     temp.fromBufferAttribute(pos,i)
     normal.fromBufferAttribute(norms,i)
@@ -377,7 +444,7 @@ export function shapeGeometry(geometry:T.BufferGeometry,kind:Kind,dental=false){
     bitangent.crossVectors(normal,tangent)
     probe.copy(temp).addScaledVector(tangent,h)
     shift.copy(temp).addScaledVector(bitangent,h)
-    if(dental){crown(probe);crown(shift);crown(temp)}
+    if(teeth){teeth(probe);teeth(shift);teeth(temp)}
     sculpt(probe,kind)
     sculpt(shift,kind)
     sculpt(temp,kind)
@@ -441,8 +508,8 @@ export function refineBody(mesh:T.SkinnedMesh,kind:Kind,calf=false){
   if(!prepared.has(mesh.geometry)){
     prepared.add(mesh.geometry)
     if(mesh.name==='Body')seatPads(mesh)
-    const dental=kind==='rex'&&mesh.name==='Head_1'
-    if(dental)seatTeeth(mesh)
+    const dental=(kind==='rex'||kind==='brachio')&&mesh.name==='Head_1'
+    if(dental&&kind==='rex')seatTeeth(mesh)
     if((kind==='ptera'||kind==='brachio'||kind==='rex')&&(mesh.name==='Head_1'||mesh.name==='Body'))throatBlend(mesh,kind)
     if((kind==='stego'||kind==='spino')&&mesh.name.startsWith('Eye')){
       const p=mesh.geometry.attributes.position

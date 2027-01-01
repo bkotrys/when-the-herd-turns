@@ -11,6 +11,7 @@ import {Impacts} from './impact.ts'
 import {injuries} from './scar-map.ts'
 import {mantle,lips} from './tyrannosaur.ts'
 import {frill} from './ceratopsian.ts'
+import {sauropod,grazing} from './sauropod.ts'
 import {eye} from './eye.ts'
 import {BodyShadow,coverLight,coverSource} from './body-shadow.ts'
 import {mucosa} from './palate.ts'
@@ -133,18 +134,7 @@ const colour=`
     natural=mix(natural,vec3(.103,.016,.009)*(.41+crest.g),spill);
     friction-=.162*spill;
   }else if(kind==3){
-    natural=mix(natural,vec3(luma*1.04,luma*.83,luma*.63),.36);
-    natural*=mix(vec3(.781,.929,.96),vec3(1.19,1.02,.91),mark);
-    natural*=1.-.43*smoothstep(.47,.69,broad.g)*smoothstep(.6,.81,cow.r);
-    float cheek=smoothstep(5.506,5.958,p.z)*(1.-smoothstep(11.029,11.51,p.y));
-    natural=mix(natural,vec3(.096,.071,.047)*(.61+grain),.396*cheek);
-    float nare=oval((vec3(abs(p.x),p.y,p.z)-vec3(.205,11.193,6.746))/vec3(.065,.049,.092));
-    natural*=1.-.862*nare;
-    friction-=.223*nare;
-    float neck=smoothstep(5.15,7.23,p.y)*(1.-smoothstep(10.24,11.31,p.y));
-    float fold=band((sin(p.y*19.4+p.x*2.69-p.z*4.+grain*3.7)-.9)*4.)*neck;
-    natural*=1.-.137*fold;
-    height-=.51*fold;
+    ${sauropod}
   }else if(kind==4){
     natural*=vec3(.951,.813,.708)*(.81+.43*mark);
     float bill=smoothstep(.71,.93,p.z);
@@ -253,6 +243,7 @@ const colour=`
     friction-=.088;
   }
   ${lips}
+  ${grazing}
   ${folds}
   ${shields}
   ${film}
