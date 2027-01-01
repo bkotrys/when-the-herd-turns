@@ -346,6 +346,15 @@ export class Frame {
     // Compile for the same linear HDR targets as play, without holding the
     // input thread while a parallel shader compiler finishes linking.
     this.motion.prepare(scene)
+    // Submit one representative per corrective skin on the opening
+    // draw, including animals just beyond the lens. GPU clipping still
+    // applies. Camera and shadow frustum culling resume on frame two.
+    const skins=new Set<T.BufferGeometry>()
+    scene.traverse(o=>{
+      if(!(o instanceof T.SkinnedMesh)||!o.geometry.morphAttributes.position||skins.has(o.geometry))return
+      this.prime(o)
+      skins.add(o.geometry)
+    })
     const target=r.getRenderTarget()
     try{
       r.setRenderTarget(this.dry)

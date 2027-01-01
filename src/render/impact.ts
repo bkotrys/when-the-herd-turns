@@ -59,8 +59,9 @@ function project(mesh:T.SkinnedMesh,center:T.Vector3,tear:T.Vector3,best:number,
   const count=bind.count
   samplePose(mesh,center)
   let distance=Math.sqrt(best)
-  const n=indices?indices.length:count
-  for(let i=0;i<n;i+=3){
+  const start=g.drawRange.start
+  const n=Math.min(indices?indices.length:count,start+g.drawRange.count)
+  for(let i=start;i<n;i+=3){
     const a=indices?indices[i]:i,b=indices?indices[i+1]:i+1,c=indices?indices[i+2]:i+2
     const u=a*3,v=b*3,w=c*3
     let j=0

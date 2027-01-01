@@ -54,23 +54,45 @@ test('lighter silhouettes keep the exact vertex skin, juvenile changes and wing 
     }
     const a=new Animal(0,kind,0,0,0)
     a.calf=kind==='trike'
-    const g=new Rig({scene:file.scene,levels,speeds:new Map(),clips:new Map(file.animations.map(c=>[c.name,c]))},a)
-    const shape=g.silhouette
+    const model={scene:file.scene,levels,speeds:new Map(),clips:new Map(file.animations.map(c=>[c.name,c]))}
+    const shape=new Rig(model,a).silhouette
+    const twin=new Animal(1,kind,0,0,0)
+    twin.calf=a.calf
+    const other=new Rig(model,twin).silhouette
     assert.ok(shape.parts.length>=2)
-    for(const part of shape.parts){
+    for(const [i,part] of shape.parts.entries()){
+      const {mesh}=part
+      const {geometry:g}=mesh
+      assert.equal(other.parts[i].mesh.geometry,g)
       const [near,mid,far]=part.levels
-      assert.ok(near.index!.count>mid.index!.count&&mid.index!.count>far.index!.count)
-      assert.equal(near.attributes.position,far.attributes.position)
-      assert.equal(near.attributes.skinWeight,mid.attributes.skinWeight)
-      assert.equal(near.morphAttributes,far.morphAttributes)
-      assert.ok(far.index!.array.every(i=>i<near.attributes.position.count))
+      assert.ok(near.count>mid.count&&mid.count>far.count)
+      assert.equal(near.start,0)
+      assert.equal(mid.start,near.count)
+      assert.equal(far.start,mid.start+mid.count)
+      assert.equal(g.index!.count,far.start+far.count)
+      assert.ok(g.index!.array.every(i=>i<g.attributes.position.count))
+      for(const [i,span] of [mid,far].entries()){
+        const expected=levels.get(mesh.userData.silhouettes[i]).array
+        assert.deepEqual(g.index!.array.subarray(span.start,span.start+span.count),expected)
+      }
+      if(kind==='ptera'&&mesh.name.startsWith('Wing')||kind==='trike'&&mesh.name==='Body')
+        assert.ok(g.morphAttributes.position!.length>0)
+      // Interleave camera, sun and reflected draws as the second animal
+      // changes detail. Neither animal should inherit another's tier.
+      for(const [range,tier] of [[157,2],[36,1],[0,0]]){
+        shape.update(range,1)
+        assert.equal(shape.tier,tier)
+        for(const pass of ['Render','Shadow','Render'] as const){
+          for(const [source,level] of [[mesh,tier],[other.parts[i].mesh,0]] as const){
+            Reflect.apply(source[`onBefore${pass}`],source,[])
+            assert.equal(source.geometry,g)
+            assert.deepEqual(g.drawRange,part.levels[level])
+            Reflect.apply(source[`onAfter${pass}`],source,[])
+            assert.deepEqual(g.drawRange,near)
+          }
+        }
+      }
     }
-    shape.update(157,1)
-    assert.equal(shape.tier,2)
-    assert.equal(shape.parts[0].mesh.geometry,shape.parts[0].levels[2])
-    shape.update(0,1)
-    assert.equal(shape.tier,0)
-    assert.equal(shape.parts[0].mesh.geometry,shape.parts[0].levels[0])
   }
 })
 

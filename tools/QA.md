@@ -172,6 +172,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `treeline`, `meadow`, `visibility` | Check tree silhouettes and 13 understory types across detail levels. Compare the HDR scene, reflection and shadow map to all groups in range. The visibility sweep covers 17 views across five conditions including night, heavy rain and high water. It checks both HDR buffers for invalid values |
 | `terraces` | Compare 18 pairs of terrain detail settings using a fixed view, active reflections and the nearest shadow map |
 | `terrain-stream` | Compare terrain buffers while a worker prepares meshes ahead of movement and after a camera jump with the worker stalled |
+| `skin-stream` | Cross the ford, switch to the defender and visit all nine species. Check WebGL uploads for new muscle data when a herd enters view or detail changes |
 | `quality` | Cycle all five levels, check MSAA modes, texture counts and player detail. The `first` timing includes a pixel readback. Lower levels must reuse one of the two framebuffer configurations used on the opening frame. The `--two-samples` and `--no-msaa` flags constrain the WebGL modes exposed by the test browser |
 | `acoustics` | Fill the 52-voice pool with water sounds. The impact, strain and distress calls should remain audible. The pull should change with load. Cancelling a meal should silence the remaining chewing sounds |
 
