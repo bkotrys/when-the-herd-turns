@@ -10,6 +10,7 @@ import { loadMap } from './leaves.ts'
 import { V } from './botany.ts'
 import { fadeShadows } from './lighting.ts'
 import { type Sky, skyParams } from './sky.ts'
+import { logShape } from '../sim/timber.ts'
 
 const space=`
   varying vec3 vTimber;
@@ -218,11 +219,9 @@ export class Driftwood {
       tint.setRGB(.923,.831,.714)
       this.plant('stump',0,x,z,y-h*.284,yaw,r*3.282,h*1.284,r*3.58,tint,.51)
     }else if(o.type==='log'){
-      const complete=u()>.286||x===-7.5||x===8.17
-      const length=4.33*h
-      const size=complete?1:.773
+      const {full,length,width,height,base,tilt}=logShape(o,u())
       tint.setRGB(.971,.878,.811).multiplyScalar(.776+u()*.342)
-      this.plant(complete?'fallen':'pole',0,x,z,y-.112*h,yaw-Math.PI*.5,length,h*1.087*size,2.13*r*size,tint,.822)
+      this.plant(full?'fallen':'pole',0,x,z,base,yaw-Math.PI*.5,length,height,width,tint,tilt)
     }else if(o.type!=='fernTree'&&r>.338){
       const scale=(2.97+u()*2.363)*r
       const n=o.type==='cypress'?3:1+Math.floor(u()*3)

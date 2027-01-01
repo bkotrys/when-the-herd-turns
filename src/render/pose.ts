@@ -290,7 +290,7 @@ export class Rig {
       bones.get('Head')!.add(this.bill)
       this.fishingChain=this.chain.filter(b=>b.name!=='Chest')
     }
-    this.feet=new FootRig(bones,a)
+    this.feet=new FootRig(bones,a,meshes.get('Body')!.geometry)
     root.scale.setScalar(a.size)
     const skeleton=meshes.get('Head_1')!.skeleton
     const rest=skeleton.boneInverses[skeleton.bones.indexOf(bones.get('Head')!)]

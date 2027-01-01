@@ -39,4 +39,5 @@ if(!args.includes('--check')){
   await import('./leaves.mjs')
   await import('./stipes.mjs')
   await import('./relief.mjs')
+  await import('./logs.mjs')
 }

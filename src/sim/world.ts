@@ -349,7 +349,7 @@ export class World {
     this.erosion+=dt*(1+this.weather.rain*7.7)
     for(let i=before;i<this.events.length;i++){
       const e=this.events[i]
-      if(e.type==='step'&&e.material!=='water'){
+      if(e.type==='step'&&e.material!=='water'&&e.material!=='wood'){
         e.printedAt=this.erosion
         this.tracks.push(e)
       }

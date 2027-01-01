@@ -2,6 +2,7 @@ import { angle, approach, clamp, damp, mix, smooth, sq } from '../math.ts'
 import { updraft } from './air.ts'
 import { trailing } from './trailing.ts'
 import { stopShort } from './bite.ts'
+import { foothold, padSupport } from './timber.ts'
 import { favor } from './condition.ts'
 import { fatal } from './actions.ts'
 import { channelSpeed, fallsX, ground, limits, surface, waterLevel } from '../terrain.ts'
@@ -29,7 +30,14 @@ function resolveScenery(w:World,a:Animal) {
   const head=a.eye-r*lean
   const travel=Math.hypot(x-a.prevX,z-a.prevZ)
   const budget=clamp(travel+Math.abs(a.yawRate)*forward/60,.023,a.air?.31:.155)
+  a.timber.length=0
   w.habitat.solid.near(x+half*s,z+half*c,half+4.4+r,ob=>{
+    const log=ob.timber
+    if(log&&log.passable(a)){
+      const radius=log.shape.length*.59+2.85*a.size+1.6*r
+      if(sq(x-log.x)+sq(z-log.z)<radius*radius&&!a.timber.includes(log))a.timber.push(log)
+      return
+    }
     const foot=ob.y+ob.height
     const above=foot-pad
     if(above<=.017||ob.y>a.y+a.species.height*a.size+1)return
@@ -268,7 +276,15 @@ export function finishMotion(w:World,a:Animal,dt:number){
   if(!a.air){
     const floor=a.bornAt>=0?w.broods.floor(a.x,a.z):ground(a.x,a.z)
     const sea=surface(a.x,a.z,w.time,w.weather.flood)
-    const y=Math.max(floor,sea-spec.wade*a.size)
+    if(a.timber.length||a.rise){
+      // Lift the pelvis gently while the feet find independent support
+      // on the trunk. Do not give the animal a vertical launch velocity.
+      const lead=clamp(a.speed*.18,-.61,1.42)*a.size
+      const timber=foothold(a,a.x+lead*sin,a.z+lead*cos,a.radius*.89,floor)-floor
+      a.rise=damp(a.rise,Math.min(.37*a.size,.318*timber),9.2,dt)
+      if(a.rise<.0003)a.rise=0
+    }
+    const y=Math.max(floor+a.rise,sea-spec.wade*a.size)
     if(a.y-y>.739&&!a.falling){
       a.falling=true
       a.fallX=clamp(dx/dt,-7,7)
@@ -356,9 +372,10 @@ function emitSteps(w:World,a:Animal,before:number){
     if(w.time-a.lastPlants[i]<.18)continue
     a.lastPlants[i]=w.time
     const pt=padPosition(a,track,side,forward)
-    pt.y=ground(pt.x,pt.z)
+    const floor=ground(pt.x,pt.z)
+    pt.y=a.timber.length?padSupport(a,pt.x,pt.z,a.yaw,track.length*a.size,i>=2,floor):floor
     const depth=surface(pt.x,pt.z,w.time,w.weather.flood)-pt.y
-    const material=depth>0?'water':pt.y<1.28?'mud':pt.y>8?'stone':'leaf'
+    const material=depth>0?'water':pt.y>floor+.073?'wood':pt.y<1.28?'mud':pt.y>8?'stone':'leaf'
     const tender=side===a.woundSide?1-.37*smooth(.072,.68,a.wound):1
     const strength=clamp((.21+.79*smooth(.1,6,a.motion))*Math.pow(a.mass/5000,.32)*tender,.077,1.58)
     w.events.push({time:w.time,source:a.id,type:'step',...pt,material,

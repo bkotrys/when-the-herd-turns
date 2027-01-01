@@ -2,6 +2,7 @@ import { clamp, hash, mix, noise, random, smooth, sq, TAU, type XZ } from '../ma
 import { ground, riverZ, steepness } from '../terrain.ts'
 import { verge } from './pass.ts'
 import { gorge } from './gorge.ts'
+import { Timber } from './timber.ts'
 
 export type Growth = 'conifer'|'cypress'|'fernTree'|'snag'|'boulder'|'log'|'stump'
 export interface Obstacle extends XZ {
@@ -14,6 +15,7 @@ export interface Obstacle extends XZ {
   fork:boolean
   outcrop?:boolean
   basalt?:boolean
+  timber?:Timber
 }
 export type FoodType='fern'|'crown'|'fish'|'carrion'|'egg'
 export interface Food extends XZ {
@@ -192,6 +194,7 @@ export class Habitat {
     // collision grid without creating extra independent props or AI targets.
     for(const o of this.obstacles){
       if(o.type!=='log'||o.height<.12)continue
+      o.timber=new Timber(o)
       for(const side of [-1,1])for(let n=1;n<4;n++){
         const d=side*n*o.height*.577
         const x=o.x+Math.sin(o.yaw)*d,z=o.z+Math.cos(o.yaw)*d

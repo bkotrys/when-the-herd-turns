@@ -3,7 +3,7 @@ import { clamp, random, smooth, TAU } from '../math.ts'
 /** Small deterministic pressure transients for footsteps, water and weather.
  * Each is built once and transposed for mass and effort at playback. */
 export const timbres=['wind','mud','stone','leaf','water','breath','crest','contact','chuff','rattle','snarl',
-  'wings','nibble','bubbles','insect','rustle','pulse','gust','call','sniff','drip','gulp','twig','hit','bite','rain','thunder'] as const
+  'wings','nibble','bubbles','insect','rustle','pulse','gust','call','sniff','drip','gulp','twig','hit','bite','rain','thunder','wood'] as const
 export type Timbre=typeof timbres[number]
 export const rate=24000
 
@@ -169,6 +169,13 @@ export function samples(name:Timbre,variant:number){
       voice(layer,name)
       break
     case 'stone':case 'mud':case 'leaf':case 'water':impact(layer,name);break
+    case 'wood':
+      layer.knock(.004,164+30*r(),65,.067,.9)
+      layer.knock(.013,314,178,.047,.42)
+      layer.air(.004,.24,1.7,108,563,.087,2.1)
+      layer.air(.031,.28,.84,379,1420,.31,2.6)
+      layer.grains(15,.028,.25,411,2640,.212,.013)
+      break
     case 'hit':
       layer.knock(.007,193,49,.127,1)
       layer.air(.004,.45,3.8,46,630,.035,3)

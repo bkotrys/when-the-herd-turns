@@ -1,6 +1,7 @@
 import { ground } from '../terrain.ts'
 import { hash, type XZ } from '../math.ts'
 import { traits,type Kind,type Species } from './species.ts'
+import type { Timber } from './timber.ts'
 
 export type Behavior = 'travel'|'watch'|'feed'|'rest'|'defend'|'stalk'|'pursue'|'evade'|'drink'|'return'|'circle'|'search'|'shield'|'nest'|'shelter'|'migrate'|'dead'
 export type Action = 'none'|'bite'|'slash'|'pounce'|'brace'|'charge'|'toss'|'sweep'|'call'|'eat'|'drink'|'tend'|'takeoff'|'land'|'fish'|'die'
@@ -36,7 +37,7 @@ export interface Signal extends Aim {
   yaw?:number
   length?:number
   printedAt?:number
-  material?:'mud'|'water'|'stone'|'leaf'
+  material?:'mud'|'water'|'stone'|'leaf'|'wood'
   injury?:Injury
 }
 export type Control = {
@@ -75,6 +76,8 @@ export class Animal implements Aim {
   tailLag=0
   tailBend=0
   trunk=-1
+  readonly timber:Timber[]=[]
+  rise=0
   vertical=0
   falling=false
   fallX=0
