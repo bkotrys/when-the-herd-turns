@@ -71,6 +71,9 @@ export class CameraRig {
   watchFish=0
   private watchStrike=new CameraSpring()
   private duel=new CameraSpring()
+  private reverseAngle=new CameraSpring()
+  private leftFlank=false
+  private inBite=false
   watchMeal=0
   private reading=0
   private neckRise=0
@@ -196,6 +199,8 @@ export class CameraRig {
       this.watchFish=0
       this.watchStrike.reset()
       this.duel.reset()
+      this.reverseAngle.reset()
+      this.leftFlank=this.inBite=false
       this.watchMeal=0
       this.reading=0
       this.neckRise=0
@@ -291,6 +296,13 @@ export class CameraRig {
       // Bring the point of contact past the silhouette of the player's
       // shoulder. Leave the steering bearing and deliberate orbit alone.
       let opponent=0
+      const snap=a.kind==='rex'&&a.action==='bite'
+      const flank=!this.reduced&&!w.observer&&w.time<this.loadUntil
+      const opening=snap&&!this.inBite
+      const lastFlank=this.leftFlank
+      if(opening||!flank)this.leftFlank=false
+      this.inBite=snap
+      let nearest=(opening?11.94:14.94)*a.size
       if(!this.reduced&&!w.observer&&!a.eating&&(a.kind==='rex'||a.kind==='trike'||a.kind==='spino')){
         const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
         const inReach=a.species.muzzle*a.size
@@ -299,7 +311,15 @@ export class CameraRig {
           const x=b.x-a.x,z=b.z-a.z
           const along=s*x+c*z,across=Math.abs(c*x-s*z)
           const approach=clamp(a.speed*.48,0,3.8)
-          if(along<.12||along>inReach+4.7*b.radius+2.6+approach||across>1.82*a.radius+1.5*b.radius)continue
+          if(along<.12||across>1.82*a.radius+1.5*b.radius)continue
+          // A crosswise frill can hide the entire bite. Favour the open
+          // flank on approach, then stay there as the animal turns.
+          const approachLine=!flank&&a.kind==='rex'&&a.speed>2.7&&across<along*.15
+          if((opening||approachLine)&&along<nearest&&across<.326*along+.42*b.radius&&b.alive){
+            nearest=along
+            this.leftFlank=b.kind==='trike'&&Math.sin(b.yaw-a.yaw)<-.386
+          }
+          if(along>inReach+4.7*b.radius+2.6+approach)continue
           const contact=a.fighting||a.action==='brace'||a.pain>.07||b.fighting||b.action==='brace'||b.pain>.17
           if(!contact)continue
           const near=1-smooth(inReach+2.42*b.radius+approach*.73,inReach+4.7*b.radius+2.6+approach,along)
@@ -307,9 +327,15 @@ export class CameraRig {
           opponent=Math.max(opponent,near*alignment*(a.fighting||a.pain>.047||a.action==='brace'?1:.52))
         }
       }
-      const proximity=this.duel.approach(opponent,7.46,4.39,dt)
+      if(this.leftFlank&&!flank)opponent=Math.max(opponent,.415)
+      // Releasing the bite leaves the horns in play. Avoid sweeping back
+      // across the head while the animals are still facing each other.
+      if(lastFlank&&opponent>.23&&!opening&&a.speed<2.7)this.leftFlank=true
+      const proximity=this.duel.approach(opponent,7.06,4.39,dt)
       const duel=smooth(0,1.05,proximity)*(1-smooth(.01,.71,Math.abs(this.yaw)))*(1-smooth(.036,.5,Math.abs(this.pitch)))
-      const flank=!this.reduced&&!w.observer&&w.time<this.loadUntil
+      const auto=(1-smooth(.096,.95,Math.abs(this.yaw)))*(1-smooth(.036,.5,Math.abs(this.pitch)))
+      const reverse=this.reverseAngle.approach(this.leftFlank?1:0,5.75,2.38,dt)*auto
+      const direction=1-2*reverse
       const arc=flank?1:opponent*.32
       const swing=this.watchStrike.approach(arc,a.kind==='trike'?7.15:4.08,4.17,dt)
       const impact=smooth(0,1.15,swing)*(1-smooth(.097,1,Math.abs(this.yaw)))
@@ -328,7 +354,7 @@ export class CameraRig {
         bearing=angle(this.trackingYaw-a.yaw)+this.trackingBias
         pitch+=a.kind==='ptera'?.094:.214
       }
-      const offset=angle(this.yaw+rear*1.713+probe*.798+impact*.532+duel*.584+crop*.413+bearing)
+      const offset=angle(this.yaw+rear*1.713+probe*.798+direction*(impact*.532+duel*.584)+crop*.413+bearing)
       yaw=a.yaw+offset
       const [rise,dist,side]=a.species.camera
       const f=Math.max(.31,a.size)
@@ -363,7 +389,9 @@ export class CameraRig {
         else this.portraitCentre.lerp(eye,1-Math.exp(-11.62*dt))
       }
       this.framingHead=head>.0001
-      const shoulder=side*f*(a.air?.27:1)*(.78+.22*Math.min(zoom,1.4))*(1+1.41*recompose*(1-.9*duel)+.718*listening+.907*this.reading)*(1-.9*profile)*(1-.329*crop)+probe*f*2.39+impact*f*.962
+      const base=side*f*(a.air?.27:1)*(.78+.22*Math.min(zoom,1.4))
+      const breadth=(1+1.41*recompose*(1-.9*duel)+.718*listening+.907*this.reading)*(1-.9*profile)*(1-.329*crop)
+      const shoulder=direction*(base*breadth+impact*f*.962)+probe*f*2.39
       const length=(a.species.tail+a.species.muzzle)*f
       const full=length*.733*Math.max(1,1.66/c.aspect)*(1-.312*faceOn)
       const portrait=mix(Math.max(dist*f*k*.936,full)*zoom,Math.max(dist*f*k*zoom,a.species.muzzle*f+.36),faceOn)
@@ -380,6 +408,10 @@ export class CameraRig {
       const graze=a.species.diet==='fern'&&a.kind!=='trike'?recompose:0
       y+=(graze*.778-probe*1.81-1.153*crop)*f
       y-=duel*relative*(.72-.329*shield)
+      // Rise over the spine through the centre of a shoulder transfer.
+      // The vanishing slope at each end avoids a vertical kick.
+      const across=4*reverse*(1-reverse)
+      y+=2.32*f*across*across*auto
       y=mix(y,this.portraitCentre.y+.394*a.radius+pull*(Math.sin(orbit)-.177),head)
       pivot.set(a.x,anchorY,a.z)
       const lead=profile*mix(a.species.skull*f*.12,(a.species.muzzle-a.species.tail)*f*.43,smooth(.62,1.128,zoom))*(1-faceOn)-rear*a.species.tail*f*.62+probe*f*4.227+Math.max(impact*.648,duel*1.06)*f*a.species.muzzle+crop*f*a.species.feedReach*.857

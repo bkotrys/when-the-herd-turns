@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector3} from 'three'
+import {Ray,Vector3} from 'three'
 import {readRig} from '../tools/measure-rigs.mjs'
 import {Rig} from '../src/render/pose.ts'
 import {neutral} from '../src/sim/animal.ts'
@@ -231,4 +231,50 @@ test('both sides of the ford keep the eyes and jaws in frame during contact',asy
     }
     assert.ok(maximum<2.55,'peak camera radians per second '+maximum)
   }
+})
+
+test('the open side of a moving frill stays visible from the first bite through the pull',async()=>{
+  const w=new World(),a=w.animals[0],victim=w.animals[4]
+  const [hunter,prey]=await Promise.all([a,victim].map(async actor=>{
+    const m=await readRig(actor===a?'tyrannosaurus-rex':'triceratops')
+    return new Rig({scene:m.scene,clips:new Map(m.animations.map(c=>[c.name,c])),speeds:new Map()},actor)
+  }))
+  const lens=new CameraRig(),cam=lens.camera
+  lens.rigs=[hunter,prey]
+  lens.resize(1920,1080)
+  const azimuth=a.yaw+74*.00315
+  const mesh=prey.meshes.get('Body')!
+  const indices=mesh.geometry.index!.array
+  const pts=Array.from({length:mesh.geometry.attributes.position.count},()=>new Vector3())
+  const anchor=new Vector3(),hit=new Vector3(),ray=new Ray()
+  const previous=new Vector3(),toward=new Vector3()
+  let hidden=0,total=0,maxY=0,maxRate=0
+  for(let i=0;i<470;i++){
+    w.tick({...neutral(),thrust:i<237?1:i<285?-1:0,run:i<237,azimuth,
+      pressed:i===189,primary:i>=189&&i<297,release:i===297})
+    prey.update(w.time)
+    hunter.update(w.time)
+    hunter.pinBite(prey,w.time)
+    lens.update(w,hunter,step)
+    cam.getWorldDirection(toward)
+    if(i>100)maxRate=Math.max(maxRate,toward.angleTo(previous)/step)
+    previous.copy(toward)
+    if(!a.grip||a.biteTarget!==victim.id)continue
+    assert.ok(prey.skin.impacts.posedPoint(a.biteContact!,anchor))
+    const distance=cam.position.distanceTo(anchor)
+    ray.origin.copy(cam.position)
+    ray.direction.subVectors(anchor,cam.position).normalize()
+    // The frill is on the torso mesh. A test against its head sphere
+    // alone misses the edge that screens the wound as the prey twists.
+    for(let j=0;j<pts.length;j++)mesh.getVertexPosition(j,pts[j]).applyMatrix4(mesh.matrixWorld)
+    for(let j=0;j<indices.length;j+=3){
+      const p=ray.intersectTriangle(pts[indices[j]],pts[indices[j+1]],pts[indices[j+2]],false,hit)
+      if(!p||p.distanceTo(cam.position)>=distance-.2)continue
+      hidden++
+      break
+    }
+    total++
+    maxY=Math.max(maxY,Math.abs(anchor.project(cam).y))
+  }
+  assert.ok(total>60&&hidden===0&&maxY<.3&&maxRate<2.55,JSON.stringify({total,hidden,maxY,maxRate}))
 })
