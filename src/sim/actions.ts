@@ -2,7 +2,7 @@ import type { World } from './world.ts'
 import { rally, trumpet } from './family.ts'
 import { diveDuration, fish, swallow } from './fishing.ts'
 import { Animal, type Aim, type Control } from './animal.ts'
-import { angle, bearing, clamp, distance, mix, smooth } from '../math.ts'
+import { angle, approach, bearing, clamp, distance, mix, smooth } from '../math.ts'
 import { body, strikePoint, tailPoint, type Volume } from './anatomy.ts'
 import { plunge, snap } from './shore.ts'
 import { armoured, tips } from './tails.ts'
@@ -30,6 +30,9 @@ export function startAttack(w:World,a:Animal,hold=false){
         near=d
         const height=b.y+b.species.chest*b.size-a.y
         a.dip=clamp(2.42-height/a.size+Math.sin(a.pitch)*4.8,0,1.59)
+        const sine=Math.sin(bearing(a,b)-a.yaw)
+        const side=sine*d/a.size
+        a.biteSide=clamp(side*.84,-.63,.63)*(1-smooth(.18,.455,Math.abs(sine)))
       }
       break
     }
@@ -65,7 +68,7 @@ export function guardPower(a:Animal){
 }
 
 export function releaseCharge(w:World,a:Animal) {
-  if(a.action!=='brace'||w.peaceful)return
+  if(a.action!=='brace'||w.peaceful||a.hit)return
   const power=guardPower(a)
   if(a.kind==='anky'){
     a.do('sweep',1.89)
@@ -190,7 +193,7 @@ function contactFor(w:World,a:Animal){
     }
     return closest(hits)
   }
-  if(a.kind==='trike')return closest([-1,1].map(s=>findContact(w,a,strikePoint(a,s),a.action==='charge'?.155:.24,a.action==='brace')))
+  if(a.kind==='trike')return closest([-1,1].map(s=>findContact(w,a,strikePoint(a,s),a.action==='toss'?.24:.091,a.action==='brace')))
   if(a.kind==='raptor'){
     const talons=[-1,1].map(s=>findContact(w,a,strikePoint(a,s),.12))
     const bite=a.progress>.67?findContact(w,a,a.at(.846,.87-.19*smooth(.68,.77,a.progress)),.145):undefined
@@ -203,7 +206,11 @@ function knock(a:Animal,from:Aim,amount:number){
   const yaw=bearing(from,a)
   a.knockX+=Math.sin(yaw)*amount
   a.knockZ+=Math.cos(yaw)*amount
-  a.speed*=.23
+  // Carry away the sternum, then let the feet find support before
+  // accelerating into the same horns again. Backing out is always possible.
+  const load=smooth(.6,4.6,amount)
+  a.speed*=1-.91*load
+  a.stagger=Math.max(a.stagger,.38*load)
 }
 
 function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) {
@@ -245,8 +252,8 @@ function strike(w:World,a:Animal){
   const t=a.progress
   const brace=a.action==='brace'
   if(brace&&a.kind==='anky')return
-  const active=a.action==='charge'?Math.abs(a.speed)>1.65:brace?a.elapsed>.28:
-    a.action==='bite'?t>=.395&&t<=.498:
+  const active=a.action==='charge'?Math.abs(a.speed)>1.65||a.hornRise>.64&&a.elapsed>.17:brace?a.elapsed>.28:
+    a.action==='bite'?t>=.426&&t<=.521:
     a.action==='slash'?(t>=.262&&t<.354||t>=.496&&t<.591):
     a.action==='toss'?t>.268&&t<.47:
     a.action==='sweep'?(armoured(a)?t>=.3&&t<.72:t>.302&&t<.52):
@@ -267,28 +274,58 @@ function strike(w:World,a:Animal){
   const damage=a.kind==='spino'?44:a.kind==='anky'?53+34*a.strength:a.kind==='stego'?82:a.kind==='rex'?57:a.kind==='raptor'?31:a.kind==='brachio'?63:
     a.action==='charge'?31+Math.min(1,Math.abs(a.speed)/6)*39:brace?22:39
   let force=clamp(Math.sqrt(a.mass/other.mass),.25,3)*mix(2.4,5.3,clean)
-  if(brace)other.cooldown=1.38
+  if(a.action==='charge')force*=1.32+.54*a.strength
+  if(brace){
+    other.cooldown=1.38
+    // Holding and releasing one brace is a single defensive action.
+    // Keep the planted pose through contact before allowing a new charge.
+    a.duration=a.elapsed+.31
+    a.cooldown=1.18
+    force*=1.53
+  }
   if(guard){
     force*=.11
     knock(a,other,3.1)
     a.cooldown=1.6
-    if(!other.hit){
-      other.hit=true
-      wound(w,a,other,19,point)
-    }
+    // Closing on a raised frill checks the head. Only a separate contact
+    // between a horn tip and this animal can actually pierce it.
     a.caution=w.time+2.3
   }
   const shield=other.kind==='anky'?mix(.712,.089,hunkered):guard?.14:1
   knock(other,a,force*(1-.96*hunkered)*(a.kind==='anky'?1.72:1))
   wound(w,other,a,damage*shield*mix(.47,1,clean)*a.size,point)
   if(a.action==='charge'){
-    a.speed*=.46
+    a.speed*=.29
     a.elapsed=a.duration-.21
   }
 }
 
+function meetRush(w:World,a:Animal,dt:number){
+  let rise=0
+  if(a.action==='charge'||a.action==='brace'){
+    const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
+    for(const b of w.animals){
+      if(b===a||!b.alive||b.air||b.kind==='trike')continue
+      const dz=b.z-a.z,dx=b.x-a.x
+      const ahead=(dx*s+dz*c)/a.size
+      const lane=Math.abs(dx*c-dz*s)
+      const span=b.radius*1.41+.36*a.size
+      if(ahead<2.1||ahead>6.36+1.9*b.radius/a.size||lane>span)continue
+      const closing=a.speed-b.speed*Math.cos(a.yaw-b.yaw)
+      if(a.action==='brace'&&closing<.92)continue
+      const height=(b.y+b.species.chest*b.size*.736-a.y)/a.size-4*Math.sin(a.pitch)
+      const remaining=ahead-.18*clamp(closing,0,9)/a.size
+      const thrust=1-smooth(5.05,6.51,remaining)
+      rise=Math.max(rise,thrust*clamp(height-1.99,0,.853))
+    }
+    if(a.hit)rise=Math.max(rise,a.hornRise)
+  }
+  a.hornRise=approach(a.hornRise,rise,dt*(rise>a.hornRise?5.8:3.47))
+}
+
 export function advanceAction(w:World,a:Animal,dt:number) {
   if(a.catchId>=0)swallow(w,a,dt)
+  if(a.kind==='trike')meetRush(w,a,dt)
   if(a.action==='none')return
   a.elapsed+=dt
   const t=a.progress
@@ -314,7 +351,7 @@ export function advanceAction(w:World,a:Animal,dt:number) {
   }
   if(a.eating)feed(w,a)
   if(a.action==='brace'&&t===1){
-    if(w.player===a.id&&!w.observer&&a.heldGuard)releaseCharge(w,a)
+    if(w.player===a.id&&!w.observer&&a.heldGuard&&!a.hit)releaseCharge(w,a)
     else a.do('none',0)
     return
   }

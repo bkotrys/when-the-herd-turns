@@ -8,7 +8,7 @@ import { brain } from './behavior.ts'
 import { families } from './family.ts'
 import { Habitat } from './habitat.ts'
 import { move, finishMotion } from './motion.ts'
-import { separate } from './anatomy.ts'
+import { separate } from './separation.ts'
 import type { Kind } from './species.ts'
 import { Broods, grow } from './broods.ts'
 import { Burrows } from './burrows.ts'
@@ -331,7 +331,7 @@ export class World {
       const drowse=rest?(.581+.312*(1-this.weather.light)+.109*Math.sin(a.hue*9+this.time*.735)):0
       a.headDown=damp(a.headDown,drowse,rest?.79:3.74,dt)
     }
-    separate(this.animals)
+    separate(this.animals,dt)
     for(const a of this.animals)if(a.alive)finishMotion(this,a,dt)
     this.broods.update(this,dt)
     this.advanceLife(dt)

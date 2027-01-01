@@ -183,6 +183,7 @@ export class Rig {
   chain:T.Bone[]
   muscles?:number[]
   bill?:T.Bone
+  horns?:T.Bone
   fishingChain:T.Bone[]=[]
   animal:Animal
   browsing?:Browsing
@@ -232,6 +233,13 @@ export class Rig {
     root.scale.setScalar(a.size)
     const skeleton=meshes.get('Head_1')!.skeleton
     const rest=skeleton.boneInverses[skeleton.bones.indexOf(bones.get('Head')!)]
+    if(a.kind==='trike'){
+      const positions=meshes.get('Head_1')!.geometry.attributes.position
+      this.horns=new T.Bone()
+      this.horns.position.fromBufferAttribute(positions,589)
+        .lerp(tempV.fromBufferAttribute(positions,5268),.5).applyMatrix4(rest)
+      bones.get('Head')!.add(this.horns)
+    }
     sculpt(this.socket.fromArray(brow[a.kind]),a.kind).applyMatrix4(rest)
     if(a.kind==='spino')sculpt(this.temple.set(-.376,5.465,4.922),a.kind).applyMatrix4(rest)
     if(a.kind==='raptor')sculpt(this.temple.set(-.073,.966,.582),a.kind).applyMatrix4(rest)
@@ -449,6 +457,12 @@ export class Rig {
       this.face.morphTargetInfluences![1]=smooth(-.222,.104,this.bones.get('Jaw')!.rotation.x)
     }
     if(detail&&a.alive) {
+      if(this.horns&&(a.action==='charge'||a.action==='brace')){
+        const p=strikePoint(a)
+        const aim=a.action==='charge'?1-smooth(.911,1,t):smooth(0,.29,a.elapsed)
+        desired.set(p.x-a.vector.x*delay,p.y-a.vertical*delay,p.z-a.vector.z*delay)
+        reach(this.horns,desired,this.chain,aim,.102,5)
+      }
       if(this.bill&&a.kind==='spino'&&a.goal&&snapWeight(a)>0){
         tempV.setFromMatrixPosition(this.bones.get('Jaw_End')!.matrixWorld)
         tempV2.setFromMatrixPosition(this.bones.get('Head_End')!.matrixWorld)
@@ -482,7 +496,7 @@ export class Rig {
         const p=strikePoint(a)
         const tall=1-smooth(.57,.991,a.dip)
         const slack=(.282+.104*tall)*f
-        desired.set(p.x-slack*Math.sin(a.yaw),p.y+(.536*tall-.136)*f,p.z-slack*Math.cos(a.yaw))
+        desired.set(p.x-slack*Math.sin(a.yaw),p.y+(.319*tall+.081)*f,p.z-slack*Math.cos(a.yaw))
         if(a.goal)desired.lerp(a.goal,smooth(0,.162-.059*tall,time-a.struckAt))
         const weight=smooth(.278,.426,actionTime)*(1-smooth(.653,.902,t))*(stopped?1-smooth(0,.122,reaction):1)
         reach(this.bones.get('Jaw_End')!,desired,this.chain,weight,.138,4)

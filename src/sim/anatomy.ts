@@ -96,7 +96,7 @@ export function strikePoint(a:Animal,side=0) {
   switch(a.action) {
     case 'bite':{
       const opening=smooth(.321,.442,t),close=smooth(.43,.48,t)
-      return socket(a,4.22+.56*opening+.32*close-.28*a.dip,3.49-1.11*opening+.09*close-a.dip)
+      return socket(a,4.22+.56*opening+.32*close-.28*a.dip,3.49-1.11*opening+.09*close-a.dip,a.biteSide)
     }
     case 'slash':{
       const later=t>.407
@@ -110,7 +110,12 @@ export function strikePoint(a:Animal,side=0) {
       const rise=smooth(.282,.455,t)
       return socket(a,3.62+.42*Math.sin(rise*Math.PI)-.17*rise,.97+3.32*rise,side*.341-.21*rise)
     }
-    case 'charge':case 'brace':return socket(a,a.calf?3.34:4.031,1.91,side*.338)
+    case 'charge':case 'brace':{
+      // The tip travels in an arc about the lower neck. A higher thrust
+      // trades a little of its reach for height.
+      const lift=a.hornRise
+      return socket(a,(a.calf?3.34:4.096)-.19*lift*lift,1.99+lift,side*.338)
+    }
     case 'pounce':{
       const descent=smooth(.596,.714,t)
       return socket(a,.731-.386*descent,.713-.654*descent+a.spring/a.size,side*.071)
@@ -143,56 +148,4 @@ export function tailPoint(a:Animal,i:number){
   const x=mix(prev[1+i*2],next[1+i*2],u)
   const z=mix(prev[2+i*2],next[2+i*2],u)
   return socket(a,z,3.67-i*.46,x)
-}
-
-const scratch:Volume[][]=[]
-/** Symmetric solver. Resolve only the most penetrating sections of each pair
- * once per pass so overlapping pieces of one skeleton cannot compound a shove. */
-export function separate(animals:Animal[]) {
-  for(const a of animals){
-    if(a.alive)body(a,scratch[a.id]??=[])
-  }
-  for(let i=1;i<animals.length;i++){
-    const a=animals[i]
-    if(!a.alive)continue
-    for(let j=0;j<i;j++){
-      const b=animals[j]
-      if(!b.alive)continue
-      const dx=a.x-b.x,dz=a.z-b.z
-      const reach=a.species.muzzle*a.size+b.species.muzzle*b.size+1.6
-      if(Math.abs(dx)>reach||Math.abs(dz)>reach||a.y>b.eye+1||b.y>a.eye+1)continue
-      let gap=0,nx=0,nz=0
-      for(const ca of scratch[i])for(const cb of scratch[j]){
-        const r=ca.core+cb.core
-        const dy=ca.y-cb.y
-        if(Math.abs(dy)>r)continue
-        const x=ca.x-cb.x,z=ca.z-cb.z
-        const d2=x*x+z*z
-        const max=r*r-dy*dy
-        if(d2>=max)continue
-        const d=Math.sqrt(d2)
-        const penetration=Math.sqrt(max)-d
-        if(penetration<=gap)continue
-        gap=penetration
-        nx=d>.001?x/d:1
-        nz=d>.001?z/d:0
-      }
-      if(gap<=0)continue
-      const wa=a.mass*(a.action==='brace'?4:1),wb=b.mass*(b.action==='brace'?4:1)
-      const push=Math.min(gap+.002,.18)
-      const shiftA=wb/(wa+wb)*push,shiftB=push-shiftA
-      a.x+=nx*shiftA;a.z+=nz*shiftA
-      b.x-=nx*shiftB;b.z-=nz*shiftB
-      body(a,scratch[i])
-      body(b,scratch[j])
-      const limit=(v:Animal,dot:number)=>{
-        if(dot*Math.sign(v.speed)>.48&&Math.abs(v.speed)>.1){
-          v.speed*=.46
-          v.collision=.095
-        }
-      }
-      limit(a,-Math.sin(a.yaw)*nx-Math.cos(a.yaw)*nz)
-      limit(b,Math.sin(b.yaw)*nx+Math.cos(b.yaw)*nz)
-    }
-  }
 }

@@ -55,7 +55,7 @@ export function steer(w:World,a:Animal){
     if(b.kind==='trike'&&a.radius>.41)add(x+2.52*dx,z+2.52*dz,width*.673)
   }
 
-  if(a.stuck>.46&&a.backing<=w.time-1.6){
+  if(a.stuck>.46&&a.pressure<.025&&a.backing<=w.time-1.6){
     a.backing=w.time+.78
     a.nextTurn=1.89
     a.skirt=a.skirt||pref

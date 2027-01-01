@@ -156,6 +156,7 @@ function fly(w:World,a:Animal,control:Control,dt:number){
 export function move(w:World,a:Animal,input:Control,dt:number){
   const lastX=a.prevX=a.x,lastZ=a.prevZ=a.z
   a.prevY=a.y
+  a.stagger=Math.max(0,a.stagger-dt)
   const spec=a.species, factor=a.speedFactor
   const fraction=Math.min(1,Math.abs(a.speed)/(spec.run*factor))
   const power=input.run&&!a.exhausted&&a.stamina>.025
@@ -167,7 +168,13 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const rate=charging?.36:sweep?.235:resting?.1:a.air?mix(1.7,.77,smooth(4,17,a.speed)):
     spec.turn*(1-.63*fraction*fraction)/Math.max(.82,factor)
   const aim=input.azimuth
-  const steer=aim!=null?clamp(angle(aim-a.yaw)*3.1,-rate,rate):input.steer*rate
+  let steer=aim!=null?clamp(angle(aim-a.yaw)*3.1,-rate,rate):input.steer*rate
+  // Once the shoulders catch, take a step around the other animal.
+  // Explicit steering, backing out or planting the feet always wins.
+  if(input.thrust>0&&!input.steer&&!a.air&&!resting&&!a.fighting&&a.pressure>.075){
+    const round=smooth(.075,.29,a.pressure)
+    steer=mix(steer,a.passSide*rate*.94,round)
+  }
   a.yawRate=damp(a.yawRate,steer,a.air?4.7:Math.max(4,spec.turn*4.8),dt)
   a.yaw=angle(a.yaw+a.yawRate*dt)
   const sin=Math.sin(a.yaw),cos=Math.cos(a.yaw)
@@ -196,9 +203,10 @@ export function move(w:World,a:Animal,input:Control,dt:number){
     if(a.action==='call')target*=.56
     if(a.action==='sweep')target*=sweep?.076:.31
     if(a.action==='takeoff')target=2
-    if(charging)target=spec.run*factor*(.65+.54*a.strength)*(1-smooth(.79,1,a.progress)*.65)
+    if(charging)target=a.hit?0:spec.run*factor*(.65+.54*a.strength)*(1-smooth(.79,1,a.progress)*.65)
     const jump=a.action==='pounce'
     if(jump)target=a.hit?0:smooth(.172,.34,a.progress)*(1-smooth(.68,.917,a.progress))*7.29
+    if(target>0&&a.stagger>0)target*=1-smooth(0,.29,a.stagger)
     const fractionWater=smooth(.15,1,depth/(a.size*spec.wade))
     const aquatic=a.kind==='spino'
     const swimTop=spec.walk*(aquatic?2.16:1.2)*factor
@@ -233,6 +241,10 @@ export function move(w:World,a:Animal,input:Control,dt:number){
 
 /** Resolve gait from the displacement that survived both scenery and herd collisions. */
 export function finishMotion(w:World,a:Animal,dt:number){
+  if(a.displaced){
+    keepInside(a)
+    resolveScenery(w,a)
+  }
   const spec=a.species,factor=a.speedFactor
   const sin=Math.sin(a.yaw),cos=Math.cos(a.yaw)
   const dx=a.x-a.prevX,dz=a.z-a.prevZ

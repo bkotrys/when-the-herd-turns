@@ -88,8 +88,15 @@ export class Animal implements Aim {
   backing=-5
   skirt=0
   collision=0
+  // How long the animal has tried to walk into a neighbour, and the
+  // shoulder it chose to pass on. Reversing immediately clears the turn.
+  pressure=0
+  passSide=0
+  blockedBy=-1
+  displaced=false
   knockX=0
   knockZ=0
+  stagger=0
   look=0
   glance=0
   headDown=0
@@ -120,6 +127,8 @@ export class Animal implements Aim {
   hit=false
   strength=0
   dip=0
+  biteSide=0
+  hornRise=0
   goal:Aim|null=null
   struckAt=-1e4
   foodId=-1
@@ -232,6 +241,7 @@ export class Animal implements Aim {
     this.goal=null
     this.contacted=false
     this.dip=0
+    this.biteSide=0
     this.strength=0
   }
 }
