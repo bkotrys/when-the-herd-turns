@@ -145,19 +145,25 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
 }
 @media (max-width: 640px) {
   .shortcuts { --gap: 11px; font-size: 11px }
+  .quick-key[data-bind="S"]:has(+ [data-bind="R"]) { display: none }
   .quick-key[data-bind="Shift"] { display: none }
   .quick-key[data-bind="WASD"] span { display: none }
 }
 @media (max-width: 497px) {
+  .quick-key[data-bind="S"]:has(+ [data-bind="B"]) { display: none }
+  .quick-key[data-bind="AD"]:has(+ [data-bind="S"] + [data-bind="R"]) span { display: none }
   .quick-key[data-bind="WASD"] { display: none }
   .quick-key[data-bind="C"] { display: none }
   .quick-key[data-bind="R"] + .quick-key[data-bind="Q"] { display: none }
+  .quick-key[data-bind="R"] + [data-bind="B"] + .quick-key[data-bind="Q"] { display: none }
 }
 @media (max-width: 367px) {
   .quick-key[data-bind="Q"]:not(:only-child) { display:none }
 }
 @media (max-width: 387px) {
   .shortcuts { --gap: 8px }
+  .quick-key:is([data-bind="A"],[data-bind="D"]):has(+ [data-bind="S"] + [data-bind="R"]) span { display: none }
+  .quick-key[data-bind="S"] + [data-bind="R"] span { display: none }
   .quick-key[data-bind="B"]:has(+ [data-bind="R"]) span { display:none }
 }
 @media (max-height: 695px) {

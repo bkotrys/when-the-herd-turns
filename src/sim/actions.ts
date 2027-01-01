@@ -1,5 +1,6 @@
 import type { World } from './world.ts'
 import { rally, trumpet } from './family.ts'
+import { soundGuard } from './stand.ts'
 import { answerRoar, canWarnOff, challenger, distress } from './rescue.ts'
 import { diveDuration, fish, swallow } from './fishing.ts'
 import { Animal, type Aim, type Control, type Injury } from './animal.ts'
@@ -116,7 +117,10 @@ export function controls(w:World,a:Animal,c:Control,dt=1/60){
   // Taking over an animal preserves its pose. The first deliberate step
   // can leave an inherited stance without waiting out an AI action timer.
   const step=!!(c.thrust||c.steer)
-  const unguard=a.action==='brace'&&!c.primary&&!c.release&&!a.hit&&(step||c.call||c.use)
+  // A backward step cancels the planted stance even if the player
+  // releases the attack on the same tick. The second press is deliberate.
+  const back=a.heldGuard&&c.thrust<-.25
+  const unguard=a.action==='brace'&&!a.hit&&(back||!c.primary&&!c.release&&(step||c.call||c.use))
   const interrupt=a.eating&&(c.pressed||step&&!c.use)||a.action==='call'&&c.pressed
   if(unguard||interrupt){
     a.unplantAt=w.time
@@ -149,7 +153,8 @@ export function controls(w:World,a:Animal,c:Control,dt=1/60){
       a.stamina=clamp(a.stamina-.139)
       a.noise=1
       a.exposed=3.68
-    }else call(a)
+    }else if(a.action==='brace'&&a.heldGuard)soundGuard(w,a)
+    else call(a)
   }
   if(c.climb>.15&&a.kind==='ptera'&&!a.air&&a.canAct){
     a.do('takeoff',1.3)
@@ -172,6 +177,9 @@ export function fatal(w:World,a:Animal){
   a.vertical=Math.min(0,a.vertical)
   a.strainX=a.strainZ=0
   a.rescue=null
+  a.stand=undefined
+  a.repelled=undefined
+  a.flanking=undefined
   a.retreat=undefined
   a.stopTracking()
   a.drive=0
@@ -386,6 +394,10 @@ function strike(w:World,a:Animal,dt:number){
     // Closing on a raised frill checks the head. Only a separate contact
     // between a horn tip and this animal can actually pierce it.
     a.caution=w.time+2.3
+    if(a.kind==='rex'&&a.action==='bite'){
+      const offset=angle(bearing(other,a)-other.yaw)
+      a.flanking={id:other.id,at:w.time,side:Math.abs(offset)>.08?Math.sign(offset):a.hue>.5?1:-1}
+    }
   }
   const shield=other.kind==='anky'?mix(.712,.089,hunkered):guard?.14:1
   // A second clean bite across a still exposed shoulder has more
@@ -466,9 +478,21 @@ export function advanceAction(w:World,a:Animal,dt:number) {
     if(a.strength>=0)rally(w,a)
   }
   if(a.eating)feed(w,a)
+  // An inherited pose may have only a fraction of a second left. A
+  // player holding guard chooses when to strike, even at the end of the
+  // AI animation. An exhausted animal can only lower its guard.
+  if(a.action==='brace'&&a.heldGuard&&!a.hit&&a.id===w.player&&!w.observer){
+    if(a.elapsed>1.14)a.stamina=clamp(a.stamina-dt*.077)
+    if(a.stamina<.041||a.exhausted){
+      a.unplantAt=w.time
+      a.heldGuard=false
+      a.cooldown=.82
+      a.do('none',0)
+    }
+    return
+  }
   if(a.action==='brace'&&t===1){
-    if(w.player===a.id&&!w.observer&&a.heldGuard&&!a.hit)releaseCharge(w,a)
-    else a.do('none',0)
+    a.do('none',0)
     return
   }
   if(t===1){

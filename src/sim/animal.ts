@@ -230,6 +230,7 @@ export class Animal implements Aim {
   tendedAt=-100
   parent=-1
   follow=-1
+  refuge=0
   formation=-1
   assembly:XZ={x:0,z:0}
   advanced=0
@@ -241,6 +242,10 @@ export class Animal implements Aim {
   answerAt=-1e4
   warning:XZ|null=null
   rescue:Rescue|null=null
+  stand?:{leader:number;side:number;heardAt:number;until:number;answered:boolean;x:number;z:number;yaw:number}
+  ralliedAt=-1e4
+  repelled?:{leader:number;at:number;x:number;z:number}
+  flanking?:{id:number;at:number;side:number}
   retreat?:{x:number;z:number;start:number;covered:boolean}
   lastRetreat=-1e4
   displayAt=-1e4

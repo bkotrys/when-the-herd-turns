@@ -3,6 +3,7 @@ import { armoured } from './tails.ts'
 import { riverHunter } from './shore.ts'
 import { investigate } from './tracking.ts'
 import { fallBack, intervene } from './rescue.ts'
+import { closeRanks, faceLine, tryFlank } from './stand.ts'
 import { steer } from './steer.ts'
 import { clearance, flight } from './soar.ts'
 import { angle, bearing, clamp, distance, hash, mix, smooth, TAU } from '../math.ts'
@@ -154,17 +155,31 @@ function ambush(w:World,a:Animal){
 }
 
 function hunt(w:World,a:Animal){
+  if(a.kind==='rex'&&faceLine(w,a,visible))return
   const retreat=a.kind==='rex'&&a.woundAt>0&&a.vitality<.746&&w.time-a.woundAt<26
   if(retreat){
-    const danger=w.animals[a.interest]
-    if(danger?.alive&&perceived(w,a,danger,distance(a,danger)))remember(w,a,danger)
+    // Escaping from one animal must not steer the hunter through the
+    // horns of another. A visible adult can become the nearer threat.
+    let danger:Animal|undefined,best=Infinity
+    for(const b of w.animals){
+      if(!b.alive||b.calf||b.air||b===a||b.id!==a.interest&&
+         (b.kind!=='trike'||b.herd!==a.avoidHerd))continue
+      const d=distance(a,b)
+      if(d>28||!perceived(w,a,b,d))continue
+      const planted=b.action==='brace'||b.action==='charge'
+      const facing=Math.cos(bearing(b,a)-b.yaw)
+      const risk=d-(b.id===a.interest?1.43:0)-(planted?2.45:0)*Math.max(0,facing)-
+        (w.time-b.ralliedAt<3.68?2.14:0)
+      if(risk<best){best=risk;danger=b}
+    }
+    if(danger)remember(w,a,danger)
     const gap=distance(a,a.memory)
     const away=bearing(a.memory,a)+.413*Math.sin(a.hue*7.26)
     a.behavior='evade'
     // Back away before presenting a flank. After reaching safety the
     // injured animal recovers, continuing to watch the last known threat.
     if(gap>25)seek(a,a.memory,0)
-    else if(w.time<a.woundAt+1.24&&gap<10)seek(a,a.memory,-1)
+    else if(gap<10&&(w.time<a.woundAt+1.24||Math.abs(angle(bearing(a,a.memory)-a.yaw))<1.53))seek(a,a.memory,-1)
     else seek(a,{x:a.x+13*Math.sin(away),z:a.z+13*Math.cos(away)},gap<14?2.36:.97)
     return
   }
@@ -193,8 +208,9 @@ function hunt(w:World,a:Animal){
     target=other
     best=score
   }
-  if(target&&(a.hunger>.24||recent||a.behavior==='pursue'||a.alert>.5)){
+  if(target&&(a.hunger>.24||recent||a.behavior==='pursue'||a.behavior==='circle'||a.alert>.5)){
     remember(w,a,target)
+    if(a.flanking&&tryFlank(w,a,target,visible))return
     const d=distance(a,target)
     const delta=angle(bearing(a,target)-a.yaw)
     const running=d<18||a.motion>4||target.exposed>.2
@@ -214,7 +230,8 @@ function hunt(w:World,a:Animal){
     }
     return
   }
-  if(w.time-a.seenAt<6.4 && a.interest>=0){
+  if(w.time-a.seenAt<6.4 && a.interest>=0&&
+    !(a.avoidUntil>w.time&&w.animals[a.interest]?.herd===a.avoidHerd&&a.vitality<.746)){
     a.behavior='search'
     const trace=investigate(w,a)
     const evidence=trace??a.memory
@@ -265,6 +282,12 @@ function herd(w:World,a:Animal) {
     return
   }
   if((a.retreat||a.wound>0)&&fallBack(w,a,threat))return
+  if(a.stand){
+    const leader=w.animals[a.stand.leader]
+    const guard=closeRanks(w,a,threat,!!leader&&visible(w,a,leader))
+    if(guard==='brace')startAttack(w,a,true)
+    if(guard)return
+  }
   if(answer(w,a,alert))return
   if(alert) {
     const d=distance(a,a.memory)

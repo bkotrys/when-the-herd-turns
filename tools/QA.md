@@ -46,6 +46,7 @@ node tools/benchmark.mjs route
 | Scenario | Expected result |
 | --- | --- |
 | `quiet`, `defend` | Stalking leaves the family watchful. A rush makes the calf flee. Q transfers control to the adult. The horns stop the bite and the wounded rex remains available after flight |
+| `rally` | Hold B, sound the guard with R and keep the horns facing the hunter. Two adults and both calves answer. Check the physical formation, the hunter retreating and S to stand down without charging |
 | `grip` | A held bite and a backward step move the prey. Switching releases the hold and the adult can land a horn counter |
 | `aid`, `bluff` | A nearby defender warns the hunter. Holding on draws a horn strike. An early roar releases the bite and drives the guard back |
 | `trail` | Let the guard strike and wait for the other adult to withdraw. The rex can pick up successive marks with F and W. Releasing F ends tracking |
@@ -90,6 +91,7 @@ MBPS=22 node tools/hunt.mjs counter --duel --record
 MBPS=22 node tools/hunt.mjs rescue --aid --record
 MBPS=22 node tools/hunt.mjs bellow --bluff --record
 MBPS=22 node tools/hunt.mjs pursuit --scent --record
+MBPS=22 node tools/stand.mjs family --record
 MBPS=22 node tools/hunt.mjs pull --record
 ```
 

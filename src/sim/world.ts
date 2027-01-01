@@ -205,6 +205,9 @@ export class World {
     if(!this.observer&&this.player!==id)this.release()
     this.player=id
     to.rescue=null
+    to.stand=undefined
+    to.repelled=undefined
+    to.flanking=undefined
     to.retreat=undefined
     if(this.time-to.displayAt<.834){
       to.unplantAt=this.time
@@ -249,6 +252,10 @@ export class World {
         a.alarmAt=-100
         a.warning=null
         a.rescue=null
+        a.stand=undefined
+        a.ralliedAt=-1e4
+        a.repelled=undefined
+        a.flanking=undefined
         a.retreat=undefined
         a.stopTracking()
         a.heldOffUntil=-1e4
@@ -356,6 +363,7 @@ export class World {
       if(!a.alive)continue
       move(this,a,input,dt)
       const azimuth=a.scentTarget?Math.atan2(a.scentTarget.x-a.x,a.scentTarget.z-a.z):
+        a.kind==='rex'&&a.behavior==='circle'?Math.atan2(a.memory.x-a.x,a.memory.z-a.z):
         a.id===1&&a.crossing&&a.behavior==='watch'&&this.animals[2]?.alive?Math.atan2(this.animals[2].x-a.x,this.animals[2].z-a.z):a.glance
       a.look=damp(a.look,human&&!input.focus?0:clamp(angle(azimuth-a.yaw),-.74,.74),3.35,dt)
       a.posture=damp(a.posture,input.creep?1:0,4.65,dt)

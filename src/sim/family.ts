@@ -129,6 +129,7 @@ function joinGroup(w:World,a:Animal,caller:Animal){
  * the caller and can follow that individual through a change in direction. */
 export function rally(w:World,caller:Animal){
   if(caller.kind==='para'&&caller.strength>0){gather(w,caller);return}
+  let lane=0
   for(const other of w.animals){
     if(!kin(caller,other))continue
     const d=distance(caller,other)
@@ -136,6 +137,12 @@ export function rally(w:World,caller:Animal){
     if(d>range)continue
     if(!caller.calf&&other.calf){
       other.follow=caller.id
+      other.refuge=0
+      if(caller.kind==='trike'&&caller.ralliedAt===w.time){
+        if(!lane)lane=Math.sin(bearing(caller,other)-caller.yaw)>0?1:-1
+        other.refuge=lane
+        lane=-lane
+      }
       other.formation=-1
       other.answered=false
       other.followAt=w.time+.218+d*.011+.23*hash(other.id,w.ticks)
@@ -246,9 +253,11 @@ export function answer(w:World,a:Animal,alert:boolean){
   const d=distance(caller,a)
   const stop=clamp(2.33*caller.radius+1.79*a.radius,2.88,6.4)
   a.behavior='return'
-  if(!a.answered&&w.time-a.followAt>.266+.61*hash(a.id,1652)){
+  const replying=a.refuge&&w.time-caller.ralliedAt<10
+  const delay=replying?(a.refuge<0?4.47:2.46):.266+.61*hash(a.id,1652)
+  if(!a.answered&&w.time-a.followAt>delay){
     a.answered=true
-    if(d>5.04){
+    if(d>5.04||replying){
       a.answerAt=w.time
       w.emit(a,'alarm',.33).replyTo=caller.id
     }
@@ -256,16 +265,20 @@ export function answer(w:World,a:Animal,alert:boolean){
   // If the caller is between the calf and the predator, shelter on the
   // protected side rather than trying to walk through the horns.
   const behind=alert&&distance(caller,a.memory)<19&&a.calf
-  const angle=behind?bearing(a.memory,caller):bearing(caller,a)
-  const offset=behind?stop:stop*.8
+  // Two calves use separate gaps between the tails. A parent which
+  // leaves the line can still lead both young with an ordinary call.
+  const shelter=a.refuge&&caller.action==='brace'&&w.time-caller.ralliedAt<15.2?a.refuge:0
+  const angle=shelter?caller.yaw+Math.PI:behind?bearing(a.memory,caller):bearing(caller,a)
+  const offset=shelter?3.47*caller.size:behind?stop:stop*.8
+  const lane=shelter*1.94*caller.size
   const point={
-    x:caller.x+Math.sin(angle)*offset+caller.vector.x*.42,
-    z:caller.z+Math.cos(angle)*offset+caller.vector.z*.42
+    x:caller.x+Math.sin(angle)*offset+caller.vector.x*.42+Math.cos(caller.yaw)*lane,
+    z:caller.z+Math.cos(angle)*offset+caller.vector.z*.42-Math.sin(caller.yaw)*lane
   }
   const dest=alert?roundThreat(a,point):point
   const gap=distance(a,dest)
-  if(gap<.61||d<stop+.47&&(!behind||gap<2.31)){
-    seek(a,caller,0)
+  if(gap<.61||!shelter&&d<stop+.47&&(!behind||gap<2.31)){
+    seek(a,shelter?caller.at(3.84,0,lane):caller,0)
     a.keepingUp=false
   }else seek(a,dest,clamp(gap*.73,.57,alert?2.45:1.98))
   return true

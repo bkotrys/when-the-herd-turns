@@ -9,7 +9,7 @@ const aim=(w,index)=>w.animals[index]
 const self=w=>w.animals[w.control]
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 
-async function approach({read,at,k,page},quiet=false){
+async function approach({read,at,k,page},quiet=false,hold=false){
   await at(60)
   await k.down(quiet?'x':'Shift')
   await k.down('w')
@@ -29,6 +29,7 @@ async function approach({read,at,k,page},quiet=false){
   assert.equal(w.target,1)
   assert.equal(await page.locator('.highlight.picked:visible').count(),1)
   await k.up('q')
+  if(hold)return
   await at(174)
   await k.down('b')
   await at(211)
@@ -173,6 +174,45 @@ async function intervention({k,look,read,at,now,page},roar){
 const cases={
   quiet:r=>approach(r,true),
   defend:r=>approach(r),
+  rally:async r=>{
+    const {at,k,read,page}=r,strip=page.locator('.quick-keys')
+    await approach(r,false,true)
+    await at(164)
+    await k.down('b')
+    await at(178)
+    assert.match(await strip.innerText(),/Rally herd/)
+    await k.press('r')
+    await at(282)
+    const call=await read()
+    assert.equal(call.control,1)
+    one(call,1,'call')
+    one(call,1,'hit')
+    assert.ok(self(call).health>.89)
+    await at(605)
+    const front=await read()
+    const replies=front.events.filter(e=>e.replyTo===1)
+    assert.deepEqual(replies.map(e=>e.source).sort((a,b)=>a-b),[2,3,4,10])
+    assert.ok(replies.every((e,i)=>!i||e.time-replies[i-1].time>.47))
+    const line=[1,3,4].map(i=>aim(front,i))
+    const young=[2,10].map(i=>aim(front,i))
+    assert.ok(line.every(a=>a.alive&&a.action==='brace'))
+    assert.ok(young.every(a=>a.alive&&a.z<self(front).z&&dist(a,self(front))<6.7))
+    assert.ok(dist(...young)>2)
+    assert.equal(aim(front,0).behavior,'evade')
+    assert.match(await strip.innerText(),/Stand down/)
+    await at(785)
+    await k.down('s')
+    await at(800)
+    await k.up('b')
+    await at(827)
+    const end=await read()
+    assert.equal(self(end).action,'none')
+    assert.ok(self(end).speed<-.21)
+    assert.equal(events(end,1,'lunge').length,0)
+    assert.equal(self(end).health,self(call).health)
+    await k.up('s')
+    console.log('rally',replies.map(e=>e.source),line.map(a=>a.x),dist(...young))
+  },
   aid:r=>intervention(r,false),
   bluff:r=>intervention(r,true),
   trail:async r=>{

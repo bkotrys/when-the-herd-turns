@@ -1,6 +1,8 @@
 import type {World} from '../sim/world.ts'
 import {canQueue} from '../sim/actions.ts'
 import {canWarnOff,challenger} from '../sim/rescue.ts'
+import {canRally,exposedSide} from '../sim/stand.ts'
+import {kin} from '../sim/family.ts'
 import {mealInReach} from '../sim/feeding.ts'
 import {shoalBelow} from '../sim/shore.ts'
 import {woundedTrail} from '../sim/tracking.ts'
@@ -100,15 +102,22 @@ export function quickControls(w:World,follow:boolean):Binding[] {
     return [...pulling,select]
   }
   if(a.action==='brace'&&a.heldGuard&&!a.hit){
-    return [['AD',a.kind==='trike'?'Aim horns':'Turn'],camera,actionHint(w),select]
+    const side=exposedSide(w,a)
+    const aim:Binding=side>.27?['A','Face left']:side<-.27?['D','Face right']:['AD',a.kind==='trike'?'Aim horns':'Turn']
+    const brace:Binding[]=[aim,['S','Stand down']]
+    if(canRally(w,a))brace.push(['R','Rally herd'])
+    return [...brace,actionHint(w),select]
   }
   const offer=a.action==='drink'?'Drinking':a.action==='eat'?'Eating':a.action==='tend'?'Tending':useHint(w)
   const hunt=approach(w)
   let action=actionHint(w)
   const trail=!hunt&&!bluff&&a.canAct&&(!offer||offer==='Drink')&&woundedTrail(w,a)
   if(trail&&a.reading?.stain)return [['FW','Follow trail'],['AD','Steer'],camera,action,select]
+  const family=a.kind==='trike'&&!w.peaceful&&a.called<=0&&(a.canAct||a.action==='brace'&&!a.hit)&&
+    w.animals.some(b=>kin(a,b)&&(a.calf?b.id===a.parent:b.calf)&&distance(a,b)<35)
   const pace:Binding=trail?['F','Track scent']:
-    offer?['E',offer]:hunt==='horns'?['AD','Circle horns']:['Shift','Sprint']
+    offer?['E',offer]:family?['R',a.calf?'Call parent':'Call calves']:
+      hunt==='horns'?['AD','Circle horns']:['Shift','Sprint']
   if(hunt==='again'&&(a.canAct||canQueue(a))&&!a.queued&&a.stamina>=.045)action=['B','Bite again']
   else if(a.canAct&&action[0]==='B'){
     if(hunt==='grip')action=['B','Hold to grip']
@@ -135,6 +144,12 @@ export function guidance(w:World,follow:boolean){
     'Hold Q, center an animal in your view and release to take control.'
   if(w.peaceful)return 'Attacks are off. Press P to restore hunting and defensive strikes.'
   const a=w.playerAnimal
+  const side=exposedSide(w,a)
+  if(Math.abs(side)>.27)return 'The rex is circling. Hold B and turn '+(side>0?'left with A':'right with D')+' to keep your horns facing it. Release B to charge.'
+  if(canRally(w,a))return 'Keep holding B and press R to call for help. Aim with A and D. Release B to charge or step back with S to stand down.'
+  if(a.kind==='trike'&&a.calf)return 'Press R to call your parent. Keep the adults between you and the hunter.'
+  if(a.kind==='trike'&&a.heldGuard&&a.action==='brace')return 'Turn with A and D. Release B to charge. Step back with S to stand down before you tire.'
+  if(a.kind==='anky'&&a.heldGuard&&a.action==='brace')return 'Turn your tail toward the attacker. Release B to strike or step back with S to stand down.'
   const guard=challenger(w,a)
   if(guard&&canWarnOff(w,a,guard))return 'Another adult is lowering its horns. Press R to let go and roar before it charges, or risk a hit and keep attacking.'
   const grip=a.grip
