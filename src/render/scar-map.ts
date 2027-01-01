@@ -42,20 +42,28 @@ export function scarMap(data:Uint8Array,side:number){
       }
     }
     if(style===0){
-      // Uneven upper and lower dental arcs. Only a few of the crowns
-      // catch at full depth. Most leave a shorter, shallower trace.
-      for(const row of [-1,1])for(let i=-3;i<=3;i++){
-        const k=i+row*11,sideways=i/3
-        const x=sideways*.53+.058*(hash(k,1)-.5)
-        const y=row*(.336-.22*sideways*sideways)+.034*(hash(k,2)-.5)
-        const depth=.593+.403*hash(k,7)
-        const length=(row<0?.29:.196)*depth*(1-.37*Math.abs(sideways))
-        const radius=(.057+.039*hash(k,6))*(row<0?1:.8)
-        gouge(x,y,-.083*sideways-.05,length,radius,.34,.016,depth)
-        gouge(x,y+.017,-.15*sideways-.046,length*1.72,radius*.37,.12,.031,depth*.8)
+      // Only a few crowns break the surface before the prey pulls free.
+      // Let the drag side tear farther and leave the other row bruised.
+      gouge(-.317,-.111,.497,-.135,.103,.58,-.061,.33)
+      gouge(-.291,-.136,-.092,.178,.044,.18,.009,.82)
+      gouge(-.141,-.208,-.111,.347,.079,.13,-.032,1)
+      gouge(-.132,-.197,-.041,.123,.057,.69,.01,.95)
+      gouge(-.217,.019,-.134,.063,.029,.22,.006,.56)
+      gouge(.021,-.251,-.119,.454,.058,.089,.019,.96)
+      gouge(.063,-.233,-.06,.124,.047,.18,.009,.79)
+      gouge(.192,-.158,-.047,.195,.053,.27,-.036,.72)
+      gouge(.311,-.117,-.027,.073,.028,.14,-.011,.68)
+      gouge(.385,.009,-.038,.052,.022,.28,-.017,.44)
+      gouge(.132,.161,-.238,.073,.102,.41,-.037,.33)
+      gouge(.167,.157,-.059,.063,.041,.19,.021,.71)
+      gouge(-.017,.198,-.051,.095,.052,.28,.013,.88)
+      gouge(-.187,.162,-.066,.054,.03,.19,.009,.68)
+      // A few of the edges are rubbed against the neighbouring scales.
+      for(let i=0;i<37;i++){
+        const s=hash(i,18)-.5
+        gouge(s*.74,-.191+s*s*.56+.271*(hash(i,5)-.5),-.037*hash(i,6),
+          .051*hash(i,10)+.02,.007+.023*hash(i,28),.38,-.006,.24+.37*hash(i,67))
       }
-      gouge(-.398,-.256,.72,-.029,.064,.75,-.088,.55)
-      gouge(-.198,-.36,-.192,.21,.062,.36,.014,.84)
     }else if(style===1){
       gouge(.083,-.43,-.126,.849,.129,.19,-.078,1)
       gouge(.124,-.371,-.043,.493,.043,.19,-.044,.84)
@@ -78,3 +86,65 @@ export function scarMap(data:Uint8Array,side:number){
     }
   }
 }
+
+export const injuries=`
+  if(skinTime.w>0.&&zone<1.5){
+    vec3 dpdx=dFdx(p),dpdy=dFdy(p);
+    vec3 surfaceN=normalize(vAxis);
+    for(int i=0;i<3;i++){
+      float inv=wound[i].w;
+      vec3 delta=(p-wound[i].xyz)*inv;
+      if(inv==0.||dot(delta,delta)>1.18)continue;
+      vec3 n=woundFacing[i].xyz;
+      vec3 v=woundAxis[i].xyz;
+      vec3 u=cross(v,n);
+      float facing=smoothstep(-.17,.37,dot(surfaceN,n));
+      float local=facing*(1.-smoothstep(.19,.51,abs(dot(n,delta))))*woundAxis[i].w;
+      vec4 state=woundState[i];
+      float fresh=state.x,seed=state.w;
+      // The teeth drag in the tangent plane. Shear the punctures in that
+      // direction and keep the much thinner runnels on the fall line.
+      float flip=sign(seed-.5);
+      float slant=state.z*.62+.137*(seed-.5);
+      float spread=.891+.347*seed;
+      vec2 uv=vec2(dot(delta,u),dot(delta,v));
+      uv+=vec2(cow.g-.5,crest.g-.5)*.094+vec2(seam,scute)*.036;
+      uv.x*=flip*spread;
+      uv.y*=1.14-.227*seed;
+      float id=woundFacing[i].w;
+      vec2 tile=vec2(mod(id,2.),floor(id*.5));
+      float skew=slant*flip;
+      vec3 across=flip*spread*u-skew*v;
+      vec2 du=vec2(dot(dpdx,across),dot(dpdx,v))*(.25*inv);
+      vec2 dv=vec2(dot(dpdy,across),dot(dpdy,v))*(.25*inv);
+      vec2 struck=uv-vec2(skew*uv.y,0.);
+      vec4 cut=textureGrad(hideMap,vec3(tile*.5+.25+.25*clamp(struck,-.96,.96),3.),du,dv);
+      float openScale=1.-step(2.5,id)*.84;
+      float raw=clamp(cut.g*(1.46+.63*seam),0.,1.)*local*openScale;
+      float bruise=cut.r*local;
+      float film=0.;
+      if(id<1.5){
+        float width=.021+.015*state.y;
+        float drift=.018*sin(19.*uv.y+seed*3.)+.026*(grain-.5);
+        float start=mix(.237,.018,id);
+        float x=uv.x+.037-start*skew+drift;
+        float streak=band(x/width);
+        float reach=start+state.y*.484;
+        streak*=smoothstep(start-.079,start+.018,uv.y)*(1.-smoothstep(reach-.042,reach+.043,uv.y));
+        if(id<.5){
+          float tail=band((uv.x+.219+.6*drift-.041*skew)/(.68*width));
+          streak+=tail*smoothstep(-.088,.04,uv.y)*(1.-smoothstep(.054+.24*state.y,.086+.24*state.y,uv.y));
+        }
+        film=clamp(streak,0.,1.)*local*smoothstep(.0,.21,state.y)*(.24+.67*fresh);
+      }
+      vec3 garnet=mix(vec3(.055,.016,.009),vec3(.149,.009,.005),fresh);
+      natural=mix(natural,natural*vec3(.51,.21,.23)+.057*garnet,bruise);
+      natural=mix(natural,garnet*(.72+.389*cow.g+.57*speck),max(raw,film));
+      natural=mix(natural,vec3(.022,.002,.001),cut.b*local*openScale*.86);
+      natural+=cut.a*local*vec3(.047,.021,.014)*(.55+.79*scute);
+      height+=local*(cut.a*1.67-cut.b*3.93-cut.g*.898)+film*.31;
+      friction+=bruise*.038-max(raw,film)*(.126+.23*fresh);
+      reliefMix*=1.-.736*raw;
+    }
+  }
+`

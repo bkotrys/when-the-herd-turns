@@ -260,6 +260,11 @@ function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) 
   const type:Injury=attacker.action==='bite'?'bite':attacker.kind==='trike'||attacker.kind==='stego'?'horn':
     attacker.kind==='raptor'||attacker.action==='slash'?'rake':'bruise'
   const severity=clamp(1.84*damage/(victim.species.health*victim.size**1.85),.18,1)
+  if(type==='bite'||attacker.kind==='trike'){
+    const side=(contact.x-attacker.x)*Math.cos(attacker.yaw)-(contact.z-attacker.z)*Math.sin(attacker.yaw)
+    attacker.residueSide=clamp(side/(.26*attacker.size),-1,1)
+    attacker.residue=clamp(.24*attacker.residue+1.62*severity)
+  }
   const span=type==='bite'?.843:type==='horn'?.713:type==='rake'?1.03:.904
   const radius=Math.min(.91*victim.species.radius,span*attacker.radius*(.65+.35*severity)/victim.size)
   victim.wounds.push({

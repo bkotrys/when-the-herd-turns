@@ -26,6 +26,8 @@ test('holding a flank bite and backing up moves the prey, costs stamina and deal
   assert.ok(rex.grip)
   assert.equal(rex.biteTarget,b.id)
   assert.equal(rex.biteContact,b.wounds[0])
+  const transfer=rex.residue
+  assert.ok(transfer>.46&&transfer<=1)
   assert.match(guidance(w,false),/pull/)
   assert.ok(quickControls(w,false).some(([k])=>k==='S'))
   const from=b.at(0),health=b.vitality,stamina=rex.stamina
@@ -40,6 +42,7 @@ test('holding a flank bite and backing up moves the prey, costs stamina and deal
   for(let i=0;i<95;i++)w.tick()
   assert.equal(w.events.filter(e=>e.source===b.id&&e.type==='hit').length,1)
   assert.equal(b.vitality,health)
+  assert.ok(rex.residue>0&&rex.residue<transfer)
   assert.ok(rex.canAct)
 })
 
@@ -51,7 +54,10 @@ test('guarded horns, a missed approach and a quick tap cannot turn into a grip',
       assert.equal(rex.grip,null)
     }
     if(!turn)assert.ok(w.animals[1].vitality>.9)
-    else if(start===179)assert.equal(b.wounds.length,0)
+    else if(start===179){
+      assert.equal(b.wounds.length,0)
+      assert.equal(rex.residue,0)
+    }
     else assert.equal(b.wounds.length,1)
   }
 })

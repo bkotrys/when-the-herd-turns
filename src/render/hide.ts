@@ -8,6 +8,7 @@ import { scaleRelief,skinTexels } from './grain.ts'
 import { cavity, tissueVertex, transmitted } from './transmission.ts'
 import {patagium} from './patagium.ts'
 import {Impacts} from './impact.ts'
+import {injuries} from './scar-map.ts'
 
 const space=`
 varying vec3 vBind;
@@ -30,7 +31,8 @@ uniform vec2 bankLight;
 uniform vec4 wound[3];
 uniform vec4 woundFacing[3];
 uniform vec4 woundAxis[3];
-uniform vec3 freshness;
+uniform vec4 woundState[3];
+uniform vec2 residue;
 uniform vec2 remains;
 uniform float zone;
 vec4 sampleHide(vec3 p,vec3 w){
@@ -164,6 +166,10 @@ const colour=`
       vec3 bone=mix(vec3(.128,.085,.044),vec3(.493,.364,.194),smoothstep(2.72,4.,p.z));
       bone*=.93+age*.056+cow.g*.37;
       natural=mix(natural,bone,horn);
+      float point=smoothstep(3.47,3.98,p.z+.194*cow.g+.103*scute);
+      float stain=horn*point*residue.x*(.72+.28*residue.y*sign(p.x));
+      natural=mix(natural,vec3(.113,.012,.007)*(.49+crest.g),stain);
+      friction-=.184*stain;
       organic=max(organic,horn);
       height+=horn*age*.19;
       friction-=horn*.079;
@@ -179,6 +185,9 @@ const colour=`
     float brow=band((p.y-.965+.046*(p.z-.555)+.002*scute)*168.)*band((p.z-.526)*15.);
     natural=mix(natural,vec3(.303,.18,.082),brow*.76);
     natural=mix(natural,vec3(.012,.009,.006),canthus*.872);
+    float spill=residue.x*smoothstep(.609,.714,p.z+.022*scute)*band((p.y-.891+.019*seam)*24.);
+    natural=mix(natural,vec3(.103,.016,.009)*(.41+crest.g),spill);
+    friction-=.162*spill;
   }else if(kind==3){
     natural=mix(natural,vec3(luma*1.04,luma*.83,luma*.63),.36);
     natural*=mix(vec3(.781,.929,.96),vec3(1.19,1.02,.91),mark);
@@ -311,39 +320,7 @@ const colour=`
   natural=mix(natural,vec3(.112,.075,.045)*(.4+cow.g),.61*dirt);
   natural*=1.-.23*clamp(wet,0.,1.);
   natural*=.713+.287*smoothstep(.045,.65,p.y/bodyY);
-  if(skinTime.w>0.&&zone<1.5){
-    vec3 dpdx=dFdx(p),dpdy=dFdy(p);
-    vec3 surfaceN=normalize(vAxis);
-    for(int i=0;i<3;i++){
-      float inv=wound[i].w;
-      vec3 delta=(p-wound[i].xyz)*inv;
-      if(inv==0.||dot(delta,delta)>1.18)continue;
-      vec3 n=woundFacing[i].xyz;
-      vec3 v=woundAxis[i].xyz;
-      vec3 u=cross(v,n);
-      float facing=smoothstep(-.17,.37,dot(surfaceN,n));
-      float local=facing*(1.-smoothstep(.19,.51,abs(dot(n,delta))))*woundAxis[i].w;
-      vec2 uv=vec2(dot(delta,u),dot(delta,v));
-      uv+=vec2(cow.g-.5,crest.g-.5)*.064;
-      float id=woundFacing[i].w;
-      vec2 tile=vec2(mod(id,2.),floor(id*.5));
-      vec2 du=vec2(dot(dpdx,u),dot(dpdx,v))*(.25*inv);
-      vec2 dv=vec2(dot(dpdy,u),dot(dpdy,v))*(.25*inv);
-      vec4 cut=textureGrad(hideMap,vec3(tile*.5+.25+.25*clamp(uv,-.96,.96),3.),du,dv);
-      float fresh=freshness[i];
-      float openScale=1.-step(2.5,id)*.84;
-      float raw=clamp(cut.g*(1.71+.37*seam),0.,1.)*local*openScale;
-      float bruise=cut.r*local;
-      vec3 garnet=mix(vec3(.092,.029,.016),vec3(.397,.022,.009),fresh);
-      natural=mix(natural,natural*vec3(.53,.19,.23)+.143*garnet,bruise);
-      natural=mix(natural,garnet*(.8+.28*cow.g+.36*speck),raw);
-      natural=mix(natural,vec3(.051,.004,.002),cut.b*local*openScale*.93);
-      natural+=cut.a*local*vec3(.099,.034,.018);
-      height+=local*(cut.a*1.78-cut.b*3.93-cut.g*.946);
-      friction+=bruise*.055-raw*(.179+.239*fresh);
-      reliefMix*=1.-.81*raw;
-    }
-  }
+  ${injuries}
   if(remains.x>0.){
     float ribs=oval((p-vec3(.16,bodyY,.31))*unit*vec3(.45,1.08,.61));
     float exposure=smoothstep(.467,.82,ribs+grain*.23+remains.y*.36);
@@ -386,6 +363,18 @@ const colour=`
     height=mix(height,.121*edge+.059*speck,tooth);
     reliefMix*=1.-tooth;
     friction-=(.182+.062*wear-.085*root)*tooth+.266*soft;
+    if(residue.x>.001){
+      // The leading teeth take most of the load. Leave some ivory through
+      // the wet film, avoiding a continuous band of colour across the jaw.
+      float front=smoothstep(3.69,4.59,p.z+scute*.209-.19*root);
+      float sided=.81+.19*residue.y*sign(p.x);
+      float chip=.162*stria+.31*seam+.2*speck;
+      float edge=front*tooth*smoothstep(.19,.62,depth+.26*cow.g+chip);
+      float lip=front*band(7.5*(p.y-socket+.154*(grain-.5)))*(.4+.56*crest.g)*(1.-tooth);
+      float smear=clamp((.88*edge+.7*lip)*residue.x*sided,0.,.885);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.126,.009,.006)*(.52+.92*cow.g),smear);
+      friction-=.169*smear;
+    }
   }
 `
 const tooth=`
@@ -469,6 +458,7 @@ export class Skin {
   surface=new T.Vector4()
   bankLight=new T.Vector2()
   remains=new T.Vector2()
+  residue=new T.Vector2()
   readonly impacts=new Impacts()
   constructor(a:Animal,meshes:Map<string,T.SkinnedMesh>){
     const scale=({rex:1.04,trike:.81,raptor:4.7,brachio:.618,ptera:2.41,anky:.99,para:1.16,stego:.969,spino:.87})[a.kind]
@@ -497,10 +487,11 @@ export class Skin {
         shader.uniforms.skinTime={value:this.surface}
         shader.uniforms.bankLight={value:this.bankLight}
         shader.uniforms.remains={value:this.remains}
+        shader.uniforms.residue={value:this.residue}
         shader.uniforms.wound={value:this.impacts.center}
         shader.uniforms.woundFacing={value:this.impacts.normal}
         shader.uniforms.woundAxis={value:this.impacts.tangent}
-        shader.uniforms.freshness={value:this.impacts.fresh}
+        shader.uniforms.woundState={value:this.impacts.state}
         shader.uniforms.zone={value:zone}
         if(zone===3)shader.uniforms.wingMap={value:patagium()}
         const attribute=(zone===2?'':'attribute vec2 tissue;\n')+(zone<2?'attribute vec4 skinBase;\n':'')
@@ -598,6 +589,7 @@ export class Skin {
     this.gaze.set(yaw,pitch,.136*(1-daylight)+.024*a.alert,daylight)
     this.profile.w=time
     this.surface.set(a.rain,a.waterLine,a.wet,a.wound)
+    this.residue.set(a.residue,a.residueSide)
     this.bankLight.set(daylight,1-smooth(-.32,.68,a.y-a.waterLine))
     if(!a.alive)this.remains.set(Math.min(1,a.elapsed/102),a.scavenged)
   }

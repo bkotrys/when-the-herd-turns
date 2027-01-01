@@ -72,13 +72,16 @@ test('feet in the water alone cannot satisfy thirst. A drink can be interrupted'
   a.z=12.7
   a.y=ground(a.x,a.z)
   const before=a.thirst
+  a.residue=1
   for(let i=0;i<268;i++)w.tick()
   assert.equal(a.thirst,before)
+  assert.ok(a.residue>.8)
   a.z=7.44
   a.y=ground(a.x,a.z)
   assert.equal(startEating(w,a),true)
   for(let i=0;i<268;i++)w.tick()
   assert.equal(a.thirst,0)
+  assert.ok(a.residue<.13)
   assert.equal(w.consume().filter(e=>e.type==='drink').length,1)
 })
 

@@ -31,6 +31,9 @@ test('a contact on a posed triangle maps back through skinning and corrective sh
       assert.ok(gap<.001,name+' '+part+' '+gap)
       assert.ok(Math.abs(hit.normal.dot(hit.tangent))<.001)
       assert.ok(Math.abs(hit.tangent.length()-1)<.001)
+      assert.ok(Math.abs(hit.normal.dot(hit.down))<.001)
+      assert.ok(Math.abs(hit.down.length()-1)<.001)
+      assert.ok(hit.grade>=0&&hit.grade<=1)
     }
   }
 })
@@ -47,6 +50,7 @@ test('an injury stays on the same scales through a turn, possession and healing'
   }
   assert.equal(a.wounds[0].type,'bite')
   const original=scar.center[0].clone()
+  const state=scar.state[0].clone()
   assert.ok(original.w>0)
   assert.ok(w.possess(a.id))
   for(let i=0;i<63;i++){
@@ -54,6 +58,8 @@ test('an injury stays on the same scales through a turn, possession and healing'
     rig.update(w.time)
     assert.ok(original.equals(scar.center[0]))
   }
+  assert.ok(scar.state[0].y>state.y)
+  assert.equal(scar.state[0].w,state.w)
   w.peace()
   for(let i=0;i<620;i++)w.tick()
   rig.update(w.time)

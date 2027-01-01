@@ -166,6 +166,8 @@ export class Animal implements Aim {
   hornRise=0
   goal:Aim|null=null
   struckAt=-1e4
+  residue=0
+  residueSide=0
   foodId=-1
   sought=-1
   seekUntil=0

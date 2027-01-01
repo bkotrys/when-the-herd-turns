@@ -147,6 +147,7 @@ export function feed(w:World,a:Animal){
   if(a.action==='drink'){
     a.thirst=clamp(a.thirst-.67)
     a.stamina=clamp(a.stamina+.13)
+    if(a.kind!=='trike')a.residue*=.12
     w.emit(a,'drink',.72,a.goal)
   }else{
     if(!food||!compatible(a,food))return
@@ -160,7 +161,11 @@ export function feed(w:World,a:Animal){
     a.hunger=clamp(a.hunger-.37)
     a.vitality=clamp(a.vitality+.022)
     const carcass=w.animals[food.source]
-    if(food.type==='carrion'&&carcass)carcass.eaten=1-food.amount/food.initial
+    if(food.type==='carrion'){
+      if(carcass)carcass.eaten=1-food.amount/food.initial
+      a.residueSide=0
+      a.residue=Math.max(.768,a.residue)
+    }
     w.emit(a,'eat',.81,a.goal)
   }
   a.hit=true

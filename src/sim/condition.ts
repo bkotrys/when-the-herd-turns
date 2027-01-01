@@ -24,6 +24,7 @@ export function condition(w:World,a:Animal,human:boolean,dt:number){
     a.wound=Math.max(0,a.wound-dt*.008)
   }
   if(a.wound===0&&a.wounds.length)a.wounds.length=0
+  if(a.residue>0)a.residue=Math.max(0,a.residue-dt*(.014+.085*w.weather.rain*(1-.73*a.shelter)+.73*a.swim+(w.peaceful?.17:0)))
   const stress=needs?smooth(.727,1,Math.max(a.hunger,a.thirst)):0
   a.weakness=damp(a.weakness,stress,1.56,dt)
   if(a.stamina<.041)a.exhausted=true

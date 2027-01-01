@@ -1,11 +1,11 @@
 import * as T from 'three'
-import {clamp,smooth} from '../math.ts'
+import {clamp,hash,smooth} from '../math.ts'
 import type {Animal,Wound} from '../sim/animal.ts'
 
 const zero=new T.Vector3()
 const surface=new T.Triangle(),rest=new T.Triangle()
 const projected=new T.Vector3(),bary=new T.Vector3()
-const scratch=new T.Vector3()
+const scratch=new T.Vector3(),gravity=new T.Vector3(0,-1,0)
 let positions=new Float32Array(0)
 
 // The same joint palette applies to all vertices on a mesh. Build it
@@ -94,6 +94,16 @@ function project(mesh:T.SkinnedMesh,center:T.Vector3,tear:T.Vector3,best:number,
       frame.tangent.subVectors(rest.b,rest.a)
     }
     frame.tangent.normalize()
+    // Transport the original downhill direction to the undeformed hide.
+    // Subsequent turns carry the small wet streaks with the surrounding
+    // scales, even on an overturned animal.
+    surface.getBarycoord(scratch.addVectors(projected,gravity),bary)
+    frame.down.copy(rest.a).multiplyScalar(bary.x)
+      .addScaledVector(rest.b,bary.y).addScaledVector(rest.c,bary.z)
+      .sub(frame.center)
+    if(frame.down.lengthSq()<.004)frame.down.copy(frame.tangent)
+    frame.down.normalize()
+    frame.grade=1-Math.abs(surface.getNormal(scratch).y)
     best=error
     distance=Math.sqrt(best)
   }
@@ -104,6 +114,8 @@ export interface Anchor {
   center:T.Vector3
   normal:T.Vector3
   tangent:T.Vector3
+  down:T.Vector3
+  grade:number
   mesh:T.SkinnedMesh|null
   vertices:T.Vector3
   weights:T.Vector3
@@ -111,7 +123,7 @@ export interface Anchor {
 
 export function locate(meshes:Map<string,T.SkinnedMesh>,point:T.Vector3,tear:T.Vector3){
   const anchor:Anchor={center:new T.Vector3(),normal:new T.Vector3(),tangent:new T.Vector3(),
-    mesh:null,vertices:new T.Vector3(),weights:new T.Vector3()}
+    down:new T.Vector3(),grade:0,mesh:null,vertices:new T.Vector3(),weights:new T.Vector3()}
   let best=Infinity
   for(const name of ['Body','Head_1']){
     const mesh=meshes.get(name)
@@ -128,7 +140,7 @@ export class Impacts {
   readonly center=[vector(),vector(),vector()]
   readonly normal=[vector(),vector(),vector()]
   readonly tangent=[vector(),vector(),vector()]
-  readonly fresh=new T.Vector3()
+  readonly state=[vector(),vector(),vector()]
   posedPoint(cut:Wound,out:T.Vector3){
     const anchor=this.anchors.get(cut)
     if(!anchor?.mesh)return false
@@ -155,12 +167,16 @@ export class Impacts {
         this.anchors.set(cut,anchor)
       }
       if(!anchor)continue
-      const {center,normal,tangent}=anchor
+      const {center,normal,tangent,down,grade}=anchor
       const healing=clamp(a.wound*26)
+      const vertical=cut.type==='bite'||cut.type==='horn'
+      const axis=vertical?down:tangent
+      const slope=vertical?scratch.crossVectors(axis,normal).dot(tangent):0
+      const seed=hash(a.id,Math.round(cut.time*60),79)
       this.center[i].set(center.x,center.y,center.z,1/cut.radius)
       this.normal[i].set(normal.x,normal.y,normal.z,style[cut.type])
-      this.tangent[i].set(tangent.x,tangent.y,tangent.z,healing*(.75+.25*cut.severity))
-      this.fresh.setComponent(i,1-smooth(5,47,age))
+      this.tangent[i].set(axis.x,axis.y,axis.z,healing*(.44+.56*cut.severity))
+      this.state[i].set(1-smooth(5,47,age),smooth(.19,2.4,age)*Math.sqrt(grade)*cut.severity,slope,seed)
     }
   }
 }
