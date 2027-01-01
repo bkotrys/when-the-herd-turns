@@ -1,5 +1,6 @@
 import type {World} from '../sim/world.ts'
 import {guardPower} from '../sim/actions.ts'
+import {challenger} from '../sim/rescue.ts'
 import type {Input} from './input.ts'
 import {quickControls,type Binding} from './hints.ts'
 
@@ -73,7 +74,8 @@ export class QuickStrip {
 
     const a=w.playerAnimal
     const charging=a.heldGuard&&a.action==='brace'&&!w.observer&&!w.peaceful&&!aiming
-    const state=[a.id,a.action,charging,!!a.grip,a.queued,a.hit,!!a.recovery,w.peaceful,w.observer,follow,aiming,selected].join('/')
+    const warning=challenger(w,a)?.rescue?.committedAt
+    const state=[a.id,a.action,charging,!!a.grip,a.queued,a.hit,!!a.recovery,warning,w.peaceful,w.observer,follow,aiming,selected].join('/')
     if(this.state!==state||w.time>=this.next){
       this.next=w.time+.12
       this.state=state

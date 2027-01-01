@@ -4,6 +4,7 @@ import type { Animal } from '../sim/animal.ts'
 import { ground } from '../terrain.ts'
 import { foothold, padSupport } from '../sim/timber.ts'
 import { gaitTracks, support } from '../sim/gait.ts'
+import { footfall } from '../sim/rescue.ts'
 
 const hip=new T.Vector3(),knee=new T.Vector3(),ankle=new T.Vector3(),goal=new T.Vector3()
 const along=new T.Vector3(),bend=new T.Vector3(),targetKnee=new T.Vector3()
@@ -106,7 +107,7 @@ export class FootRig {
     }
   }
 
-  solve(root:T.Group,phase:number,walk:number,dt:number){
+  solve(root:T.Group,phase:number,walk:number,dt:number,warning=1){
     const a=this.a
     const ground=this.elevation
     for(const l of this.legs){
@@ -176,7 +177,10 @@ export class FootRig {
       rotation.slerp(locked,Math.max(lock,smooth(.01,.45,wood)*.81)).premultiply(spin)
       if(wood>.01)wood=mix(wood,logContact(l,a,this.body,g),smooth(.01,.15,wood)*(1-swing))
       const arc=Math.max(0,ankle.y-root.position.y-l.sole)
-      goal.y=mix(ankle.y,g+wood+l.sole+arc*swing*walk+rise+.09*wood*swing,weight)
+      const stamp=l.forward&&l.side===1&&warning<footfall+.1
+      const lift=stamp?.317*a.size*smooth(.153,.398,warning)*(1-smooth(.411,footfall,warning)):0
+      const gaitRise=stamp?Math.max(lift,(arc*swing*walk+rise)*(1-smooth(.142,.347,warning))):arc*swing*walk+rise
+      goal.y=mix(ankle.y,g+wood+l.sole+gaitRise+.09*wood*swing,weight)
       goal.sub(ankle).clampLength(0,maxOffset+.87*wood).add(ankle)
       l.previousGoal.copy(goal)
       const upper=hip.distanceTo(knee)

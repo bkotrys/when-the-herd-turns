@@ -248,7 +248,10 @@ export function answer(w:World,a:Animal,alert:boolean){
   a.behavior='return'
   if(!a.answered&&w.time-a.followAt>.266+.61*hash(a.id,1652)){
     a.answered=true
-    if(d>5.04)w.emit(a,'alarm',.33)
+    if(d>5.04){
+      a.answerAt=w.time
+      w.emit(a,'alarm',.33).replyTo=caller.id
+    }
   }
   // If the caller is between the calf and the predator, shelter on the
   // protected side rather than trying to walk through the horns.

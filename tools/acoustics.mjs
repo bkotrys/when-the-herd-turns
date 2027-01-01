@@ -5,10 +5,15 @@ import assert from 'node:assert/strict'
 // impact to reproduce the loss of the animal calls under overlapping steps.
 await desktop(async({page})=>{
   await page.keyboard.press('Shift')
-  await page.waitForFunction(()=>['pressure','jaws'].every(key=>window.game.sound.sounds.has(key)))
+  await page.waitForFunction(()=>['pressure','jaws','herd'].every(key=>window.game.sound.sounds.has(key)))
   const result=await page.evaluate(()=>{
     const g=window.game,s=g.sound,w=g.world
     const bank=s.sounds.get('pressure')
+    const herd=s.sounds.get('herd')
+    const warnings=[[.229,1.10],[1.527,2.51],[2.93,3.94],[4,4.42],[4.5,5.69],
+      [5.75,6.78],[6.875,8.21],[8.25,10.422]].map(([from,to])=>
+      herd.getChannelData(0).subarray(from*herd.sampleRate,to*herd.sampleRate)
+        .reduce((a,b)=>Math.max(a,Math.abs(b)),0))
     const contact=s.sounds.get('jaws')
     const transients=[[0,.38],[.5,.9],[1,3.55],[3.75,4.22],[4.5,5.08],[5.25,5.96],[6.25,6.91]].map(
       ([a,b])=>contact.getChannelData(0).subarray(a*contact.sampleRate,b*contact.sampleRate)
@@ -50,13 +55,18 @@ await desktop(async({page})=>{
     const times=meal.map(v=>v.when-meal[0].when)
     hunter.do('none',0)
     listen()
-    return {duration:bank.duration,peaks,full,active,carried,time,released,
+    s.event(w,{...at,time:w.time,type:'alarm',source:3,attacker:hunter.id,strength:.964})
+    s.event(w,{...at,time:w.time,type:'alarm',source:2,replyTo:3,strength:.33})
+    const hear=s.voices.filter(v=>v.node.source.buffer===herd).map(v=>v.carrier.id)
+    return {duration:bank.duration,peaks,full,active,carried,time,released,warnings,hear,
       transients,quiet,pulling,times,silent:meal.every(v=>v.level===0)}
   })
   console.log(result)
   assert.ok(Math.abs(result.duration-16)<.02)
   assert.ok(result.peaks.every(p=>p>.5&&p<1.04))
   assert.equal(result.full,52)
+  assert.ok(result.warnings.every(p=>p>.5&&p<1.04))
+  assert.deepEqual(result.hear,[3,2])
   assert.equal(result.active,52)
   assert.deepEqual(result.carried,[0,4])
   assert.ok(result.time.every(n=>n>.035&&n<.37))

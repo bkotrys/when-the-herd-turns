@@ -2,6 +2,7 @@ import { angle, approach, clamp, damp, mix, smooth, sq } from '../math.ts'
 import { updraft } from './air.ts'
 import { trailing } from './trailing.ts'
 import { stopShort } from './bite.ts'
+import { footfall } from './rescue.ts'
 import { foothold, padSupport } from './timber.ts'
 import { favor } from './condition.ts'
 import { fatal } from './actions.ts'
@@ -180,7 +181,7 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const charging=a.action==='charge'
   const hurt=(1-.32*smooth(.28,.92,a.wound))*(1-.213*a.weakness)*(1-.108*favor(a))
   const sweep=a.action==='sweep'&&(a.kind==='anky'||a.kind==='stego')
-  const guard=a.action==='brace'&&a.heldGuard&&a.id===w.player&&!w.observer
+  const guard=a.action==='brace'&&(a.heldGuard&&a.id===w.player&&!w.observer||a.rescue&&a.rescue.warningAt>=0)
   const pivot=guard?(a.kind==='trike'?.946:.47):.1
   const rate=charging?.36:a.grip?.59:a.biteContact&&a.progress<.762?.83:sweep?.235:resting?pivot:a.air?mix(1.7,.77,smooth(4,17,a.speed)):
     spec.turn*(1-.63*fraction*fraction)/Math.max(.82,factor)
@@ -379,7 +380,8 @@ export function finishMotion(w:World,a:Animal,dt:number){
 function emitSteps(w:World,a:Animal,before:number,dt:number){
   const age=w.time-a.stumbleAt
   const moving=Math.abs(a.stride-before)>=.00014&&a.walk>=.1
-  if(!moving&&age>.79)return
+  const warning=w.time-a.displayAt
+  if(!moving&&age>.79&&warning>footfall+dt)return
   const forward=a.stride>before
   const tracks=gaitTracks(a.kind)
   for(let i=0;i<tracks.length*2;i++) {
@@ -390,7 +392,11 @@ function emitSteps(w:World,a:Animal,before:number,dt:number){
     // side. This should still leave a print during a standing pivot.
     const catchAt=(i>=2||tracks.length===1)?(side===a.stumbleSide?.284:.655):.411
     const stumble=age>=catchAt&&age-dt<catchAt&&(i>=2||tracks.length===1||side===a.stumbleSide)
-    if(!stumble&&(!moving||Math.floor(before-offset)===Math.floor(a.stride-offset)))continue
+    // The displaying adult lifts its left forefoot as it turns. Replace
+    // that foot's gait event, even when pivoting through a stance change.
+    const lifted=i===2&&warning>.183&&warning<footfall+.17
+    const stamp=lifted&&warning>=footfall&&warning-dt<footfall
+    if(!stamp&&!stumble&&(lifted||!moving||Math.floor(before-offset)===Math.floor(a.stride-offset)))continue
     if(w.time-a.lastPlants[i]<.18)continue
     a.lastPlants[i]=w.time
     const pt=padPosition(a,track,side,forward)
@@ -399,7 +405,7 @@ function emitSteps(w:World,a:Animal,before:number,dt:number){
     const depth=surface(pt.x,pt.z,w.time,w.weather.flood)-pt.y
     const material=depth>0?'water':pt.y>floor+.073?'wood':pt.y<1.28?'mud':pt.y>8?'stone':'leaf'
     const tender=side===a.woundSide?1-.37*smooth(.072,.68,a.wound):1
-    const load=stumble?(side===a.stumbleSide?1.49:.761):(.21+.79*smooth(.1,6,a.motion))*tender
+    const load=stamp?1.26:stumble?(side===a.stumbleSide?1.49:.761):(.21+.79*smooth(.1,6,a.motion))*tender
     const strength=clamp(load*Math.pow(a.mass/5000,.32),.077,1.58)
     w.events.push({time:w.time,source:a.id,type:'step',...pt,material,
       side,foot:i,yaw:a.yaw,length:track.length*a.size,strength})

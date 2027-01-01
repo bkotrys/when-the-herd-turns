@@ -203,6 +203,11 @@ export class World {
     if(!to?.alive)return false
     if(!this.observer&&this.player!==id)this.release()
     this.player=id
+    to.rescue=null
+    if(this.time-to.displayAt<.834){
+      to.unplantAt=this.time
+      to.displayAt=-1e4
+    }
     this.observer=false
     this.lostAt=-1
     this.lastSelection=null
@@ -241,6 +246,9 @@ export class World {
         a.alert=0
         a.alarmAt=-100
         a.warning=null
+        a.rescue=null
+        a.heldOffUntil=-1e4
+        a.displayAt=-1e4
         a.interest=-1
         a.seenAt=-1e4
         a.thinkAt=0

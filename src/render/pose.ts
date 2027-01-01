@@ -11,6 +11,7 @@ import { prepareMuscles, loadMuscles } from './muscle.ts'
 import { Skin } from './hide.ts'
 import { locate, posedPoint, type Anchor } from './impact.ts'
 import { favor } from '../sim/condition.ts'
+import { display } from '../sim/rescue.ts'
 import { strikePoint } from '../sim/anatomy.ts'
 import { dipWeight } from '../sim/fishing.ts'
 import { fishPose, paddle, snapWeight } from './swim.ts'
@@ -411,6 +412,8 @@ export class Rig {
     const action=label&&this.bank.get(label)
     const stopped=a.action==='bite'&&a.hit&&!a.goal
     const reaction=Math.max(0,time-a.woundAt)
+    const warning=time-a.displayAt
+    const show=a.alive&&warning<.834?display(warning):0
     const recoil=stopped?1-smooth(.014,.361,reaction):1
     // An interrupted lunge has some follow-through, but the jaws do
     // not keep animating the second half of a bite into the retreat.
@@ -568,6 +571,31 @@ export class Rig {
         skull.rotateX(-.36*tension)
         if(a.action==='charge')skull.rotateY(.037*tension*smooth(.031,.29,a.elapsed))
       }
+      if(a.kind==='trike'&&time-a.answerAt<1.24&&a.action==='none'){
+        const age=time-a.answerAt
+        const lift=smooth(.007,.187,age)*(1-smooth(.71,1.204,age))
+        const answer=lift*(.41+.59*Math.sin(13.71*age-.242)**2)
+        jaw.rotateX(.337*answer)
+        neck.rotateX(-.087*lift)
+        skull.rotateX(-.131*answer)
+      }
+      if(show>0){
+        const shake=Math.sin((warning-.062)*12.76)
+        const chest=this.bones.get('Chest')!
+        chest.rotateX(-.082*show)
+        chest.rotateZ(.047*show)
+        neck.rotateX(-.133*show)
+        neck.rotateY(.109*show*shake)
+        skull.rotateX(-.213*show)
+        skull.rotateZ(.162*show*shake)
+        jaw.rotateX(.49*show)
+      }
+      if(a.challenge!==null){
+        const turn=clamp(a.challenge,-1.62,1.62)*smooth(0,.251,t)*(1-smooth(.49,.974,t))
+        this.bones.get('Chest')!.rotateY(turn*.113)
+        neck.rotateY(turn*.327)
+        skull.rotateY(turn*.165)
+      }
     }
     if(a.kind==='ptera')trim(a,time,this.root,this.bones,this.wings,flying)
     if(a.woundAt>0&&reaction<.78)recoilFromHit(a,this.bones,reaction)
@@ -575,7 +603,7 @@ export class Rig {
     if(a.alive&&time-a.stumbleAt<1.28)stumble(a,this.bones,time-a.stumbleAt)
     if(this.released){
       const from=this.released
-      const fade=1-smooth(0,a.fighting?.17:a.alive?.261:.142,time-from.at)
+      const fade=1-smooth(0,a.challenge!==null?.432:a.fighting?.17:a.alive?.261:.142,time-from.at)
       if(fade>0){
         this.bones.get('Hips')!.position.lerp(from.hip,fade)
         for(let j=0;j<this.list.length;j++)this.list[j].quaternion.slerp(from.rotations[j],fade)
@@ -595,7 +623,7 @@ export class Rig {
         const p=strikePoint(a)
         const aim=a.action==='charge'?1-smooth(.911,1,t):smooth(0,.29,a.elapsed)
         desired.set(p.x-a.vector.x*delay,p.y-a.vertical*delay,p.z-a.vector.z*delay)
-        reach(this.horns,desired,this.chain,aim,.102,5)
+        reach(this.horns,desired,this.chain,aim*(1-show),.102,5)
       }
       if(this.bill&&a.kind==='spino'&&a.goal&&snapWeight(a)>0){
         tempV.setFromMatrixPosition(this.bones.get('Jaw_End')!.matrixWorld)
@@ -648,7 +676,7 @@ export class Rig {
         reach(this.bones.get('Jaw_End')!,desired,this.chain,reachWeight,.088,short?16:7)
       }
       const grounded=!air||a.action==='takeoff'&&t<.29||a.action==='land'&&t>.728
-      if(grounded&&!a.falling&&a.swim<.7&&a.action!=='pounce')this.feet.solve(this.root,phase,a.walk,dt)
+      if(grounded&&!a.falling&&a.swim<.7&&a.action!=='pounce')this.feet.solve(this.root,phase,a.walk,dt,warning)
       else this.feet.reset()
     }
     this.skin.impacts.update(this.meshes,a,time)

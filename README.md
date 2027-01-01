@@ -34,6 +34,8 @@ The row at the bottom changes with your surroundings. **E** appears when you can
 
 Each bite deals damage once. Pulling drains stamina. Turning the wrong way, hitting a tree or taking a horn strike can break the grip. Release the attack at any time to let go.
 
+**Watch the other adults.** A wounded Triceratops can draw a nearby herd member into the fight. Listen for a short bellow and look for a raised frill and a stamping forefoot. When **Warn off** appears, press **R** to release your bite and roar toward the guard. This costs stamina and gives the prey time to recover. Once the guard starts charging, the roar is too late. You can also use **Q** to take over the wounded animal and fight back.
+
 If you wait, the animals will start crossing on their own. Follow the river upstream to a rocky crossing and waterfall or downstream to the lagoon.
 
 ## Controls

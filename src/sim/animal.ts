@@ -29,6 +29,14 @@ export interface Grip {
   vx:number
   vz:number
 }
+
+export interface Rescue extends XZ {
+  ally:number
+  danger:number
+  heardAt:number
+  warningAt:number
+  committedAt:number
+}
 export interface Signal extends Aim {
   type:'step'|'call'|'eat'|'drink'|'hit'|'death'|'collapse'|'lunge'|'alarm'|'splash'|'rustle'|'wing'|'thunder'|'twig'|'sniff'|'fish'|'rise'|'breath'|'drip'|'stroke'
   source:number
@@ -42,6 +50,7 @@ export interface Signal extends Aim {
   material?:'mud'|'water'|'stone'|'leaf'|'wood'
   injury?:Injury
   attacker?:number
+  replyTo?:number
 }
 export type Control = {
   thrust:number
@@ -159,6 +168,7 @@ export class Animal implements Aim {
   queued=false
   unplantAt=-1e4
   called=0
+  challenge:number|null=null
   hit=false
   strength=0
   dip=0
@@ -225,7 +235,11 @@ export class Animal implements Aim {
   answered=false
   followUntil=-1
   alarmAt=-100
+  answerAt=-1e4
   warning:XZ|null=null
+  rescue:Rescue|null=null
+  displayAt=-1e4
+  heldOffUntil=-1e4
   crossing:XZ|null=null
   keepingUp=false
   escortSide=1
@@ -294,6 +308,7 @@ export class Animal implements Aim {
     this.scoop=0
     this.hit=false
     this.goal=null
+    this.challenge=null
     this.contacted=false
     this.dip=0
     this.biteSide=0

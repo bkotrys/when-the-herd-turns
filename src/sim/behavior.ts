@@ -2,6 +2,7 @@ import { answer, crossing, front, receiveWarning, regroup, seek, separated, shie
 import { armoured } from './tails.ts'
 import { riverHunter } from './shore.ts'
 import { investigate } from './tracking.ts'
+import { intervene } from './rescue.ts'
 import { steer } from './steer.ts'
 import { clearance, flight } from './soar.ts'
 import { angle, bearing, clamp, distance, hash, mix, smooth, TAU } from '../math.ts'
@@ -240,7 +241,8 @@ function herd(w:World,a:Animal) {
     const d=distance(a,other)
     if(d>39||d>danger||!perceived(w,a,other,d))continue
     const attention=smooth(10,4,d)+other.noise*1.1 + (other.exposed>0?.76:0)
-    if(d>(other.exposed>0?12.5:9.2)&&attention<.48&&other.action!=='call'&&(w.time<a.alarmAt||w.time-a.alarmAt>2.44))continue
+    const called=a.rescue&&a.rescue.heardAt<=w.time&&a.rescue.danger===other.id
+    if(!called&&d>(other.exposed>0?12.5:9.2)&&attention<.48&&other.action!=='call'&&(w.time<a.alarmAt||w.time-a.alarmAt>2.44))continue
     threat=other
     danger=d
   }
@@ -250,6 +252,18 @@ function herd(w:World,a:Animal) {
     a.alert=1
   }
   const alert=a.alert>.22&&w.time-a.seenAt<6&&!w.peaceful
+  if(a.rescue){
+    const ally=w.animals[a.rescue.ally]
+    const help=intervene(w,a,threat,!!threat&&visible(w,a,threat),!!ally&&visible(w,a,ally))
+    if(help==='brace')startAttack(w,a,true)
+    if(help==='charge')releaseCharge(w,a)
+    if(help)return
+  }
+  if(alert&&w.time<a.heldOffUntil){
+    a.behavior='shield'
+    seek(a,a.memory,distance(a,a.memory)<13?-1.35:0)
+    return
+  }
   if(answer(w,a,alert))return
   if(alert) {
     const d=distance(a,a.memory)

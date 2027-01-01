@@ -1,5 +1,6 @@
 import type {World} from '../sim/world.ts'
 import {canQueue} from '../sim/actions.ts'
+import {canWarnOff,challenger} from '../sim/rescue.ts'
 import {mealInReach} from '../sim/feeding.ts'
 import {shoalBelow} from '../sim/shore.ts'
 import {angle,bearing,distance} from '../math.ts'
@@ -88,10 +89,14 @@ export function quickControls(w:World,follow:boolean):Binding[] {
   if(a.kind==='ptera'&&a.air){
     return [move,['Space','Climb'],['C','Descend'],actionHint(w),select]
   }
+  const guard=challenger(w,a)
+  const bluff:Binding|undefined=guard&&canWarnOff(w,a,guard)?['R','Warn off']:undefined
   if(a.grip){
     const turn=a.grip.turn
     const twist:Binding=turn?[turn>0?'A':'D','Twist']:['AD','Turn']
-    return [['S','Pull back'],twist,['B','Release'],select]
+    const pulling:Binding[]=[['S','Pull back'],twist,['B','Release']]
+    if(bluff)pulling.push(bluff)
+    return [...pulling,select]
   }
   if(a.action==='brace'&&a.heldGuard&&!a.hit){
     return [['AD',a.kind==='trike'?'Aim horns':'Turn'],camera,actionHint(w),select]
@@ -105,7 +110,7 @@ export function quickControls(w:World,follow:boolean):Binding[] {
     if(hunt==='grip')action=['B','Hold to grip']
     if(hunt==='bite')action=['B','Bite now']
   }
-  return [move,camera,pace,action,select]
+  return [move,camera,bluff??pace,action,select]
 }
 
 const advice={
@@ -125,7 +130,10 @@ export function guidance(w:World,follow:boolean){
   if(w.observer)return follow?'Press O to take control of this animal or V to return to free flight.':
     'Hold Q, center an animal in your view and release to take control.'
   if(w.peaceful)return 'Attacks are off. Press P to restore hunting and defensive strikes.'
-  const grip=w.playerAnimal.grip
+  const a=w.playerAnimal
+  const guard=challenger(w,a)
+  if(guard&&canWarnOff(w,a,guard))return 'Another adult is lowering its horns. Press R to let go and roar before it charges, or risk a hit and keep attacking.'
+  const grip=a.grip
   if(grip?.turn)return 'Hold B and pull back with S. Hold '+(grip.turn>0?'A':'D')+' as you pull to make the shoulder buckle. Turning the other way can break your grip.'
   if(grip)return 'Keep holding B. Back up with S to pull. Release B to let go before you tire.'
   const opportunity=approach(w)

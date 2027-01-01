@@ -47,6 +47,7 @@ node tools/benchmark.mjs route
 | --- | --- |
 | `quiet`, `defend` | Stalking leaves the family watchful. A rush makes the calf flee. Q transfers control to the adult. The horns stop the bite and the wounded rex remains available after flight |
 | `grip` | A held bite and a backward step move the prey. Switching releases the hold and the adult can land a horn counter |
+| `aid`, `bluff` | A nearby defender warns the hunter. Holding on draws a horn strike. An early roar releases the bite and drives the guard back |
 | `hunt` | Turning while pulling trips the shoulder. A second bite lands, the body displaces water and eating reduces the food supply |
 | `miss`, `meal` | A miss causes no injury. A successful flank attack provides a meal |
 | `loss`, `peace` | Survival transfers control after death. Peaceful mode protects the prey during a chase |
@@ -76,10 +77,12 @@ With the production server on port 4192, run each take separately.
 MBPS=18 node tools/showcase.mjs ford --short
 MBPS=18 node tools/showcase.mjs valley
 MBPS=22 node tools/hunt.mjs counter --duel --record
+MBPS=22 node tools/hunt.mjs rescue --aid --record
+MBPS=22 node tools/hunt.mjs bellow --bluff --record
 MBPS=22 node tools/hunt.mjs pull --record
 ```
 
-The recorder saves the live WebGL canvas and stereo game mix to `captures/` using the browser's MP4 or WebM encoder. It leaves the microphone off. The HTML controls, Q indicator and H guide appear in the game but are outside the canvas stream. Remove `--record` from the last two commands to inspect individual screenshots with the controls. The exact timing of the inputs can change the animals’ responses.
+The recorder saves the live WebGL canvas and stereo game mix to `captures/` using the browser's MP4 or WebM encoder. It leaves the microphone off. The HTML controls, Q indicator and H guide appear in the game but are outside the canvas stream. Remove `--record` from a `hunt.mjs` command to inspect individual screenshots with the controls. The exact timing of the inputs can change the animals’ responses.
 
 Choose a new filename for each take. The optional `--faststart` flag uses local `ffmpeg` or `FFMPEG_BIN` to move the MP4 index to the start of the file without re-encoding either stream.
 

@@ -28,7 +28,10 @@ type Voice={
   block:number
   check:number
 }
-type Source=Timbre|'calls'|'pressure'|'jaws'
+type Source=Timbre|'calls'|'pressure'|'jaws'|'herd'
+// Start on the rising breath. The nasal peak should coincide with
+// the crest of the display, before the lifted forefoot hits the river.
+const challenges=[[.229,.874],[1.527,.988],[2.93,1.01]]
 // Sample starts and lengths in the contact recording. There is a little
 // silence ahead of each transient to leave room for the gain envelope.
 const contact={
@@ -153,7 +156,7 @@ export class ValleyAudio {
       this.far.connect(delay).connect(tone).connect(stereo).connect(gain).connect(this.bus)
     }
     this.mute(this.muted)
-    for(const key of ['forest','shallows','calls','pressure','jaws'] as const)this.load(c,key)
+    for(const key of ['forest','shallows','calls','pressure','jaws','herd'] as const)this.load(c,key)
     void c.resume()
   }
 
@@ -276,7 +279,7 @@ export class ValleyAudio {
     const d=this.ear.distanceTo(look.set(at.x,at.y,at.z))
     if(d>range*3.65+3)return
     const c=this.ctx
-    const recorded=name==='pressure'||name==='calls'||name==='jaws'
+    const recorded=name==='pressure'||name==='calls'||name==='jaws'||name==='herd'
     if(recorded&&!this.sounds.has(name))return
     const priority=recorded||name==='hit'||name==='bite'?2.9:carrier?1.48:1
     const loudness=priority*gain/(1+(d/range)**1.92)
@@ -334,9 +337,9 @@ export class ValleyAudio {
     const speed=clamp((3370/a.mass)**.113,.7,1.75)
     const power=e.strength*(my?1.09:1)
     const range=(my?15:7.8)*(.44+.6*small)
-    if(e.type==='hit'||e.type==='lunge'||e.type==='call'){
+    if(e.type==='hit'||e.type==='lunge'||e.type==='call'||e.type==='alarm'&&e.attacker!==undefined){
       const close=1-smooth(5,19,Math.hypot(this.ear.x-e.x,this.ear.y-e.y,this.ear.z-e.z))
-      this.attention=Math.max(this.attention,close*(e.type==='hit'?1:e.type==='lunge'?.81:.59))
+      this.attention=Math.max(this.attention,close*(e.type==='hit'||e.type==='alarm'?1:e.type==='lunge'?.81:.59))
     }
     switch(e.type){
       case 'collapse':{
@@ -365,6 +368,24 @@ export class ValleyAudio {
         break
       }
       case 'call':case 'alarm':case 'death':case 'lunge':{
+        if(a.kind==='trike'&&this.sounds.has('herd')&&(e.type==='call'||e.type==='alarm')){
+          const pitch=(.91+a.hue*.144)/Math.sqrt(a.size)*(a.calf?.739:1)
+          if(e.attacker!==undefined){
+            const [start,len]=challenges[(a.id+Math.floor(w.time*.37))%3]
+            this.play(w,'herd',e,.545,pitch,37,0,a,start,len)
+            this.play(w,'breath',e,.17,pitch*.869,17,.178,a)
+          }else if(a.calf){
+            const safe=e.replyTo!==undefined
+            this.play(w,'herd',e,safe?.299:.382,pitch,safe?36:31,0,a,safe?5.75:6.875,safe?1.035:1.336)
+          }else if(e.type==='call'){
+            this.play(w,'herd',e,.464,pitch*.923,43,0,a,8.25,2.172)
+            this.play(w,'breath',e,.207,pitch*.9,21,.14,a)
+          }else{
+            const reply=e.replyTo!==undefined
+            this.play(w,'herd',e,reply?.413:.395,pitch,reply?32:21,0,a,reply?4.5:4,reply?1.19:.421)
+          }
+          break
+        }
         if(e.type==='lunge'&&this.sounds.has('pressure')&&(a.kind==='rex'||a.kind==='trike')){
           if(a.kind==='rex')this.effort(w,a,e,'inhale',.53,.931)
           else this.effort(w,a,e,'push',.307,.74)

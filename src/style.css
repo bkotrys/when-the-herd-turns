@@ -122,6 +122,7 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
   transform-origin: left; transform: scaleX(var(--twist,0));
 }
 .quick-key[data-bind="B"]::after { transform: scaleX(var(--charge,var(--readiness,0))) }
+.quick-key[data-bind="B"] + .quick-key[data-bind="R"] { color: #ffda92 }
 .quick-key span:last-child { margin-left: .44em }
 .shortcuts kbd {
   display: inline-grid; place-items: center; height: 1.86em; min-width: 1.86em; padding: 0 .4em;
@@ -150,9 +151,14 @@ body { margin: 0; overflow: hidden; background: #191f1c; color: #f5f3e7; font: 1
 @media (max-width: 497px) {
   .quick-key[data-bind="WASD"] { display: none }
   .quick-key[data-bind="C"] { display: none }
+  .quick-key[data-bind="R"] + .quick-key[data-bind="Q"] { display: none }
 }
 @media (max-width: 367px) {
   .quick-key[data-bind="Q"]:not(:only-child) { display:none }
+}
+@media (max-width: 387px) {
+  .shortcuts { --gap: 8px }
+  .quick-key[data-bind="B"]:has(+ [data-bind="R"]) span { display:none }
 }
 @media (max-height: 695px) {
   .guide { font-size: clamp(11px,1.79vh,12.4px); padding: 12px 16px }

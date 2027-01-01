@@ -117,9 +117,63 @@ async function flank({k,look,now,read,at},mode){
   }
 }
 
+// Repeat the same tackle twice. Wait for the horn threat once, answer
+// the warning the second time. Neither route asks the UI for hidden state.
+async function intervention({k,look,read,at,now,page},roar){
+  await look(-74)
+  await k.down('Shift')
+  await k.down('w')
+  const start=await now(),strip=page.locator('.quick-keys')
+  await at(start+188)
+  await k.down('b')
+  await at(start+237)
+  await k.up('w')
+  await k.up('Shift')
+  await k.down('s')
+  await at(start+274)
+  const pull=await read()
+  assert.equal(self(pull).gripping,4)
+  const warning=events(pull,3,'alarm').filter(e=>e.attacker===0)
+  assert.equal(warning.length,1)
+  assert.match(await strip.innerText(),/Warn off/)
+  assert.ok(await strip.locator('[data-bind="B"]').isVisible())
+  if(roar)await k.press('r')
+  await at(start+352)
+  await k.up('s')
+  const launch=await read()
+  await at(start+370)
+  await k.up('b')
+  await at(start+455)
+  const end=await read()
+  assert.doesNotMatch(await strip.innerText(),/Warn off/)
+  assert.equal(aim(end,4).health,aim(pull,4).health)
+  if(roar){
+    assert.equal(self(launch).gripping,null)
+    assert.equal(self(launch).action,'call')
+    assert.equal(self(end).health,1)
+    assert.equal(events(end,3,'lunge').length,0)
+    one(end,0,'call')
+    assert.ok(dist(aim(end,3),aim(pull,3))>1.3)
+  }else{
+    // A slip changes the time to launch. Require the whole chain of
+    // evidence even when a short charge ends between two snapshots.
+    one(end,3,'lunge')
+    one(end,0,'hit')
+    const horn=events(end,0,'hit')[0],charge=events(end,3,'lunge')[0]
+    assert.ok(charge.time-warning[0].time>1&&horn.time>charge.time)
+    assert.equal(horn.attacker,3)
+    assert.equal(horn.injury,'horn')
+    assert.equal(self(end).scars,1)
+    assert.ok(self(end).health<.85)
+  }
+  console.log('intervention',roar,aim(launch,3).action,dist(aim(end,3),aim(pull,3)),self(end).health)
+}
+
 const cases={
   quiet:r=>approach(r,true),
   defend:r=>approach(r),
+  aid:r=>intervention(r,false),
+  bluff:r=>intervention(r,true),
   hunt:async({k,look,read,at,now,page})=>{
     await look(-74)
     await k.down('Shift')

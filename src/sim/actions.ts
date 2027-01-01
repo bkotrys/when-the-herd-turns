@@ -1,5 +1,6 @@
 import type { World } from './world.ts'
 import { rally, trumpet } from './family.ts'
+import { answerRoar, canWarnOff, challenger, distress } from './rescue.ts'
 import { diveDuration, fish, swallow } from './fishing.ts'
 import { Animal, type Aim, type Control, type Injury } from './animal.ts'
 import { angle, approach, bearing, clamp, distance, mix, smooth } from '../math.ts'
@@ -138,7 +139,18 @@ export function controls(w:World,a:Animal,c:Control,dt=1/60){
   a.heldGuard=c.primary&&a.action==='brace'
   if(c.release&&a.action==='brace')releaseCharge(w,a)
   if(c.use&&!w.broods.tend(w,a))startEating(w,a)
-  if(c.call)call(a)
+  if(c.call){
+    const guard=challenger(w,a)
+    if(guard&&canWarnOff(w,a,guard)){
+      a.unplantAt=w.time
+      a.do('call',2.46)
+      a.challenge=angle(bearing(a,guard)-a.yaw)
+      a.called=a.duration+3.16
+      a.stamina=clamp(a.stamina-.139)
+      a.noise=1
+      a.exposed=3.68
+    }else call(a)
+  }
   if(c.climb>.15&&a.kind==='ptera'&&!a.air&&a.canAct){
     a.do('takeoff',1.3)
     a.stamina=clamp(a.stamina-.05)
@@ -159,6 +171,7 @@ export function fatal(w:World,a:Animal){
   a.yawRate=0
   a.vertical=Math.min(0,a.vertical)
   a.strainX=a.strainZ=0
+  a.rescue=null
   a.drive=0
   const amount=clamp(Math.round(a.mass/475),1,24)
   const meat=w.habitat.place('carrion',a.x,a.z,a.y+a.radius*.89,amount)
@@ -308,6 +321,7 @@ function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) 
   impact.attacker=attacker.id
   impact.yaw=bearing(victim,attacker)
   if(victim.vitality<=0)fatal(w,victim)
+  else if(type==='bite'&&severity>.347)distress(w,victim,attacker)
 }
 
 function strike(w:World,a:Animal,dt:number){
@@ -337,7 +351,7 @@ function strike(w:World,a:Animal,dt:number){
     a.action==='toss'?t>.268&&t<.47:
     a.action==='sweep'?(armoured(a)?t>=.3&&t<.72:t>.302&&t<.52):
     a.action==='pounce'?t>.45&&t<.84:false
-  if(!active)return
+  if(!active||a.kind==='trike'&&w.time-a.displayAt<.813)return
   if(a.action==='pounce')w.burrows.pin(w,a)
   if(a.hit)return
   const contact=contactFor(w,a)
@@ -348,7 +362,8 @@ function strike(w:World,a:Animal,dt:number){
   a.goal=point
   a.struckAt=w.time
   const facing= Math.abs(angle(bearing(other,a)-other.yaw))<.85
-  const guard=other.kind==='trike'&&facing&&(other.action==='brace'||other.action==='charge')
+  const guard=other.kind==='trike'&&facing&&w.time-other.displayAt>=.813&&
+    (other.action==='brace'||other.action==='charge')
   const hunkered=other.kind==='anky'&&other.action==='brace'?smooth(.06,.68,other.elapsed):0
   const damage=a.kind==='spino'?44:a.kind==='anky'?53+34*a.strength:a.kind==='stego'?82:a.kind==='rex'?57:a.kind==='raptor'?31:a.kind==='brachio'?63:
     a.action==='charge'?31+Math.min(1,Math.abs(a.speed)/6)*39:brace?22:39
@@ -442,9 +457,10 @@ export function advanceAction(w:World,a:Animal,dt:number) {
     w.emit(a,'wing',1)
   }
   if(a.action==='land'&&t>.71)a.air=false
-  if(a.action==='call'&&!a.hit&&t>(a.kind==='para'?.241:.16)){
+  if(a.action==='call'&&!a.hit&&t>(a.kind==='para'?.241:a.challenge!==null?.116:.16)){
     a.hit=true
     w.emit(a,'call',a.strength===1?1.38:a.strength<0?.65:1)
+    if(a.challenge!==null)answerRoar(w,a)
     if(a.strength>=0)rally(w,a)
   }
   if(a.eating)feed(w,a)
