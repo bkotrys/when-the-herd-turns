@@ -1,0 +1,148 @@
+import * as T from 'three'
+import {clamp,smooth} from '../math.ts'
+import type {Animal,Wound} from '../sim/animal.ts'
+
+const zero=new T.Vector3()
+const surface=new T.Triangle(),rest=new T.Triangle()
+const projected=new T.Vector3(),bary=new T.Vector3()
+const scratch=new T.Vector3()
+let positions=new Float32Array(0)
+
+// The same joint palette applies to all vertices on a mesh. Build it
+// directly from this tick's world matrices: the GPU bone texture can still
+// contain the preceding frame when a jaw makes contact.
+const palette:T.Matrix4[]=[]
+const model=new T.Matrix4(),posed=new T.Vector3()
+function samplePose(mesh:T.SkinnedMesh,center:T.Vector3){
+  const g=mesh.geometry,{bones,boneInverses}=mesh.skeleton
+  const bind=g.attributes.position
+  const indices=g.attributes.skinIndex,weights=g.attributes.skinWeight
+  const targets=g.morphAttributes.position,blend=mesh.morphTargetInfluences
+  model.multiplyMatrices(mesh.matrixWorld,mesh.bindMatrixInverse)
+  model.elements[12]-=center.x
+  model.elements[13]-=center.y
+  model.elements[14]-=center.z
+  for(let i=0;i<bones.length;i++){
+    const m=palette[i]??(palette[i]=new T.Matrix4())
+    m.multiplyMatrices(bones[i].matrixWorld,boneInverses[i]).multiply(mesh.bindMatrix)
+  }
+  if(positions.length<bind.count*3)positions=new Float32Array(bind.count*3)
+  for(let i=0;i<bind.count;i++){
+    let x=bind.getX(i),y=bind.getY(i),z=bind.getZ(i)
+    if(targets&&blend)for(let k=0;k<targets.length;k++){
+      if(blend[k]===0)continue
+      const t=targets[k]
+      x+=blend[k]*(t.getX(i)-(g.morphTargetsRelative?0:bind.getX(i)))
+      y+=blend[k]*(t.getY(i)-(g.morphTargetsRelative?0:bind.getY(i)))
+      z+=blend[k]*(t.getZ(i)-(g.morphTargetsRelative?0:bind.getZ(i)))
+    }
+    let X=0,Y=0,Z=0
+    for(let k=0;k<4;k++){
+      const weight=weights.getComponent(i,k)
+      if(!weight)continue
+      const m=palette[indices.getComponent(i,k)].elements
+      X+=(m[0]*x+m[4]*y+m[8]*z+m[12])*weight
+      Y+=(m[1]*x+m[5]*y+m[9]*z+m[13])*weight
+      Z+=(m[2]*x+m[6]*y+m[10]*z+m[14])*weight
+    }
+    posed.set(X,Y,Z).applyMatrix4(model).toArray(positions,i*3)
+  }
+}
+
+// One projection per impact, after this frame's joint constraints and
+// corrective shapes. All subsequent frames use only the rest-space anchor.
+function project(mesh:T.SkinnedMesh,center:T.Vector3,tear:T.Vector3,best:number,frame:Anchor){
+  const g=mesh.geometry,bind=g.attributes.position
+  const indices=g.index?.array
+  const count=bind.count
+  samplePose(mesh,center)
+  let distance=Math.sqrt(best)
+  const n=indices?indices.length:count
+  for(let i=0;i<n;i+=3){
+    const a=indices?indices[i]:i,b=indices?indices[i+1]:i+1,c=indices?indices[i+2]:i+2
+    const u=a*3,v=b*3,w=c*3
+    let j=0
+    for(;j<3;j++){
+      const x=positions[u+j],y=positions[v+j],z=positions[w+j]
+      if(x>distance&&y>distance&&z>distance||x< -distance&&y< -distance&&z< -distance)break
+    }
+    if(j!==3)continue
+    surface.a.fromArray(positions,u)
+    surface.b.fromArray(positions,v)
+    surface.c.fromArray(positions,w)
+    surface.closestPointToPoint(zero,projected)
+    const error=projected.lengthSq()
+    if(!(error<best)||!surface.getBarycoord(projected,bary))continue
+    rest.a.fromBufferAttribute(bind,a)
+    rest.b.fromBufferAttribute(bind,b)
+    rest.c.fromBufferAttribute(bind,c)
+    if(rest.getArea()<1e-10)continue
+    // Interpolate the original coordinates. The same point appears on
+    // neighbouring charts even where the UVs or bone groups are split.
+    frame.center.copy(rest.a).multiplyScalar(bary.x)
+      .addScaledVector(rest.b,bary.y).addScaledVector(rest.c,bary.z)
+    rest.getNormal(frame.normal)
+    surface.getBarycoord(scratch.addVectors(projected,tear),bary)
+    frame.tangent.copy(rest.a).multiplyScalar(bary.x)
+      .addScaledVector(rest.b,bary.y).addScaledVector(rest.c,bary.z)
+      .sub(frame.center)
+    if(frame.tangent.lengthSq()<.001){
+      frame.tangent.subVectors(rest.b,rest.a)
+    }
+    frame.tangent.normalize()
+    best=error
+    distance=Math.sqrt(best)
+  }
+  return best
+}
+
+export interface Anchor {
+  center:T.Vector3
+  normal:T.Vector3
+  tangent:T.Vector3
+}
+
+export function locate(meshes:Map<string,T.SkinnedMesh>,point:T.Vector3,tear:T.Vector3){
+  const anchor={center:new T.Vector3(),normal:new T.Vector3(),tangent:new T.Vector3()}
+  let best=Infinity
+  for(const name of ['Body','Head_1']){
+    const mesh=meshes.get(name)
+    if(mesh)best=project(mesh,point,tear,best,anchor)
+  }
+  return Number.isFinite(best)?anchor:null
+}
+
+const style={bite:0,horn:1,rake:2,bruise:3}
+const vector=()=>new T.Vector4(0,0,0,0)
+
+export class Impacts {
+  private anchors=new WeakMap<Wound,Anchor|null>()
+  readonly center=[vector(),vector(),vector()]
+  readonly normal=[vector(),vector(),vector()]
+  readonly tangent=[vector(),vector(),vector()]
+  readonly fresh=new T.Vector3()
+  update(meshes:Map<string,T.SkinnedMesh>,a:Animal,time:number){
+    for(let i=0;i<3;i++){
+      const cut=a.wounds[i]
+      this.center[i].w=0
+      if(!cut||!a.wound)continue
+      let anchor=this.anchors.get(cut)
+      const age=Math.max(0,time-cut.time)
+      if(anchor===undefined){
+        const {x,y,z}=age<.068?cut.point:a.at(cut.z,cut.y,cut.x)
+        const yaw=a.yaw+cut.angle
+        const reach=cut.type==='bite'?.86:cut.type==='rake'?1.26:.32
+        const tear=new T.Vector3(Math.sin(yaw)*reach,-1,Math.cos(yaw)*reach)
+        anchor=locate(meshes,new T.Vector3(x,y,z),tear)
+        this.anchors.set(cut,anchor)
+      }
+      if(!anchor)continue
+      const {center,normal,tangent}=anchor
+      const healing=clamp(a.wound*26)
+      this.center[i].set(center.x,center.y,center.z,1/cut.radius)
+      this.normal[i].set(normal.x,normal.y,normal.z,style[cut.type])
+      this.tangent[i].set(tangent.x,tangent.y,tangent.z,healing*(.75+.25*cut.severity))
+      this.fresh.setComponent(i,1-smooth(5,47,age))
+    }
+  }
+}

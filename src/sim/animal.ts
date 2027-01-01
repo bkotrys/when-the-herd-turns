@@ -5,6 +5,17 @@ import { traits,type Kind,type Species } from './species.ts'
 export type Behavior = 'travel'|'watch'|'feed'|'rest'|'defend'|'stalk'|'pursue'|'evade'|'drink'|'return'|'circle'|'search'|'shield'|'nest'|'shelter'|'migrate'|'dead'
 export type Action = 'none'|'bite'|'slash'|'pounce'|'brace'|'charge'|'toss'|'sweep'|'call'|'eat'|'drink'|'tend'|'takeoff'|'land'|'fish'|'die'
 export interface Aim extends XZ { y:number }
+export type Injury='bite'|'horn'|'rake'|'bruise'
+export interface Wound extends Aim {
+  type:Injury
+  time:number
+  // Radius in the animal's unscaled body frame. The direction is relative
+  // to the animal so a late-arriving render can still place the impact.
+  radius:number
+  angle:number
+  severity:number
+  point:Aim
+}
 export interface Signal extends Aim {
   type:'step'|'call'|'eat'|'drink'|'hit'|'death'|'lunge'|'alarm'|'splash'|'rustle'|'wing'|'thunder'|'twig'|'sniff'|'fish'|'rise'|'breath'|'drip'|'stroke'
   source:number
@@ -16,6 +27,7 @@ export interface Signal extends Aim {
   length?:number
   printedAt?:number
   material?:'mud'|'water'|'stone'|'leaf'
+  injury?:Injury
 }
 export type Control = {
   thrust:number
@@ -112,7 +124,7 @@ export class Animal implements Aim {
   pain=0
   woundSide=1
   woundAt=0
-  wounds:Aim[]=[]
+  wounds:Wound[]=[]
   deadSince=-1
   carcass=-1
   eaten=0

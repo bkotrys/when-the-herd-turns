@@ -152,7 +152,9 @@ export class World {
   }
   get playerAnimal(){ return this.animals[this.player] }
   emit(a:Animal,type:Signal['type'],strength:number,at:Aim=a){
-    this.events.push({time:this.time,source:a.id,type,strength,x:at.x,y:at.y,z:at.z})
+    const event:Signal={time:this.time,source:a.id,type,strength,x:at.x,y:at.y,z:at.z}
+    this.events.push(event)
+    return event
   }
   consume(){
     const events=this.events

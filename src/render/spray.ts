@@ -27,7 +27,8 @@ const vertexShader=skyParams+`
     float seed=matter.y;
     bool mist=kind>1.5&&kind<2.5;
     bool water=kind<.5;
-    bool leaf=kind>2.5;
+    bool leaf=kind>2.5&&kind<3.5;
+    bool fleck=kind>3.5;
     vec3 speed=velocitySize.xyz;
     vec3 p=positionTime.xyz+speed*t;
     float g=mist?.49:leaf?4.7:9.81;
@@ -49,9 +50,9 @@ const vertexShader=skyParams+`
     vec2 dir=normalize(move.xy+vec2(.0001));
     float size=velocitySize.w*(mist?.42+1.79*age:1.);
     float radius=max(size,min(.00104*abs(view.z),2.73*size));
-    float reach=water?min(.057,.0068*length(move.xy)):0.;
+    float reach=water||fleck?min(.057,.0068*length(move.xy)):0.;
     float spin=seed*21.+t*(4.+12.*seed);
-    if(!water)dir=vec2(sin(spin),cos(spin));
+    if(!water&&!fleck)dir=vec2(sin(spin),cos(spin));
     vec2 axis=vec2(dir.y,-dir.x);
     float taper=leaf?.31+.28*abs(cos(spin*1.6)):1.;
     view.xy+=axis*position.x*radius*taper+dir*position.y*(radius+reach);
@@ -61,6 +62,7 @@ const vertexShader=skyParams+`
     ambientSky=valleyLight(p);
     vec3 tint=skyTint(vec3(0.,1.,0.),ambientSky);
     hue=water?((horizon*.346+zenith*.53)*tint+direct*.234):
+      fleck?vec3(.243,.017,.007)*((.23+airClock.y*.54)*tint+.31*direct):
       leaf?vec3(.11,.15,.043)*((.11+airClock.y*.676)*tint+.33*direct):
       mist?(horizon*.61*tint+direct*.21):vec3(.146,.077,.037)*((.11+airClock.y*.55)*tint+.21*direct);
     float fade=smoothstep(.0,.053,age)*(1.-smoothstep(mist?.23:.67,1.,age))*min(1.,size/radius);
@@ -84,13 +86,14 @@ const fragmentShader=skyParams+probe+`
     vec3 normal=normalize(vec3(coord,sqrt(max(.0,1.-r)))*mat3(viewMatrix));
     vec3 bounce=indirectLight(bentSky(normal,ambientSky))*skyTint(normal,ambientSky);
     vec3 c=hue*(.83+.47*bounce);
-    if(kind<.5){
+    if(kind<.5||kind>3.5){
       float g=dot(coord-vec2(.17,.57),coord-vec2(.17,.57));
       float lens=exp(-19.*g);
       vec3 dir=reflect(vec3(.0,.0,-1.)*mat3(viewMatrix),normal);
       vec3 reflected=radiance(dir,.174)*skySpecular(dir,ambientSky,.174);
-      c=mix(c*(.77+.47*r),reflected,.074+.38*r*r);
-      c+=sunPower*cloud*lens*(.113+.721*seed);
+      float film=kind<.5?1.:.31;
+      c=mix(c*(.77+.47*r),reflected,(.074+.38*r*r)*film);
+      c+=sunPower*cloud*lens*(.113+.721*seed)*film;
       alpha*=1.-smoothstep(.42,.99,r);
     }else if(kind>1.5&&kind<2.5){
       float puff=texture2D(worldNoise,coord*.096+seed*1.8).g;
@@ -176,7 +179,23 @@ export class Spray {
     for(const e of events){
       if(Math.hypot(e.x-c.position.x,e.z-c.position.z)>54)continue
       const a=w.animals[e.source]
-      if(e.type==='rise'){
+      if(e.type==='hit'){
+        // A short scatter of moisture at the contact, carried by the
+        // relative motion of the two bodies. No lingering particle cloud.
+        const n=Math.ceil((e.injury==='bite'?16:10)*e.strength)
+        const scale=clamp(a.radius,.25,1.14)
+        for(let i=0;i<n;i++){
+          const theta=(e.yaw??0)+3.36*(u()-.5)
+          const v=(.92+u()*2.36)*Math.sqrt(scale)
+          const dx=Math.sin(theta),dz=Math.cos(theta)
+          const size=(.006+u()*.014)*scale
+          const wet=e.injury==='bruise'||i%3!==0
+          const life=.136+.211*u()
+          this.emit(e.x+.056*dx,e.y+.032*u(),e.z+.056*dz,e.time+.039*u(),
+            v*dx+a.vector.x*.38,(-.49+2.34*u())*scale,v*dz+a.vector.z*.38,
+            size,wet?0:4,wet?.73:.94,life)
+        }
+      }else if(e.type==='rise'){
         if(e.strength>.085)this.splash(e,surface(e.x,e.z,e.time,w.weather.flood),1.2)
       }else if(e.type==='stroke'){
         for(let i=0;i<e.strength*23;i++){

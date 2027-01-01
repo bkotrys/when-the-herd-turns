@@ -1,7 +1,7 @@
 import type { World } from './world.ts'
 import { rally, trumpet } from './family.ts'
 import { diveDuration, fish, swallow } from './fishing.ts'
-import { Animal, type Aim, type Control } from './animal.ts'
+import { Animal, type Aim, type Control, type Injury } from './animal.ts'
 import { angle, approach, bearing, clamp, distance, mix, smooth } from '../math.ts'
 import { body, strikePoint, tailPoint, type Volume } from './anatomy.ts'
 import { plunge, snap } from './shore.ts'
@@ -226,7 +226,15 @@ function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) 
   const dx=contact.x-victim.x,dz=contact.z-victim.z
   const localX=(dx*Math.cos(victim.yaw)-dz*Math.sin(victim.yaw))/victim.size
   victim.woundSide=localX>0?1:-1
-  victim.wounds.push({x:localX,y:(contact.y-victim.y)/victim.size,z:(dz*Math.cos(victim.yaw)+dx*Math.sin(victim.yaw))/victim.size})
+  const type:Injury=attacker.action==='bite'?'bite':attacker.kind==='trike'||attacker.kind==='stego'?'horn':
+    attacker.kind==='raptor'||attacker.action==='slash'?'rake':'bruise'
+  const severity=clamp(1.84*damage/(victim.species.health*victim.size**1.85),.18,1)
+  const span=type==='bite'?.843:type==='horn'?.713:type==='rake'?1.03:.904
+  const radius=Math.min(.91*victim.species.radius,span*attacker.radius*(.65+.35*severity)/victim.size)
+  victim.wounds.push({
+    x:localX,y:(contact.y-victim.y)/victim.size,z:(dz*Math.cos(victim.yaw)+dx*Math.sin(victim.yaw))/victim.size,
+    type,time:w.time,radius,angle:bearing(victim,attacker)-victim.yaw,severity,point:{...contact}
+  })
   if(victim.wounds.length>3)victim.wounds.shift()
   victim.alert=1
   if(victim.kind==='rex'&&(attacker.kind==='trike'||armoured(attacker))){
@@ -243,7 +251,9 @@ function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) 
   }
   victim.thinkAt=w.time
   if(victim.eating)victim.do('none',0)
-  w.emit(victim,'hit',.38+clamp(damage/66),contact)
+  const impact=w.emit(victim,'hit',.38+clamp(damage/66),contact)
+  impact.injury=type
+  impact.yaw=bearing(victim,attacker)
   if(victim.vitality<=0)fatal(w,victim)
 }
 

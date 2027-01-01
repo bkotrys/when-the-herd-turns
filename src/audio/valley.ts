@@ -296,10 +296,20 @@ export class ValleyAudio {
         if(e.type==='lunge')this.play(w,'breath',e,.15*small,speed*1.46,range,.03,a)
         break
       }
-      case 'hit':
-        this.play(w,'hit',e,.61*power,speed,21)
-        this.play(w,'bite',e,.35*power,speed*.89,17,.037)
+      case 'hit':{
+        const tooth=e.injury==='bite',horn=e.injury==='horn'
+        this.play(w,'hit',e,.56*power,speed*(horn?.81:1),21)
+        if(tooth)this.play(w,'bite',e,.44*power,speed*.87,17,.034)
+        if(horn)this.play(w,'twig',e,.272*power,speed*.817,19,.012)
+        if(e.injury==='rake')this.play(w,'rustle',e,.33*power,speed*.91,13,.017)
+        if(a.mass>1500)this.play(w,'pulse',e,.19*power,speed*.78,16,.028)
+        if(a.alive){
+          const [start,,rate,amp]=cries[a.kind]
+          this.play(w,'breath',e,.162*power,speed*1.53,12,.044,a)
+          this.play(w,'calls',e,amp*(.24+.29*power),rate*1.26/Math.sqrt(a.size),23,.087,a,start+.11,.394)
+        }
         break
+      }
       case 'eat':
         if(a.species.diet==='fish'){
           this.play(w,'gulp',e,.278,speed,13,0,a)

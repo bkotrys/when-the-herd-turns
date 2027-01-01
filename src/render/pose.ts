@@ -174,6 +174,39 @@ function reach(bone:T.Bone,target:T.Vector3,chain:T.Bone[],weight:number,limit:n
   }
 }
 
+// The rib cage yields first. The neck and jaw lag behind the impact,
+// then the head returns and the animal settles over the opposite foot.
+function recoilFromHit(a:Animal,bones:Map<string,T.Bone>,time:number){
+  const cut=a.wounds[a.wounds.length-1]
+  const injury=cut?.time===a.woundAt?cut:null
+  const side=a.woundSide
+  const strength=injury?.severity??.4
+  const load=(.61+.56*strength)*(a.action==='brace'?.62:1)
+  const front=injury?Math.cos(injury.angle):.3
+  const lateral=injury?Math.sin(injury.angle):0
+  const high=injury?clamp(injury.y/a.species.chest):.4
+  const punch=load*smooth(0,.094,time)*(1-smooth(.103,.367,time))
+  const lag=load*smooth(.023,.163,time)*(1-smooth(.173,.514,time))
+  const follow=load*smooth(.187,.363,time)*(1-smooth(.374,.736,time))
+  const toss=injury?.type==='horn'?1:.52
+  const hip=bones.get('Hips')!
+  hip.position.x-=a.species.radius*(.086*side+.067*lateral)*(punch-.36*follow)
+  hip.position.z-=a.species.radius*front*(.134*punch-.038*follow)
+  hip.position.y+=a.species.radius*(.066*toss*punch-.141*lag+.046*follow)
+  const chest=bones.get('Chest')!
+  chest.rotateZ((punch-.39*follow)*(.123*side+.069*lateral))
+  chest.rotateX(-.062*toss*front*punch)
+  const neck=bones.get('Neck1')!
+  const long=a.kind==='brachio'?.36:1
+  neck.rotateX(long*(.093*follow-(.146+.104*toss)*lag))
+  neck.rotateY(-long*(.21*side+.154*lateral)*(lag-.29*follow))
+  const head=bones.get('Head')!
+  head.rotateZ(side*(.104+.122*high)*(lag-.33*follow))
+  head.rotateX((.12*high+.057)*(punch-lag))
+  const jaw=bones.get('Jaw')!
+  jaw.rotation.x+=Math.max(0,.365-jaw.rotation.x)*lag*.89
+}
+
 export class Rig {
   root:T.Group
   bones:Map<string,T.Bone>
@@ -395,11 +428,6 @@ export class Rig {
         chest.rotateZ(limp*a.woundSide*.084)
         skull.rotateX(limp*.051)
       }
-      const recoilPoint=smooth(0,.145,time-a.woundAt)*a.pain
-      chest.rotateZ(.116*recoilPoint*a.woundSide)
-      neck.rotateX(-.37*recoilPoint)
-      neck.rotateY(-.33*recoilPoint*a.woundSide)
-      jaw.rotateX(.25*recoilPoint)
       if(a.bornAt>=0){
         const youth=1-smooth(.146,.54,a.size)
         skull.scale.setScalar(1+youth*(a.kind==='trike'?.108:.242))
@@ -447,6 +475,7 @@ export class Rig {
       }
     }
     if(a.kind==='ptera')trim(a,time,this.root,this.bones,this.wings,flying)
+    if(a.woundAt>0&&reaction<.78)recoilFromHit(a,this.bones,reaction)
     if(a.kind==='rex'||a.kind==='raptor'||a.kind==='brachio'){
       this.face.morphTargetInfluences![1]=smooth(-.32,.30,this.bones.get('Jaw')!.rotation.x)
     }
@@ -513,6 +542,7 @@ export class Rig {
       if(grounded&&!a.falling&&a.swim<.7&&a.action!=='pounce')this.feet.solve(this.root,phase,a.walk,dt)
       else this.feet.reset()
     }
+    this.skin.impacts.update(this.meshes,a,time)
   }
   eye(target:T.Vector3) {
     return target.copy(this.socket).applyMatrix4(this.bones.get('Head')!.matrixWorld)

@@ -5,7 +5,7 @@ import {scaleRelief,skinTexels} from '../src/render/grain.ts'
 test('scale slopes agree with the periodic height and retain variance in the mip chain',()=>{
   const tile=scaleRelief(),side=skinTexels,n=side*side
   assert.equal(tile,scaleRelief())
-  assert.equal(tile.image.depth,3)
+  assert.equal(tile.image.depth,4)
   assert.ok(tile.generateMipmaps)
   const data=tile.image.data!
   const sample=(x:number,y:number)=>{

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { clamp, hash, mix, smooth } from '../math.ts'
+import {scarMap} from './scar-map.ts'
 
 export const skinTexels=384
 
@@ -53,7 +54,7 @@ let hide:T.DataArrayTexture|undefined
 export function scaleRelief(){
   if(hide)return hide
   const side=skinTexels,cells=22
-  const data=new Uint8Array(side*side*4*3)
+  const data=new Uint8Array(side*side*4*4)
   const field=(x:number,y:number,n:number,s:number)=>{
     const i=Math.floor(x*n),j=Math.floor(y*n),ii=(i+1)%n,jj=(j+1)%n
     const u=smooth(0,1,x*n-i),v=smooth(0,1,y*n-j)
@@ -88,8 +89,9 @@ export function scaleRelief(){
     data[i*4+3]=Math.round(255*clamp(.5+(flecks-.5)*1.31))
   }
   scales(data,side)
-  droplets(data,side)
-  hide=new T.DataArrayTexture(data,side,side,3)
+  droplets(data.subarray(0,12*side*side),side)
+  scarMap(data.subarray(12*side*side),side)
+  hide=new T.DataArrayTexture(data,side,side,4)
   hide.wrapS=hide.wrapT=T.RepeatWrapping
   hide.magFilter=T.LinearFilter
   hide.minFilter=T.LinearMipmapLinearFilter

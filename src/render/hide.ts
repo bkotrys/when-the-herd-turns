@@ -7,6 +7,7 @@ import { film, folds } from './dermis.ts'
 import { scaleRelief,skinTexels } from './grain.ts'
 import { cavity, tissueVertex, transmitted } from './transmission.ts'
 import {patagium} from './patagium.ts'
+import {Impacts} from './impact.ts'
 
 const space=`
 varying vec3 vBind;
@@ -27,6 +28,9 @@ uniform vec4 jointFrame;
 uniform vec4 skinTime;
 uniform vec2 bankLight;
 uniform vec4 wound[3];
+uniform vec4 woundFacing[3];
+uniform vec4 woundAxis[3];
+uniform vec3 freshness;
 uniform vec2 remains;
 uniform float zone;
 vec4 sampleHide(vec3 p,vec3 w){
@@ -78,7 +82,6 @@ const colour=`
   float height=0.;
   float friction=0.;
   float densityFactor=1.;
-  float lesion=0.;
   float organic=1.;
   float stripe=sin(5.*p.z*unit+1.62*p.y*unit+grain*5.7+mark*17.2+cow.g*2.7);
   float patchwork=smoothstep(.06,.97,stripe)*smoothstep(.2,.76,grain);
@@ -308,14 +311,38 @@ const colour=`
   natural=mix(natural,vec3(.112,.075,.045)*(.4+cow.g),.61*dirt);
   natural*=1.-.23*clamp(wet,0.,1.);
   natural*=.713+.287*smoothstep(.045,.65,p.y/bodyY);
-  if(skinTime.w>0.){
+  if(skinTime.w>0.&&zone<1.5){
+    vec3 dpdx=dFdx(p),dpdy=dFdy(p);
+    vec3 surfaceN=normalize(vAxis);
     for(int i=0;i<3;i++){
-      vec3 delta=(p-wound[i].xyz)*vec3(1.2,1.73,2.63)*unit;
-      float cut=smoothstep(.015,.66,oval(delta*1.73))*(.36+.65*cow.r)*wound[i].w;
-      lesion=max(lesion,cut);
+      float inv=wound[i].w;
+      vec3 delta=(p-wound[i].xyz)*inv;
+      if(inv==0.||dot(delta,delta)>1.18)continue;
+      vec3 n=woundFacing[i].xyz;
+      vec3 v=woundAxis[i].xyz;
+      vec3 u=cross(v,n);
+      float facing=smoothstep(-.17,.37,dot(surfaceN,n));
+      float local=facing*(1.-smoothstep(.19,.51,abs(dot(n,delta))))*woundAxis[i].w;
+      vec2 uv=vec2(dot(delta,u),dot(delta,v));
+      uv+=vec2(cow.g-.5,crest.g-.5)*.064;
+      float id=woundFacing[i].w;
+      vec2 tile=vec2(mod(id,2.),floor(id*.5));
+      vec2 du=vec2(dot(dpdx,u),dot(dpdx,v))*(.25*inv);
+      vec2 dv=vec2(dot(dpdy,u),dot(dpdy,v))*(.25*inv);
+      vec4 cut=textureGrad(hideMap,vec3(tile*.5+.25+.25*clamp(uv,-.96,.96),3.),du,dv);
+      float fresh=freshness[i];
+      float openScale=1.-step(2.5,id)*.84;
+      float raw=clamp(cut.g*(1.71+.37*seam),0.,1.)*local*openScale;
+      float bruise=cut.r*local;
+      vec3 garnet=mix(vec3(.092,.029,.016),vec3(.397,.022,.009),fresh);
+      natural=mix(natural,natural*vec3(.53,.19,.23)+.143*garnet,bruise);
+      natural=mix(natural,garnet*(.8+.28*cow.g+.36*speck),raw);
+      natural=mix(natural,vec3(.051,.004,.002),cut.b*local*openScale*.93);
+      natural+=cut.a*local*vec3(.099,.034,.018);
+      height+=local*(cut.a*1.78-cut.b*3.93-cut.g*.946);
+      friction+=bruise*.055-raw*(.179+.239*fresh);
+      reliefMix*=1.-.81*raw;
     }
-    natural=mix(natural,vec3(.095,.014,.008)*(.31+crest.g),lesion);
-    friction-=lesion*.21;
   }
   if(remains.x>0.){
     float ribs=oval((p-vec3(.16,bodyY,.31))*unit*vec3(.45,1.08,.61));
@@ -442,7 +469,7 @@ export class Skin {
   surface=new T.Vector4()
   bankLight=new T.Vector2()
   remains=new T.Vector2()
-  marks=[new T.Vector4(),new T.Vector4(),new T.Vector4()]
+  readonly impacts=new Impacts()
   constructor(a:Animal,meshes:Map<string,T.SkinnedMesh>){
     const scale=({rex:1.04,trike:.81,raptor:4.7,brachio:.618,ptera:2.41,anky:.99,para:1.16,stego:.969,spino:.87})[a.kind]
     const s=meshes.get('Body')!.skeleton
@@ -470,7 +497,10 @@ export class Skin {
         shader.uniforms.skinTime={value:this.surface}
         shader.uniforms.bankLight={value:this.bankLight}
         shader.uniforms.remains={value:this.remains}
-        shader.uniforms.wound={value:this.marks}
+        shader.uniforms.wound={value:this.impacts.center}
+        shader.uniforms.woundFacing={value:this.impacts.normal}
+        shader.uniforms.woundAxis={value:this.impacts.tangent}
+        shader.uniforms.freshness={value:this.impacts.fresh}
         shader.uniforms.zone={value:zone}
         if(zone===3)shader.uniforms.wingMap={value:patagium()}
         const attribute=(zone===2?'':'attribute vec2 tissue;\n')+(zone<2?'attribute vec4 skinBase;\n':'')
@@ -570,10 +600,5 @@ export class Skin {
     this.surface.set(a.rain,a.waterLine,a.wet,a.wound)
     this.bankLight.set(daylight,1-smooth(-.32,.68,a.y-a.waterLine))
     if(!a.alive)this.remains.set(Math.min(1,a.elapsed/102),a.scavenged)
-    if(a.wound>0)for(let i=0;i<3;i++){
-      const cut=a.wounds[i]
-      if(cut)this.marks[i].set(cut.x,cut.y,cut.z,Math.min(1,a.wound*3))
-      else this.marks[i].w=0
-    }
   }
 }
