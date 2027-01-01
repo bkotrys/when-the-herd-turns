@@ -8,6 +8,15 @@ const one=(w,id,type)=>assert.equal(events(w,id,type).length,1,id+' '+type)
 const aim=(w,index)=>w.animals[index]
 const self=w=>w.animals[w.control]
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+async function meters(page){
+  const [values,expected]=await page.evaluate(()=>{
+    const w=window.valleySnapshot(),p=w.animals[w.subject]
+    const nodes=document.querySelectorAll('.vitals:not([hidden]) [role=meter]')
+    return [Array.from(nodes,m=>Number(m.getAttribute('aria-valuenow'))),
+      [p.health,p.stamina,1-p.hunger,1-p.thirst].map(v=>Math.round(v*100))]
+  })
+  assert.deepEqual(values,expected)
+}
 
 async function approach({read,at,k,page},quiet=false,hold=false){
   await at(60)
@@ -40,6 +49,7 @@ async function approach({read,at,k,page},quiet=false,hold=false){
   assert.ok(face.animals[0].z<w.animals[0].z-2.7)
   await at(301)
   const struck=await read()
+  await meters(page)
   const rex=struck.animals[0]
   assert.equal(struck.control,1)
   assert.equal(self(struck).health,1)
@@ -291,6 +301,8 @@ const cases={
     const fed=await read()
     one(fed,0,'eat')
     assert.ok(aim(fed,4).eaten>0&&self(fed).hunger<self(held).hunger)
+    assert.equal(aim(fed,4).portions,1)
+    await meters(page)
     await at(start+708)
     await k.down('Shift')
     await k.down('w')
@@ -381,7 +393,7 @@ const cases={
   meal:r=>flank(r,'meal'),
   loss:r=>flank(r,'loss'),
   peace:r=>flank(r,'peace'),
-  drink:async({k,read,wait})=>{
+  drink:async({k,read,wait,page})=>{
     await k.press('2')
     const before=await read()
     await wait(52)
@@ -390,6 +402,7 @@ const cases={
     const drank=await read()
     assert.equal(self(drank).action,'drink')
     assert.ok(self(drank).thirst<self(before).thirst)
+    await meters(page)
     one(drank,drank.subject,'drink')
   },
   wrong:async({k,read,wait})=>{

@@ -1,11 +1,12 @@
 import * as T from 'three'
+import {lossVertex,TissueLoss} from './tissue-loss.ts'
 import {smooth} from '../math.ts'
 import type {Animal,Wound} from '../sim/animal.ts'
 import type {Anchor} from './impact.ts'
 
 // Compact radial displacement in bind space. A cubic falloff goes to zero
 // with two continuous derivatives where it meets the undisturbed skin.
-const prelude=`
+const prelude=lossVertex+`
   #define SOFT_CONTACT
   uniform vec4 pressedAt;
   uniform vec3 travel;
@@ -24,6 +25,17 @@ const prelude=`
   }
 `
 const normal=`
+  vec3 lost=vec3(0.);
+  if(openCount>0){
+    mat3 J;
+    lost=hollow(pit,pull,J);
+    J+=mat3(1.);
+    mat3 cofactor=mat3(cross(J[1],J[2]),cross(J[2],J[0]),cross(J[0],J[1]));
+    objectNormal=cofactor*objectNormal;
+    #ifdef USE_TANGENT
+      objectTangent=J*objectTangent;
+    #endif
+  }
   if(pressedAt.w>0.){
     float f=pressureFalloff(pressedAt);
     vec3 gradient=-6.*pressedAt.w*(position-pressedAt.xyz)*(f*f);
@@ -43,6 +55,7 @@ const offset=new T.Vector3()
  * slower movement of the rib cage. The painted mark, shadows, jaw solver
  * and previous-frame velocity all use the same local displacement. */
 export class TissueLoad {
+  loss=new TissueLoss()
   pivot=new T.Vector4(0,0,0,0)
   displacement=new T.Vector3()
   lastPivot=new T.Vector4(0,0,0,0)
@@ -53,13 +66,15 @@ export class TissueLoad {
     this.depth.onBeforeCompile=shader=>this.patch(shader,true)
   }
   apply(mesh:T.SkinnedMesh){
+    this.loss.bind(mesh)
     const pressure=this
     mesh.customDepthMaterial=this.depth
     mesh.applyBoneTransform=function(index,out){
-      if(pressure.pivot.w){
+      if(pressure.pivot.w||pressure.loss.count.value){
         const p=mesh.geometry.attributes.position
-        const d=pressure.weight(p.getX(index),p.getY(index),p.getZ(index))
-        out.addScaledVector(pressure.displacement,d)
+        const x=p.getX(index),y=p.getY(index),z=p.getZ(index)
+        pressure.loss.deform(mesh,index,out,x,y,z)
+        out.addScaledVector(pressure.displacement,pressure.weight(x,y,z))
       }
       return T.SkinnedMesh.prototype.applyBoneTransform.call(mesh,index,out)
     }
@@ -71,6 +86,7 @@ export class TissueLoad {
     return f*f*f
   }
   patch(shader:T.WebGLProgramParametersWithUniforms,depth=false){
+    this.loss.apply(shader,depth)
     shader.uniforms.pressedAt={value:this.pivot}
     shader.uniforms.travel={value:this.displacement}
     if(!depth){
@@ -79,11 +95,13 @@ export class TissueLoad {
       shader.vertexShader=shader.vertexShader.replace('#include <skinnormal_vertex>',normal)
     }
     shader.vertexShader=prelude+shader.vertexShader.replace('#include <skinning_vertex>',`
-      transformed+=displacement(pressedAt,travel);
+      ${depth?'vec3 lost=vec3(0.);if(openCount>0){mat3 J;lost=hollow(pit,pull,J);}':''}
+      transformed+=displacement(pressedAt,travel)+lost;
       #include <skinning_vertex>
     `)
   }
   remember(){
+    this.loss.remember()
     this.lastPivot.copy(this.pivot)
     this.lastTravel.copy(this.displacement)
   }

@@ -298,6 +298,7 @@ export class Game {
         if(body?.root.visible&&body.lastUpdate===w.time)rig.pinMeal(body)
       }
     }
+    this.terrain.mouthfuls.update(this.bodies,w.time)
     this.lens.rigs=this.bodies
     this.lens.update(w,this.rigs[p.id]!,dt)
     coverAnimals(this.bodies,this.lens.camera.position)

@@ -3,6 +3,20 @@ import type {Kind} from './species.ts'
 import type {Volume} from './anatomy.ts'
 import {angle,clamp,smooth} from '../math.ts'
 
+// Vertical distance from the underside of the trunk to the lowest animated
+// point in the uncorrected final pose. In three rigs that point was the tail.
+export const restDepth={rex:.586,trike:.014,raptor:.204,brachio:.357,ptera:.165,anky:-.081,para:.148,stego:.624,spino:1.074}
+export function restIncline(a:Animal,elevation:(x:number,z:number)=>number){
+  const span=.84*a.radius
+  const sample=(d:number,s:number)=>{
+    const p=a.at(d/a.size,0,s/a.size)
+    return elevation(p.x,p.z)
+  }
+  const pitch=Math.atan2(sample(span,0)-sample(-span,0),2*span)
+  const roll=Math.atan2(sample(0,span)-sample(0,-span),2*span)
+  return {pitch:-clamp(pitch,-.62,.62),roll:clamp(roll,-.487,.487)}
+}
+
 // Positions across, up and along the animal at the end of its authored
 // fall, followed by the core radius. The neck rolls away from the hips.
 // Leave toes, feathers, the thin tail tip and horns free of solid volumes.
@@ -22,7 +36,11 @@ const resting:Record<Kind,Section[]>={
     [-.463,1.088,1.93,.992],[-.87,1.01,2.93,.722],[-1.46,.86,4.072,.637],[-1.24,.519,5.137,.421],
     [-1.22,1.46,.11,.866],[-2.331,1.31,.04,.624],[1.32,.81,.39,.721],[2.065,.81,.63,.617],
     [2.77,.77,1.257,.506],[1.23,.99,2.669,.537],[1.76,.947,3.11,.374]],
-  anky:[[-.144,.752,-1.44,.691],[-.224,.968,-.391,.966],[-.171,.923,.817,.942],[-.11,.7,1.87,.543]],
+  // The overturned clubtail is tall but narrow. Keep a gap between
+  // its four folded legs for a low head approaching the exposed side.
+  anky:[[-.18,.88,-1.51,.49],[-.24,.634,-.701,.56],[-.25,.78,.024,.604],[-.24,.623,.715,.56],[-.19,.87,1.43,.523],
+    [-.215,1.572,-.75,.544],[-.26,1.853,-.062,.608],[-.189,1.66,.711,.516],[-.11,.717,1.949,.45],
+    [.585,.468,-.799,.23],[.578,.424,.839,.23],[.589,1.63,-.69,.195],[.604,1.494,.863,.212]],
   para:[[-.246,.761,-1.88,.591],[-.278,.826,-.787,.803],[-.164,.902,.273,.886],[-.158,.851,1.314,.737],
     [-.569,.746,2.193,.54],[-1.04,.571,3.12,.484],[-1.67,1.112,2.44,.362],
     [.94,.64,-.51,.461],[1.811,.622,-.408,.493],[1.114,.758,1.156,.408],[1.926,.638,1.364,.426]],

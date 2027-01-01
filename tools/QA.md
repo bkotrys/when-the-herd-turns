@@ -65,9 +65,11 @@ node tools/benchmark.mjs route
 
 ```sh
 node --experimental-strip-types tools/gait.mjs
-node --experimental-strip-types tools/browse-mouth.mjs
 node --experimental-strip-types tools/ford-steps.mjs
 node --experimental-strip-types tools/eye-clearance.mjs
+node --experimental-strip-types tools/browse-mouth.mjs
+node --experimental-strip-types tools/art/flanks.mjs --check
+node --experimental-strip-types tools/carrion.mjs --sweep
 node --experimental-strip-types tools/pivots.mjs --sweep
 node --experimental-strip-types tools/framing.mjs --sweep
 ```
@@ -78,7 +80,9 @@ The browsing check follows a Brachiosaurus through 38 jaw poses. It projects the
 
 The framing sweep replays ten camera paths while the Triceratops calls the herd, turns and backs away from the rex. It tests lines of sight to the player’s head and other joints against the moving camera collision shapes. `body` counts frames in which at least four landmarks are hidden. `near` counts frames in which the nearest other animal comes within 1.38 metres of the lens. Review close contact in the recording as well, since these shapes only approximate the skin.
 
-The hunt regression in `tests/hunt.test.mts` checks the lower jaw against the wound on the posed animal. It also checks the distance to the nearest sampled rib vertex during three feeding strokes. The test verifies both the pressure and the release of the skin.
+The carrion sweep puts both scavengers at six distances and 16 angles around each fallen body at the ford and on two sloping banks. The collision solver runs before the reach test. At every reachable spot the jaws should follow a patch of skin as it deforms, both feet should remain planted during contact and exactly one serving should come away. The counts include stances that converge during collision handling.
+
+The hunt regression in `tests/hunt.test.mts` checks the lower jaw against the wound on the posed animal. It also checks the distance to the nearest sampled rib vertex during three feeding strokes. The test verifies both the pressure and the release of the skin. It checks progressive loss of volume, depletion after ten bites on one adult, protection of the frill and persistence when switching or looking away.
 
 To inspect the eye or horn sheath at full scale, use the turntable in a development build. The following views hold the framing on the head as the animal recoils or warns a predator.
 
@@ -104,10 +108,13 @@ MBPS=22 node tools/hunt.mjs bellow --bluff --record
 MBPS=22 node tools/hunt.mjs pursuit --scent --record
 MBPS=22 node tools/stand.mjs family --record
 MBPS=22 node tools/hunt.mjs pull --record
+MBPS=22 node tools/hunt.mjs feeding --feast --record
 MBPS=22 node tools/hunt.mjs pass --pass --record
 MBPS=22 node tools/bank.mjs stand --record
 MBPS=22 node tools/bank.mjs flee --escape --record
 ```
+
+In the feeding take, check the change in the flank after each of four pulls. The opening should remain visible to the second animal and persist through the switch back to the hunter.
 
 The recorder saves the live WebGL canvas and stereo game mix to `captures/` using the browser's MP4 or WebM encoder. It leaves the microphone off. The HTML controls, Q indicator and H guide appear in the game but are outside the canvas stream. Remove `--record` from a `hunt.mjs` command to inspect individual screenshots with the controls. The exact timing of the inputs can change the animals’ responses.
 

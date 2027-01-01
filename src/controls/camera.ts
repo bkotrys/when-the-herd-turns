@@ -92,6 +92,9 @@ export class CameraRig {
   private leftFlank=false
   private inBite=false
   watchMeal=0
+  private mealView=new CameraSpring()
+  private mealPoint=new T.Vector3()
+  private mealUntil=0
   private reading=0
   private neckRise=0
   private evidence=new T.Vector3()
@@ -232,6 +235,8 @@ export class CameraRig {
       this.reverseAngle.reset()
       this.leftFlank=this.inBite=false
       this.watchMeal=0
+      this.mealView.reset()
+      this.mealUntil=0
       this.reading=0
       this.neckRise=0
       this.loadUntil=0
@@ -353,7 +358,9 @@ export class CameraRig {
       // shoulder. Leave the steering bearing and deliberate orbit alone.
       let opponent=0,flight=0
       const snap=a.kind==='rex'&&a.action==='bite'
-      const flank=!this.reduced&&!w.observer&&w.time<this.loadUntil
+      if(a.kind==='rex'&&a.action==='eat')this.mealUntil=w.time+1.86
+      else if(Math.abs(a.speed)>.63||a.fighting||Math.abs(this.yaw)>.25)this.mealUntil=0
+      const flank=!this.reduced&&!w.observer&&w.time<Math.max(this.loadUntil,this.mealUntil)
       const opening=snap&&!this.inBite
       const lastFlank=this.leftFlank
       if(opening||!flank)this.leftFlank=false
@@ -644,6 +651,29 @@ export class CameraRig {
       if(a.air)pitch-=.139*dive+.122*a.focus
       else if(a.kind==='raptor')pitch-=.117*recompose*(1-profile)
       else pitch-=.128*graze*(1-profile)
+      // Keep the jaws and the receding flank in frame as a pair. This
+      // changes only the lens. A deliberate orbit, tracking shot or first
+      // person view stays under the player's control.
+      if(a.species.diet==='meat'){
+        const feeding=!this.reduced&&!w.observer&&a.action==='eat'&&a.goal&&
+          w.habitat.food[a.foodId]?.type==='carrion'
+        if(feeding)this.mealPoint.copy(a.goal!)
+        const lift=feeding?smooth(.69,.902,a.progress)+1-smooth(.03,.297,a.progress):1
+        const frame=this.mealView.approach(feeding?1-.248*lift:0,4.84,3.54,dt)*auto*
+          (1-smooth(1.09,1.56,zoom))*(1-smooth(.72,2.4,Math.abs(a.speed)))
+        if(frame>.001){
+          const aim=point.copy(this.mealPoint).sub(desired)
+          const look=Math.atan2(aim.y+(.648+1.43*lift)*a.radius,Math.hypot(aim.x,aim.z))
+          yaw+=clamp(angle(Math.atan2(aim.x,aim.z)-yaw),-.34,.34)*frame*.68
+          pitch+=clamp(look-pitch,-.418,.35)*frame*.626
+          fov-=frame*(a.kind==='rex'?12.74:8.42)*(1-.467*a.focus)
+          if(a.kind==='rex'){
+            const face=rig.eye(point).sub(desired)
+            const rise=Math.atan2(face.y+.424*f,Math.max(.63,face.x*Math.sin(yaw)+face.z*Math.cos(yaw)))
+            pitch+=auto*clamp(rise-pitch-(fov-9*a.focus)*Math.PI/404,0,.175)*smooth(0,.35,frame)
+          }
+        }
+      }
       if(a.kind==='brachio'){
         // At browsing height the arched neck is often higher than the
         // skull. Reserve room above both, easing back down after the bite.

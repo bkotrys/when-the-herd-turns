@@ -35,7 +35,7 @@ export function fieldNotes(game:Game){
         id:a.id,kind:a.kind,parent:a.parent,herd:a.herd,alive:a.alive,behavior:a.behavior,
         x:a.x,y:a.y,z:a.z,yaw:a.yaw,speed:a.speed,air:a.air,swim:a.swim,action:a.action,
         hit:a.hit,interest:a.interest,alert:a.alert,health:a.vitality,wound:a.wound,scars:a.wounds.length,bank:a.bank,
-        hunger:a.hunger,thirst:a.thirst,stamina:a.stamina,eaten:a.eaten,contacts:a.contacted,
+        hunger:a.hunger,thirst:a.thirst,stamina:a.stamina,eaten:a.eaten,portions:a.portions.length,contacts:a.contacted,
         meal:a.catchId,attack:a.fighting,travel:a.travel,gripping:a.grip?a.biteTarget:null,
         pull:a.grip?.pull??0,torque:a.grip?.torque??0,stumbleAt:a.stumbleAt,landed:a.landed,
         cooldown:a.cooldown,queued:a.queued

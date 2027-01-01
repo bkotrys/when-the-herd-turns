@@ -2,10 +2,8 @@ import * as T from 'three'
 import { clamp, smooth } from '../math.ts'
 import type { Animal } from '../sim/animal.ts'
 import { ground } from '../terrain.ts'
+import { restDepth, restIncline } from '../sim/fallen.ts'
 
-// Vertical distance from the underside of the trunk to the lowest animated
-// point in the uncorrected final pose. In three rigs that point was the tail.
-const depth={rex:.586,trike:.014,raptor:.204,brachio:.357,ptera:.165,anky:-.081,para:.148,stego:.624,spino:1.074}
 const cheek={rex:.936,trike:.856,raptor:.101,brachio:1.04,ptera:.298,anky:.489,para:.727,stego:.484,spino:.971}
 const p=new T.Vector3(),q=new T.Vector3(),axis=new T.Vector3()
 const delta=new T.Quaternion(),parent=new T.Quaternion()
@@ -28,21 +26,33 @@ function seat(joint:T.Bone,tip:T.Bone,radius:number,weight:number,elevation:type
 
 /** A slow last roll fits the torso to the slope. The distal neck and tail
  * then find the ground independently rather than propping up the body. */
-export function settle(root:T.Group,bones:Map<string,T.Bone>,a:Animal,elevation:typeof ground){
+export function settle(root:T.Group,bones:Map<string,T.Bone>,a:Animal,elevation:typeof ground,time:number){
   const k=smooth(.528,.792,a.progress)
   if(!k)return
-  const span=.84*a.radius
-  const sample=(d:number,s:number)=>{
-    const p=a.at(d/a.size,0,s/a.size)
-    return elevation(p.x,p.z)
-  }
-  const pitch=Math.atan2(sample(span,0)-sample(-span,0),2*span)
-  const roll=Math.atan2(sample(0,span)-sample(0,-span),2*span)
-  root.rotation.x+=(-clamp(pitch,-.62,.62)-root.rotation.x)*k
-  root.rotation.z+=(clamp(roll,-.487,.487)-root.rotation.z)*k
-  root.position.y-=(depth[a.kind]+a.scavenged*a.species.radius*.126)*a.size*k
+  const {pitch,roll}=restIncline(a,elevation)
+  root.rotation.x+=(pitch-root.rotation.x)*k
+  root.rotation.z+=(roll-root.rotation.z)*k
+  root.position.y-=(restDepth[a.kind]+a.scavenged*a.species.radius*.126)*a.size*k
   const chest=bones.get('Spine1')!
   chest.scale.x=1-a.scavenged*.173
+  const last=a.portions.at(-1)
+  if(last){
+    // Load the flank as the jaw rises, then let its weight take over.
+    // The pressure fades promptly if the scavenger is driven away.
+    const u=(time-last.time)/last.duration+.42
+    const release=1-smooth(.012,.174,time-last.heldUntil)
+    const jerk=smooth(.608,.753,u)*(1-smooth(.763,.833,u))
+    const rebound=smooth(.774,.847,u)*(1-smooth(.846,.949,u))
+    const draw=smooth(.433,.513,u)*(1-smooth(.645,.73,u))
+    const pull=(jerk-.246*rebound+.31*draw)*release*last.leverage
+    const load=pull*a.radius
+    root.position.x-=.049*load*Math.sin(last.yaw)
+    root.position.z-=.049*load*Math.cos(last.yaw)
+    root.position.y+=.034*load
+    root.rotation.z+=.041*pull*Math.sin(last.yaw-a.yaw)
+    root.rotation.x-=.018*pull*Math.cos(last.yaw-a.yaw)
+    chest.rotateZ(.047*pull*Math.sin(last.yaw-a.yaw))
+  }
   root.updateMatrixWorld(true)
   const scale=a.size*(1-.12*a.scavenged)
   if(a.kind==='anky')seat(chest,bones.get('Head')!,.894*scale,k,elevation)

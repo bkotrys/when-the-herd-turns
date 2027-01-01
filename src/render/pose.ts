@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { clamp, smooth } from '../math.ts'
+import { clamp, mix, smooth } from '../math.ts'
 import type { Action, Animal } from '../sim/animal.ts'
 import { instantiate, type Model } from '../skeleton.ts'
 import { prepareWings, flightFraction, trim, skim } from './flight.ts'
@@ -10,7 +10,7 @@ import { Runoff } from './runoff.ts'
 import { prepareMuscles, loadMuscles } from './muscle.ts'
 import { Muzzle } from './muzzle.ts'
 import { Skin } from './hide.ts'
-import { locate, posedPoint, type Anchor } from './impact.ts'
+import { posedPoint, type Anchor } from './impact.ts'
 import { favor } from '../sim/condition.ts'
 import { display } from '../sim/rescue.ts'
 import { strikePoint } from '../sim/anatomy.ts'
@@ -72,6 +72,15 @@ function lowerToFeed(a:Animal,bones:Map<string,T.Bone>,weight:number){
   const giant=a.kind==='rex',shield=a.kind==='trike'
   bones.get('Hips')!.position.y-=drop*shoulder*(shield?.071:.057)
   bones.get('Spine1')!.rotateX(drop*(giant?.163:shield?.168:.147))
+  if(a.kind==='raptor'&&a.action==='eat'){
+    const dx=(a.goal!.x-a.x)/a.size,dz=(a.goal!.z-a.z)/a.size
+    const s=Math.sin(a.yaw),c=Math.cos(a.yaw)
+    const hip=bones.get('Hips')!
+    const lean=smooth(.064,.321,t)*(1-smooth(.651,.874,t))
+    hip.position.z+=lean*clamp(dx*s+dz*c-.557,0,.136)
+    hip.position.x+=lean*clamp((dx*c-dz*s)*.61,-.108,.108)
+    hip.position.y-=lean*.034
+  }
   if(a.action==='eat'&&a.species.diet==='fern'){
     const jaw=bones.get('Jaw')!
     const shut=a.kind==='para'?-.144:shield?-.274:a.kind==='stego'?-.198:-.261
@@ -290,6 +299,7 @@ export class Rig {
   private pulling=0
   private twisting=0
   private meal?:{goal:object;anchor:Anchor|null}
+  get mealAnchor(){return this.meal?.anchor}
   private released?:{at:number;hip:T.Vector3;rotations:T.Quaternion[]}
   socket=new T.Vector3()
   temple=new T.Vector3()
@@ -325,7 +335,7 @@ export class Rig {
     this.chain=this.list.filter(n=>/^Neck\d|^Head$|^Chest$/.test(n.name)).reverse()
     // Let the trunk lean into a difficult grip, keeping the pelvis and
     // both hindlimbs outside the solver. No bone needs to stretch.
-    this.biteChain=a.kind==='rex'?[...this.chain,...this.list.filter(b=>/^Spine\d/.test(b.name)).reverse()]:[]
+    this.biteChain=a.kind==='rex'||a.kind==='raptor'?[...this.chain,...this.list.filter(b=>/^Spine\d/.test(b.name)).reverse()]:[]
     if(a.kind==='rex')this.pullChain=this.biteChain.slice(1)
     if(a.kind==='ptera'||a.kind==='spino'){
       this.bill=new T.Bone()
@@ -557,6 +567,11 @@ export class Rig {
       if(a.kind==='raptor')spread(this.bones,a)
       if(!this.browsing&&a.eating&&a.goal)lowerToFeed(a,this.bones,active)
       if(a.action==='eat'&&a.kind==='rex'){
+        // Keep the last strip clamped through the upward pull. Ease
+        // open for the final gulp only after it has left the carcass.
+        const clampTeeth=smooth(.617,.679,t)*(1-smooth(.817,.879,t))
+        const gulp=smooth(.804,.861,t)*(1-smooth(.871,.943,t))
+        jaw.rotation.x=mix(jaw.rotation.x,-.181+.012*Math.sin(74.*t),clampTeeth)+.116*gulp
         const drag=smooth(.37,.545,t)*(1-smooth(.67,.848,t))
         const lift=smooth(.604,.772,t)*(1-smooth(.81,.928,t))
         neck.rotateY(.071*Math.sin(26*t)*drag)
@@ -643,7 +658,7 @@ export class Rig {
       this.face.morphTargetInfluences![1]=smooth(-.32,.30,this.bones.get('Jaw')!.rotation.x)
     }
     this.root.updateMatrixWorld(true)
-    if(!a.alive)settle(this.root,this.bones,a,this.feet.elevation)
+    if(!a.alive)settle(this.root,this.bones,a,this.feet.elevation,time)
     if(this.browsing&&a.alive&&a.eating){
       this.browsing.solve(a)
       this.face.morphTargetInfluences![1]=smooth(-.222,.104,this.bones.get('Jaw')!.rotation.x)
@@ -761,8 +776,7 @@ export class Rig {
     if(this.meal?.goal!==a.goal){
       const {x,y,z}=a.goal
       desired.set(x,y,z)
-      tempV.set(Math.sin(a.yaw),-1,Math.cos(a.yaw))
-      const anchor=locate(body.meshes,desired,tempV)
+      const anchor=body.skin.impacts.mealAt(body.meshes,a.goal,a.yaw)
       this.meal={goal:a.goal,anchor}
       if(posedPoint(anchor,tempV2)&&desired.distanceTo(tempV2)>.78*a.size)this.meal.anchor=null
     }
@@ -770,15 +784,16 @@ export class Rig {
     if(!anchor)return
     const shut=smooth(-.027,-.224,this.bones.get('Jaw')!.rotation.x)
     const radius=Math.min(.59*b.species.radius,.753*a.radius/b.size)
-    body.skin.impacts.feed(anchor,radius,t,shut,a.hit,this.lastUpdate)
+    body.skin.impacts.pressure.feed(anchor,radius,t,shut)
     if(!posedPoint(anchor,desired))return
     const jaw=this.bones.get('Jaw_End')!
     // Let the first sniff clear the hide and lift cleanly after the
     // third clench instead of dipping past the ribs a second time.
     const enter=1-smooth(.161,.376,t)
     const lift=smooth(.649,.894,t)
-    const back=(.37*enter+.462*lift)*a.size
-    desired.y+=(.687*enter+.972*lift)*a.size
+    const length=Math.min(1,a.species.feedReach/2.3)*a.size
+    const back=(.37*enter+.462*lift)*length
+    desired.y+=(.687*enter+.972*lift)*length
     desired.x-=Math.sin(a.yaw)*back
     desired.z-=Math.cos(a.yaw)*back
     reach(jaw,desired,this.biteChain.length?this.biteChain:this.chain,weight,.087,10)

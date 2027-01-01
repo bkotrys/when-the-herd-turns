@@ -7,6 +7,17 @@ import type { Timber } from './timber.ts'
 export type Behavior = 'travel'|'watch'|'feed'|'rest'|'defend'|'stalk'|'pursue'|'evade'|'drink'|'return'|'circle'|'search'|'shield'|'nest'|'shelter'|'migrate'|'dead'
 export type Action = 'none'|'bite'|'slash'|'pounce'|'brace'|'charge'|'toss'|'sweep'|'call'|'eat'|'drink'|'tend'|'takeoff'|'land'|'fish'|'die'
 export interface Aim extends XZ { y:number }
+/** A confirmed removal from a finite food source. Keep the point in
+ * the simulation so a mouthful taken out of view still changes the body. */
+export interface Mouthful {
+  point:Aim
+  duration:number
+  leverage:number
+  heldUntil:number
+  radius:number
+  time:number
+  yaw:number
+}
 export type Injury='bite'|'horn'|'rake'|'bruise'
 export interface Wound extends Aim {
   type:Injury
@@ -167,6 +178,7 @@ export class Animal implements Aim {
   deadSince=-1
   landed=false
   carcass=-1
+  portions:Mouthful[]=[]
   eaten=0
   scavenged=0
   retired=false

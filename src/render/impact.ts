@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {clamp,hash,smooth} from '../math.ts'
-import type {Animal,Wound} from '../sim/animal.ts'
+import type {Animal,Aim,Wound} from '../sim/animal.ts'
+import type {TissueLoss} from './tissue-loss.ts'
 import {TissueLoad} from './tissue-load.ts'
 
 const zero=new T.Vector3()
@@ -14,7 +15,7 @@ let positions=new Float32Array(0)
 // contain the preceding frame when a jaw makes contact.
 const palette:T.Matrix4[]=[]
 const model=new T.Matrix4(),posed=new T.Vector3()
-function samplePose(mesh:T.SkinnedMesh,center:T.Vector3){
+function samplePose(mesh:T.SkinnedMesh,center:T.Vector3,loss?:TissueLoss){
   const g=mesh.geometry,{bones,boneInverses}=mesh.skeleton
   const bind=g.attributes.position
   const indices=g.attributes.skinIndex,weights=g.attributes.skinWeight
@@ -37,6 +38,11 @@ function samplePose(mesh:T.SkinnedMesh,center:T.Vector3){
       y+=blend[k]*(t.getY(i)-(g.morphTargetsRelative?0:bind.getY(i)))
       z+=blend[k]*(t.getZ(i)-(g.morphTargetsRelative?0:bind.getZ(i)))
     }
+    if(loss?.count.value){
+      loss.offset(bind.getX(i),bind.getY(i),bind.getZ(i),scratch)
+      const soft=loss.soft(mesh,i)
+      x+=scratch.x*soft;y+=scratch.y*soft;z+=scratch.z*soft
+    }
     let X=0,Y=0,Z=0
     for(let k=0;k<4;k++){
       const weight=weights.getComponent(i,k)
@@ -53,11 +59,11 @@ function samplePose(mesh:T.SkinnedMesh,center:T.Vector3){
 // One projection per impact, after this frame's joint constraints and
 // corrective shapes. Keep the three vertices as well. A jaw bearing weight
 // needs the corresponding position on the deformed skin on subsequent frames.
-function project(mesh:T.SkinnedMesh,center:T.Vector3,tear:T.Vector3,best:number,frame:Anchor){
+function project(mesh:T.SkinnedMesh,center:T.Vector3,tear:T.Vector3,best:number,frame:Anchor,loss?:TissueLoss){
   const g=mesh.geometry,bind=g.attributes.position
   const indices=g.index?.array
   const count=bind.count
-  samplePose(mesh,center)
+  samplePose(mesh,center,loss)
   let distance=Math.sqrt(best)
   const start=g.drawRange.start
   const n=Math.min(indices?indices.length:count,start+g.drawRange.count)
@@ -76,6 +82,7 @@ function project(mesh:T.SkinnedMesh,center:T.Vector3,tear:T.Vector3,best:number,
     surface.closestPointToPoint(zero,projected)
     const error=projected.lengthSq()
     if(!(error<best)||!surface.getBarycoord(projected,bary))continue
+    if(loss&&loss.soft(mesh,a)*bary.x+loss.soft(mesh,b)*bary.y+loss.soft(mesh,c)*bary.z<.88)continue
     rest.a.fromBufferAttribute(bind,a)
     rest.b.fromBufferAttribute(bind,b)
     rest.c.fromBufferAttribute(bind,c)
@@ -123,13 +130,13 @@ export interface Anchor {
   weights:T.Vector3
 }
 
-export function locate(meshes:Map<string,T.SkinnedMesh>,point:T.Vector3,tear:T.Vector3){
+export function locate(meshes:Map<string,T.SkinnedMesh>,point:T.Vector3,tear:T.Vector3,loss?:TissueLoss){
   const anchor:Anchor={center:new T.Vector3(),normal:new T.Vector3(),tangent:new T.Vector3(),
     down:new T.Vector3(),grade:0,mesh:null,vertices:new T.Vector3(),weights:new T.Vector3()}
   let best=Infinity
   for(const name of ['Body','Head_1']){
     const mesh=meshes.get(name)
-    if(mesh)best=project(mesh,point,tear,best,anchor)
+    if(mesh&&(!loss||name==='Body'))best=project(mesh,point,tear,best,anchor,loss)
   }
   return Number.isFinite(best)?anchor:null
 }
@@ -150,7 +157,7 @@ const vector=()=>new T.Vector4(0,0,0,0)
 export class Impacts {
   readonly pressure=new TissueLoad()
   private anchors=new WeakMap<Wound,Anchor|null>()
-  private meal?:{anchor:Anchor;radius:number;time:number}
+  private meals=new WeakMap<Aim,Anchor>()
   readonly center=[vector(),vector(),vector()]
   readonly normal=[vector(),vector(),vector()]
   readonly tangent=[vector(),vector(),vector()]
@@ -158,11 +165,15 @@ export class Impacts {
   posedPoint(cut:Wound,out:T.Vector3){
     return posedPoint(this.anchors.get(cut),out)
   }
-  // Keep the latest feeding mark on the rolled surface. It never counts
-  // as another injury or overwrites the strike that brought the prey down.
-  feed(anchor:Anchor,radius:number,phase:number,clench:number,consumed:boolean,time:number){
-    this.pressure.feed(anchor,radius,phase,clench)
-    if(consumed&&this.meal?.anchor!==anchor)this.meal={anchor,radius,time}
+  // Resolve the approach and the confirmed serving to the same patch.
+  // If neither animal was visible, resolve it when the body comes into view.
+  mealAt(meshes:Map<string,T.SkinnedMesh>,point:Aim,yaw:number){
+    const cached=this.meals.get(point)
+    if(cached)return cached
+    const tear=new T.Vector3(Math.sin(yaw),-1,Math.cos(yaw))
+    const anchor=locate(meshes,new T.Vector3().copy(point),tear,this.pressure.loss)
+    if(anchor)this.meals.set(point,anchor)
+    return anchor
   }
   update(meshes:Map<string,T.SkinnedMesh>,a:Animal,time:number){
     this.pressure.clear()
@@ -193,14 +204,26 @@ export class Impacts {
       this.state[i].set(1-smooth(5,47,age),smooth(.19,2.4,age)*Math.sqrt(grade)*cut.severity,slope,seed)
       if(i===a.wounds.length-1)this.pressure.update(a,cut,anchor,age)
     }
-    if(!a.alive&&this.meal&&a.wounds.length<3){
-      const {anchor,radius,time:at}=this.meal
-      const {center,normal,down}=anchor
-      const i=a.wounds.length,age=Math.max(0,time-at)
-      this.center[i].set(center.x,center.y,center.z,1/(radius*.92))
-      this.normal[i].set(normal.x,normal.y,normal.z,style.bite)
-      this.tangent[i].set(down.x,down.y,down.z,.832*smooth(0,.086,age))
-      this.state[i].set(1-smooth(5,24,age),.19*smooth(.28,1.8,age),.283,hash(a.id,i,93))
+    if(!a.alive&&a.portions.length){
+      const loss=this.pressure.loss
+      while(loss.taken<a.portions.length){
+        const serving=a.portions[loss.taken++]
+        loss.update(serving.time)
+        const anchor=this.mealAt(meshes,serving.point,serving.yaw)
+        if(anchor)loss.add(anchor,serving,a.species.radius)
+      }
+      loss.update(time)
+      // The teeth mark the skin just before the fold tears away. Leave
+      // any previous combat wounds in their original slots.
+      const last=a.portions[a.portions.length-1],anchor=this.meals.get(last.point)
+      if(anchor&&a.wounds.length<3){
+        const {center,normal,down}=anchor
+        const i=a.wounds.length,age=Math.max(0,time-last.time)
+        this.center[i].set(center.x,center.y,center.z,1/(last.radius*1.41))
+        this.normal[i].set(normal.x,normal.y,normal.z,style.bite)
+        this.tangent[i].set(down.x,down.y,down.z,.832*smooth(0,.086,age))
+        this.state[i].set(1-smooth(5,24,age),.38*smooth(.28,1.8,age),.283,hash(a.id,i,93))
+      }
     }
   }
 }

@@ -7,6 +7,7 @@ import { film, folds, shields } from './dermis.ts'
 import { scaleEncoding,scaleRelief,skinTexels } from './grain.ts'
 import { cavity, tissueVertex, transmitted } from './transmission.ts'
 import {patagium} from './patagium.ts'
+import {lossUniforms,exposed} from './tissue-loss.ts'
 import {Impacts} from './impact.ts'
 import {injuries} from './scar-map.ts'
 import {mantle,lips} from './tyrannosaur.ts'
@@ -26,6 +27,7 @@ varying vec2 vMembrane;
 varying vec3 vAxis;
 varying float vHeight;
 varying float vFlex;
+varying float vSoft;
 `
 
 const prelude=space+`
@@ -40,6 +42,7 @@ uniform vec4 woundAxis[3];
 uniform vec4 woundState[3];
 uniform vec2 residue;
 uniform vec2 remains;
+${lossUniforms}
 uniform float zone;
 vec4 sampleHide(vec3 p,vec3 w){
   return texture(hideMap,vec3(p.yz,0.))*w.x+texture(hideMap,vec3(p.zx,0.))*w.y+texture(hideMap,vec3(p.xy,0.))*w.z;
@@ -266,6 +269,7 @@ const colour=`
     natural=mix(natural,vec3(.253,.212,.161)*dot(natural,vec3(.93,1.35,.72)),dry);
     natural=mix(natural,vec3(.079,.029,.016)*(.38+cow.g),exposure*remains.y*.93);
     friction+=dry*.13;
+    ${exposed}
   }
   diffuseColor.rgb=mix(pigment*vec3(.726,.627,.52),natural,organic);
   diffuseColor.rgb=mix(diffuseColor.rgb,pigment*vec3(.42,.65,.49),redMouth*.69);
@@ -446,6 +450,7 @@ export class Skin {
         `).replace('#include <project_vertex>',`
           #include <project_vertex>
           vBind=position;
+          vSoft=${zone===0?'openCount>0?flexible():1.':'0.'};
           vPigment=${zone<2?'skinBase':'vec4(0.,0.,0.,1.)'};
           vMembrane=uv;
           ${tissueVertex(zone===2)}
@@ -453,6 +458,7 @@ export class Skin {
           vHeight=(modelMatrix*vec4(transformed,1.)).y;
         `)
         if(zone<2)this.impacts.pressure.patch(shader)
+        else this.impacts.pressure.loss.apply(shader,true)
         const layer=zone===3?'#define WING_LAYER\nuniform sampler2D wingMap;\n':''
         shader.fragmentShader=layer+prelude+coverSource+shader.fragmentShader
           .replace('#include <metalnessmap_fragment>','float metalnessFactor=0.;')

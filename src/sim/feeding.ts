@@ -1,3 +1,5 @@
+import {restIncline,restDepth} from './fallen.ts'
+import flanks from './flanks.json' with {type:'json'}
 import type { World } from './world.ts'
 import type { Food } from './habitat.ts'
 import type { Animal, Aim } from './animal.ts'
@@ -63,6 +65,44 @@ export function findBranch(w:World,a:Animal){
   return choice
 }
 
+// tools/art/flanks.mjs samples cross sections of each resting body.
+// Fit those points to the same slope used by the visible pose. Food
+// selection still works when neither animal is being rendered.
+function exposed(a:Animal,b:Animal,p:Aim,target:Aim){
+  const small=a.kind==='raptor'
+  const section=flanks[b.kind]
+  const s=Math.sin(b.yaw),c=Math.cos(b.yaw)
+  const u=Math.sin(a.yaw),v=Math.cos(a.yaw)
+  const scale=b.size*.01,inv=1/a.size
+  const tilt=restIncline(b,ground)
+  const cr=Math.cos(tilt.roll),sr=Math.sin(tilt.roll)
+  const cp=Math.cos(tilt.pitch),sp=Math.sin(tilt.pitch)
+  const base=restDepth[b.kind]*b.size
+  // On an uphill approach the tilted trunk carries the shoulders
+  // back over the hind feet. Keep enough reach for the final tug.
+  const recoil=Math.max(0,Math.sin(a.pitch))*a.species.chest
+  const reach=a.species.feedReach
+  let best=Infinity,choice:Aim|undefined
+  for(let i=0;i<section.length;i+=3){
+    const X=section[i]*scale,Y=section[i+1]*scale*(1-.15*b.scavenged)+base,Z=section[i+2]*scale
+    const across=cr*X-sr*Y,lift=sr*X+cr*Y,along=cp*Z+sp*lift
+    const x=b.x+c*across+s*along,z=b.z+c*along-s*across
+    const y=b.y-base+cp*lift-sp*Z
+    const dx=(x-p.x)*inv,dz=(z-p.z)*inv,h=(y-a.y)*inv
+    const d=dx*dx+dz*dz,fwd=dx*u+dz*v
+    if(h<.085||h>a.species.eye*.77)continue
+    if(small){
+      if(d>.445**2||fwd>.168+.182*h||(dx+reach*u)**2+(dz+reach*v)**2+(h-.55)**2>.821**2)continue
+    }else if(d>1.668**2||fwd+.107*(d-fwd*fwd)>Math.min(1.095,.312+.377*h)-recoil)continue
+    const err=((x-target.x)**2+(z-target.z)**2+(y-target.y)**2)*inv*inv
+    const score=small?d+.083*err+(h-.51)**2:err+.12*d
+    if(score>=best)continue
+    choice={x,y,z}
+    best=score
+  }
+  return choice
+}
+
 function rib(w:World,a:Animal,f:Food) {
   const b=w.animals[f.source]
   const p=a.at(a.species.feedReach)
@@ -75,7 +115,21 @@ function rib(w:World,a:Animal,f:Food) {
   const centre=b.at(clamp(forward,-length*.83,length),0,span)
   const t=clamp(b.radius*.86/Math.max(.001,distance(p,centre)))
   const height=Math.min(b.radius*1.22,a.size*(a.kind==='raptor'?.48:1.55))
-  return {x:mix(centre.x,p.x,t),z:mix(centre.z,p.z,t),y:b.y+height}
+  const point={x:mix(centre.x,p.x,t),z:mix(centre.z,p.z,t),y:b.y+height}
+  if(a.kind==='rex'&&f.initial>=3){
+    // Work along the ribs toward the middle of the trunk. Keep the
+    // original reach test even if another scavenger just took a share.
+    const d=distance(point,p),r=a.size
+    const bearing=(point.x-p.x)*Math.sin(a.yaw)+(point.z-p.z)*Math.cos(a.yaw)
+    const allowance=Math.max(0,Math.min(1.64*r-d,.394*r+.48*(point.y-a.y)-bearing))
+    const offset=Math.min(.92*b.radius,Math.abs(forward)*b.size,.111*r+
+      .12*r*Math.min(6,b.portions.length)+.228*b.eaten*b.radius)
+    const move=Math.min(offset,allowance)*Math.sign(forward)
+    point.x-=Math.sin(b.yaw)*move
+    point.z-=Math.cos(b.yaw)*move
+  }
+  const skin=exposed(a,b,p,point)
+  return skin&&a.kind==='rex'&&dist3(point,skin)<.36*a.size?point:skin
 }
 
 export function biteLocation(w:World,a:Animal,f:Food):Aim|undefined {
@@ -103,7 +157,10 @@ export function biteLocation(w:World,a:Animal,f:Food):Aim|undefined {
   }else if(f.type==='carrion'){
     const body=w.animals[f.source]
     if(body&&!body.landed)return
-    goal=rib(w,a,f)
+    const flesh=rib(w,a,f)
+    if(!flesh)return
+    if(body&&a.kind==='raptor')return w.habitat.blocked(a,a.eye,flesh,flesh.y+.24)?undefined:flesh
+    goal=flesh
   }else{
     if(w.peaceful)return
     goal={x:f.x,y:f.y,z:f.z}
@@ -191,6 +248,10 @@ export function feed(w:World,a:Animal){
     food.x=a.goal.x=food.homeX-.363*Math.sin(a.yaw)*weight
     food.z=a.goal.z=food.homeZ-.363*Math.cos(a.yaw)*weight
   }
+  if(a.contacted&&food?.type==='carrion'){
+    const latest=w.animals[food.source]?.portions.at(-1)
+    if(latest&&latest.point===a.goal)latest.heldUntil=w.time
+  }
   if(a.contacted||t<.42)return
   a.contacted=true
   if(a.action==='drink'){
@@ -211,7 +272,12 @@ export function feed(w:World,a:Animal){
     a.vitality=clamp(a.vitality+.022)
     const carcass=w.animals[food.source]
     if(food.type==='carrion'){
-      if(carcass)carcass.eaten=1-food.amount/food.initial
+      if(carcass){
+        carcass.eaten=1-food.amount/food.initial
+        carcass.portions.push({point:a.goal,yaw:a.yaw,time:w.time,
+          duration:a.duration,heldUntil:w.time,leverage:Math.min(1.46,Math.sqrt(a.mass/carcass.mass)),
+          radius:Math.min(.59*carcass.species.radius,.753*a.radius/carcass.size)})
+      }
       a.residueSide=0
       a.residue=Math.max(.768,a.residue)
     }

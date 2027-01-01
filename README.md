@@ -34,6 +34,8 @@ Tap **H** or click **Help** to open the field guide. Select **Animals** to chang
 2. Keep holding the bite and press **S** to pull back. When **Twist** appears, hold the indicated **A** or **D** key as you pull. The line under that key grows as you turn. The line under **B** shows how long your grip can last.
 3. If the shoulder buckles, release the keys. When you see **Bite again**, press **B** for a second strike. If the prey falls, face its ribs and hold **E** when you see **Eat**.
 
+Keep holding **E** to feed again. Watch the teeth pull away a strip and the ribs move under the next bite. The opening stays on the body when you switch animals. You can step around to feed from the other side. If the **Eat** hint disappears, move closer to an exposed flank or look for another meal.
+
 Each bite deals damage once. Pulling drains stamina. Turning the wrong way, hitting a tree or taking a horn strike can break the grip. Release the attack at any time to let go.
 
 **Watch the other adults.** A wounded Triceratops can draw a nearby herd member into the fight. Listen for a short bellow and look for a raised frill and a stamping forefoot. When **Warn off** appears, press **R** to release your bite and roar toward the guard. This costs stamina and gives the prey time to recover. Once the guard starts charging, the roar is too late. You can also use **Q** to take over the wounded animal and fight back.

@@ -210,3 +210,104 @@ test('steering, backing up, looking around and creeping override the turn around
     assert.equal(rex.detour,undefined)
   }
 })
+
+test('meals remove volume at the bitten triangle and survive a switch or a skipped render',async()=>{
+  const {w,rex,b,step}=upstream()
+  const [hunter,prey,remote,peer]=await Promise.all([
+    make('rex',rex),make('trike',b),make('trike',b),make('trike',w.animals[1])
+  ])
+  const pressure=prey.skin.impacts.pressure
+  const loss=pressure.loss
+  const at=new Vector3()
+  let gap=0,previous=0,widest=0
+  for(let i=0;i<1110;i++){
+    step(i)
+    if(i<474)continue
+    prey.update(w.time)
+    hunter.update(w.time)
+    hunter.pinMeal(prey)
+    if(!b.portions.length){
+      assert.equal(loss.count.value,0)
+      continue
+    }
+    const cut=loss.sites[0]
+    assert.ok(cut)
+    const {center,normal}=cut.anchor
+    loss.offset(center.x,center.y,center.z,at)
+    const depth=-normal.dot(at)
+    gap=Math.max(gap,Math.abs(depth-previous))
+    previous=depth
+    if(i===682){
+      assert.equal(b.portions.length,1)
+      assert.ok(depth>.192,'first portion depth '+depth)
+      assert.ok(pressure.displacement.length()<.001)
+      widest=1/Math.sqrt(loss.pit[0].w)
+      assert.ok(widest>.46)
+      const other=center.clone().addScaledVector(normal,-2)
+      assert.equal(loss.offset(other.x,other.y,other.z,at).length(),0)
+    }
+    if(i===888){
+      assert.equal(b.portions.length,2)
+      assert.ok(depth>.278)
+      assert.ok(1/Math.sqrt(loss.pit[0].w)>widest+.1)
+    }
+  }
+  assert.equal(b.portions.length,3)
+  assert.equal(loss.taken,3)
+  assert.ok(gap<.026,'removal step '+gap)
+  assert.equal(peer.skin.impacts.pressure.loss.count.value,0)
+  assert.equal(w.select('brachio'),true)
+  for(let i=0;i<232;i++)w.tick()
+  prey.update(w.time)
+  remote.update(w.time)
+  assert.ok(loss.pull[0].w>.29)
+  assert.equal(remote.skin.impacts.pressure.loss.taken,3)
+  assert.ok(remote.skin.impacts.pressure.loss.pull[0].w>.19)
+  assert.equal(b.portions.length,3)
+})
+
+test('stopping before the first clench leaves a carcass intact',()=>{
+  const {w,rex,b,step}=upstream()
+  for(let i=0;i<542;i++)step(i)
+  assert.equal(rex.action,'eat')
+  const food=w.habitat.food[b.carcass]
+  assert.equal(food.initial,food.amount)
+  assert.equal(b.portions.length,0)
+  rex.do('none',0)
+  for(let i=0;i<145;i++)w.tick()
+  assert.equal(b.portions.length,0)
+  assert.equal(food.initial,food.amount)
+})
+
+test('ten mouthfuls empty the adult without carving through its rigid frill',async()=>{
+  const {w,rex,b,step}=upstream()
+  const body=await make('trike',b)
+  const loss=body.skin.impacts.pressure.loss
+  for(let i=0;i<2700;i++){
+    step(i)
+    if(i>470&&i%6===0)body.update(w.time)
+  }
+  const food=w.habitat.food[b.carcass]
+  assert.equal(food.initial,10)
+  assert.equal(food.amount,0)
+  assert.equal(b.eaten,1)
+  assert.equal(b.portions.length,food.initial)
+  assert.equal(loss.taken,food.initial)
+  assert.equal(biteLocation(w,rex,food),undefined)
+  const mesh=body.meshes.get('Body')!
+  const bind=mesh.geometry.attributes.position
+  const p=new Vector3(),shift=new Vector3()
+  let protectedArea=0,cavity=0
+  for(let i=0;i<bind.count;i++){
+    const x=bind.getX(i),y=bind.getY(i),z=bind.getZ(i)
+    if(loss.offset(x,y,z,shift).length()<.005)continue
+    loss.deform(mesh,i,p.setScalar(0),x,y,z)
+    if(loss.soft(mesh,i)===0){
+      assert.equal(p.length(),0)
+      protectedArea++
+    }
+    cavity=Math.max(cavity,p.length())
+  }
+  assert.ok(cavity>.343,'removed depth '+cavity)
+  assert.ok(protectedArea>4,'overlapping rigid vertices '+protectedArea)
+})

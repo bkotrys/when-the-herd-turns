@@ -44,6 +44,7 @@ const comparePose=`
         vec3 lastShape=position;
       #endif
       lastShape+=displacement(lastPressedAt,lastTravel);
+      if(openCount>0){mat3 J;lastShape+=hollow(oldPit,oldPull,J);}
     #endif
     #if defined(USE_MORPHTARGETS) || defined(SOFT_CONTACT)
       vec4 lastBind=bindMatrix*vec4(lastShape,1.);

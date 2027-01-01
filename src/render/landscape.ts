@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Mouthfuls } from './mouthful.ts'
 import { Crops } from './crops.ts'
 import { Leaves } from './leaves.ts'
 import { Driftwood } from './driftwood.ts'
@@ -31,6 +32,7 @@ export class Landscape {
   storm:Discharge
   spray:Spray
   silver:Silver
+  mouthfuls:Mouthfuls
   small:SmallGame
   nursery:Nursery
   leaves:Leaves
@@ -50,6 +52,7 @@ export class Landscape {
     this.storm=new Discharge(scene)
     this.particles=new Airborne(this.frame.composite,this.sky,this.soil.shelter,
       this.frame.water.uniforms.diving,this.frame.temporal.reprojection)
+    this.mouthfuls=new Mouthfuls(scene)
     this.silver=new Silver(scene,world.shoals.fish.length)
     this.small=new SmallGame(scene)
     this.nursery=new Nursery(scene,world,this.sky.params.worldNoise.value)

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 
 const name=process.argv[2],record=process.argv.includes('--record')
 const journey=process.argv.includes('--journey')
+const feast=process.argv.includes('--feast')
 const duel=journey||process.argv.includes('--duel')
 const scent=process.argv.includes('--scent')
 const bluff=process.argv.includes('--bluff'),aid=process.argv.includes('--aid')
@@ -309,9 +310,38 @@ await play(async ({page,k,m,look,read,at,now,shot})=>{
     await see('lower')
     await to(586)
     const meal=await see('eat')
-    await to(674)
-    await k.up('e')
-    if(process.argv.includes('--pass')){
+    if(feast){
+      for(const [t,label] of [[636,'seize'],[657,'tear'],[687,'first'],[786,'next'],
+        [853,'tug'],[882,'second-meal'],[1005,'deep'],[1085,'swallow'],
+        [1166,'lower-again'],[1274,'lift'],[1304,'fourth']]){
+        await to(t)
+        await see(label)
+      }
+      await k.up('e')
+      const remains=await read()
+      const eaten=remains.animals[4]
+      assert.equal(eaten.portions,4)
+      assert.equal(eaten.scars,2)
+      const consumed=remains.events.filter(e=>e.source===0&&e.type==='eat')
+      assert.equal(consumed.length,4)
+      await to(1358)
+      await k.press('2')
+      await to(1439)
+      await see('guard')
+      await to(1497)
+      await k.press('1')
+      await to(1577)
+      const back=await see('back')
+      assert.equal(back.animals[4].portions,4)
+      assert.equal(back.animals[4].eaten,eaten.eaten)
+      console.log('switched',back.control,'portion times',consumed.map(e=>e.time.toFixed(2)))
+      await to(1650)
+      await see('held')
+    }else{
+      await to(674)
+      await k.up('e')
+    }
+    if(!feast&&process.argv.includes('--pass')){
       await to(703)
       await k.down('Shift')
       await k.down('w')
@@ -337,7 +367,7 @@ await play(async ({page,k,m,look,read,at,now,shot})=>{
       await see('return')
       await to(1110)
       await see('last')
-    }else{
+    }else if(!feast){
       await to(711)
       await k.press('r')
       await to(742)
