@@ -50,6 +50,12 @@ When **Track scent** appears, hold **F** and walk with **W**. The rex follows th
 
 If you wait, the animals will start crossing on their own. Follow the river upstream to a rocky crossing and waterfall or downstream to the lagoon.
 
+### Fly to the coast
+
+From a fresh start, press **5** and hold **Space** for about seven seconds. When the treetops drop away, release **Space** to glide. Look left of the tall pines for an arch cut through the rock. Bank left with **A** to see the ridge across the valley, then use **C** to descend toward the river. The camera opens up as you climb and tilts down for the approach. You can still look around with the mouse.
+
+Distant groups circle the cliffs, gorge and sea arch. These are background flocks. To take control of a Pteranodon, use **5** or point at a nearby flyer until its name appears and release **Q**.
+
 ## Hold the crossing
 
 As an adult Triceratops, hold **B** and press **R** when **Rally herd** appears. Your frill lifts briefly as you bellow. Call early so you have time to lower your horns before the bite. Watch the river for adults approaching on your flanks and calves sheltering between their tails.
@@ -113,15 +119,19 @@ The valley brings together animals from different times and continents. Their co
 
 The sun, cloud cover and horizon change through the day. The same HDR panorama lights the scales, trees, ground and water. Normal and roughness maps give wet skin, bark and mud different highlights. Light passes through the Pteranodon’s wings according to the thickness, fibers and vessels in the membrane.
 
-The riverbank has patches of reeds, exposed roots and shingle along the waterline. The branches of old conifers fork at different heights. Nearby leaves respond to the same gust and bend around their attachment points. Reflections, shadow maps and motion vectors follow the same wind.
+Low cloud drifts between the slopes. Rain can hide a ridge while the sun still reaches the ford. The mountain relief uses an erosion map generated from the same terrain as the distant silhouettes. The renderer traces sunlight across those slopes and uses the drainage and exposure of each patch to place upland trees.
+
+Look along the floodplain for cypress knees and ferns growing from trunks. Reeds and shingle give way to low plants in the shallows. Nearby leaves bend from their stems as animals brush them aside. Reflections, shadow maps and motion vectors follow the same wind.
 
 On a close approach, the head, moving jaw and ribs of one animal block light reaching the other. The renderer approximates this with volumes attached to the skeletons and a separate contact pass. The iris appears beneath a reflective cornea and the lids react to a hit.
 
 The river combines an additional reflected view with refraction and depth-dependent absorption. Each submerged leg leaves a wake that changes direction as the leg moves against the current. A falling animal displaces water along its body from shoulder to hip. Local reflections on wet surfaces use visible scene geometry, with the HDR panorama as a fallback beyond the frame. The two highest settings also estimate diffuse light bounced from nearby surfaces.
 
+At the falls, water breaks into spray above the plunge pool. Farther downstream, six crossing wave trains lift the water at the mouth of the river. Swimming and rendering use the same wave heights. Foam follows the contours of the shore and spray rises where crests meet the sea arch.
+
 Temporal anti-aliasing and short motion blur track the camera, skeletons, leaves and water. Motion blur switches off during handoffs. Turn on reduced motion in your operating system and refresh to disable blur and limit automatic camera movement. Local exposure preserves detail in backlit encounters. Gradual adaptation, restrained bloom and ACES tone mapping handle changes from sun to shade.
 
-The game adapts drawing distance, shadows, reflections and eventually internal resolution to frame time. Simulation timing and combat rules stay the same. If the browser loses its graphics context, the game pauses. After it recovers, press **Esc** or move to continue. If recovery fails, the page offers a fresh start.
+The game adapts drawing distance, shadows, reflections and eventually internal resolution to frame time. The display stays the same size during these changes and the renderer reuses buffers as you move between terrain tiles. Simulation timing and combat rules stay the same. If the browser loses its graphics context, the game pauses. After it recovers, press **Esc** or move to continue. If recovery fails, the page offers a fresh start.
 
 ## Build and verification
 

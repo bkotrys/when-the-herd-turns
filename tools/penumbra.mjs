@@ -8,6 +8,7 @@ await desktop(async ({page:p})=>{
   const result=await p.evaluate(async()=>{
     const {footprint}=await import('/src/render/penumbra.ts')
     const {sunSource}=await import('/src/render/lighting.ts')
+    const {rangeShader}=await import('/src/render/range.ts')
     const {pass}=await import('/src/render/fullscreen.ts')
     const g=window.game,c=g.lens.camera,r=g.renderer,{sky,frame}=g.terrain
     const light=sky.sun.shadow.map
@@ -55,7 +56,7 @@ await desktop(async ({page:p})=>{
         gl_FragColor=packDepthToRGBA(z);
       }
     `,{distanceToWall:distance,strip},true)
-    const edge=pass(`float beyondLight(vec3 p){return 1.;}`+sunSource+`
+    const edge=pass(rangeShader+sunSource+`
       uniform highp sampler2DShadow field;
       uniform float span;
       void main(){
@@ -67,7 +68,7 @@ await desktop(async ({page:p})=>{
         float surface=softShadow(q,.0,.0);
         gl_FragColor=vec4(intensity,radius*span,separation(q),surface);
       }
-    `,{...params,field,canopyShadow:field,span:{value:sky.extent*2},
+    `,{...params,...sky.range.uniforms,field,canopyShadow:field,span:{value:sky.extent*2},
       sunCamera:{value:sky.sun.shadow.matrix.clone().identity()}})
     const render=(z,taps=0)=>{
       distance.value=z/tuning.y

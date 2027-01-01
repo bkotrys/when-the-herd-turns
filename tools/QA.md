@@ -166,7 +166,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `reflectance` | Compare 768 samples from leaves, falling water and nearby surfaces under uniform radiance with the GGX lookup used by standard and custom shaders |
 | `dermis` | Read roughness on all nine species. Change only the green map channel and check the response. Rain should leave the hide between dry and submerged roughness |
 | `glints` | Move a quarter pixel per frame past dry and wet Triceratops skin. Compare local contrast and luminance jitter before and after temporal filtering |
-| `transmission` | Change wing thickness in an identical skinned pose and compare all three linear HDR channels. Run `node tools/membrane.mjs flight` for four views at three wing phases and three sun positions |
+| `transmission` | Change wing thickness in an identical skinned pose. Compare all three linear HDR channels in shade at 319 seconds and direct light at 352 seconds. The red response in direct light must exceed four times that in shade. Run `node tools/membrane.mjs flight` for four views at three wing phases and three sun positions |
 | `bounce` | Keep the nest lighting and geometry fixed and vary red, green and blue diffuse bounce separately. Check the unaffected channels in linear HDR |
 | `roots` | Terrain contact at tree and fern bases, including the shadow pass and normals |
 | `bark` | Parallax on a known height field, a flat reference shadow and disabled relief |
