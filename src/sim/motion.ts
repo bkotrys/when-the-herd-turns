@@ -1,5 +1,6 @@
 import { angle, approach, clamp, damp, mix, smooth, sq } from '../math.ts'
 import { passBody } from './fallen.ts'
+import { leavePivot, pivotSteps } from './pivot.ts'
 import { updraft } from './air.ts'
 import { trailing } from './trailing.ts'
 import { stopShort } from './bite.ts'
@@ -370,8 +371,18 @@ export function finishMotion(w:World,a:Animal,dt:number){
   const blend=smooth(spec.walk*factor,spec.run*factor*.91,v)
   a.gait=damp(a.gait,blend,7.8,dt)
   a.strideLength=mix(spec.cycle[0],spec.cycle[1],a.gait)*a.size
-  const before=a.stride
+  const turning=a.pivot
   const walking=a.motion/(spec.walk*factor)
+  pivotSteps(a,dt,Math.max(walking,v/(spec.walk*factor)),w.time-a.displayAt)
+  if(turning&&!a.pivot&&!a.air&&!a.eating&&!a.fighting&&walking>.185&&a.speed>0&&a.swim<.36){
+    const next=leavePivot(a,turning)
+    // The feet line up immediately. Keep the torso and tail continuous.
+    a.bodyLead+=a.stride-next
+    a.bodyLead-=Math.round(a.bodyLead)
+    a.stride=next
+  }
+  a.bodyLead=approach(a.bodyLead,0,dt*(a.walk>.16?.364:1.923))
+  const before=a.stride
   const pivot=smooth(.08,.9,Math.abs(a.yawRate))*(1-smooth(.012,.33,walking))
   const turnDistance=pivot*Math.abs(a.yawRate)*dt*.64
   a.walk=damp(a.walk,Math.max(smooth(.028,.29,walking),pivot*.43),16,dt)
@@ -403,7 +414,7 @@ export function finishMotion(w:World,a:Animal,dt:number){
 
 function emitSteps(w:World,a:Animal,before:number,dt:number){
   const age=w.time-a.stumbleAt
-  const moving=Math.abs(a.stride-before)>=.00014&&a.walk>=.1
+  const moving=!!a.pivot||Math.abs(a.stride-before)>=.00014&&a.walk>=.1
   const warning=w.time-a.displayAt
   if(!moving&&age>.79&&warning>footfall+dt)return
   const forward=a.stride>before
@@ -420,10 +431,12 @@ function emitSteps(w:World,a:Animal,before:number,dt:number){
     // that foot's gait event, even when pivoting through a stance change.
     const lifted=i===2&&warning>.183&&warning<footfall+.17
     const stamp=lifted&&warning>=footfall&&warning-dt<footfall
-    if(!stamp&&!stumble&&(lifted||!moving||Math.floor(before-offset)===Math.floor(a.stride-offset)))continue
+    const pad=a.pivot?.feet[i]
+    const plant=pad?pad.landed:moving&&Math.floor(before-offset)!==Math.floor(a.stride-offset)
+    if(!stamp&&!stumble&&(lifted||!plant))continue
     if(w.time-a.lastPlants[i]<.18)continue
     a.lastPlants[i]=w.time
-    const pt=padPosition(a,track,side,forward)
+    const pt=pad?{x:pad.x,y:0,z:pad.z}:padPosition(a,track,side,forward)
     const floor=ground(pt.x,pt.z)
     pt.y=a.timber.length?padSupport(a,pt.x,pt.z,a.yaw,track.length*a.size,i>=2,floor):floor
     const depth=surface(pt.x,pt.z,w.time,w.weather.flood)-pt.y
@@ -432,6 +445,6 @@ function emitSteps(w:World,a:Animal,before:number,dt:number){
     const load=stamp?1.26:stumble?(side===a.stumbleSide?1.49:.761):(.21+.79*smooth(.1,6,a.motion))*tender
     const strength=clamp(load*Math.pow(a.mass/5000,.32),.077,1.58)
     w.events.push({time:w.time,source:a.id,type:'step',...pt,material,
-      side,foot:i,yaw:a.yaw,length:track.length*a.size,strength})
+      side,foot:i,yaw:pad?.yaw??a.yaw,length:track.length*a.size,strength})
   }
 }

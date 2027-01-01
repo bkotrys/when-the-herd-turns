@@ -25,6 +25,7 @@ type Channel = {
   index:number
   position:boolean
   leg:boolean
+  tail:boolean
   samples:T.KeyframeTrack
 }
 type Sequence={channels:Channel[];duration:number}
@@ -51,7 +52,7 @@ function makeBank(bones:T.Bone[],clips:Model['clips']){
       const index=bones.findIndex(b=>b.name===joint)
       if(index===-1)continue
       const leg=/Thigh|Shin|Hock|Foot|Arm|Wrist|Hand/.test(joint)||joint==='Hips'
-      channels.push({index,samples,leg,position:property==='position'})
+      channels.push({index,samples,leg,tail:joint.startsWith('Tail'),position:property==='position'})
     }
     bank.set(name,{channels,duration:clip.duration})
   }
@@ -127,11 +128,12 @@ function spread(bones:Map<string,T.Bone>,a:Animal){
 
 /** The motion library has synchronous, densely sampled rotation keys. The first
  * and last keys of constant tracks are the only samples needed for those tracks. */
-function sample(bones:T.Bone[],seq:Sequence,time:number,weight=1,legs=1) {
+function sample(bones:T.Bone[],seq:Sequence,time:number,weight=1,legs=1,bodyPhase=time,tail=1) {
   if(weight<.0001)return
-  const t=clamp(time)*seq.duration
+  const limb=clamp(time)*seq.duration,body=clamp(bodyPhase)*seq.duration
   for(const ch of seq.channels){
-    const blend=ch.leg?weight*legs:weight
+    const t=ch.leg&&bones[ch.index].name!=='Hips'?limb:body
+    const blend=ch.leg?weight*legs:ch.tail?weight*tail:weight
     if(blend<.0001)continue
     const node=bones[ch.index]
     const {times,values}=ch.samples
@@ -281,6 +283,7 @@ export class Rig {
   poseTime=0
   lastUpdate=-100
   private reading=0
+  private striding=1
   private pulling=0
   private twisting=0
   private meal?:{goal:object;anchor:Anchor|null}
@@ -399,9 +402,21 @@ export class Rig {
       sample(bones,glide,this.poseTime/glide.duration%1)
       sample(bones,this.bank.get('Fly')!,phase,a.flap)
     }else{
-      sample(bones,this.bank.get('Walk')!,phase,a.walk*(1-.789*a.swim))
+      const weight=a.pivot?.159+.057*smooth(.06,.68,a.motion/a.species.walk):1
+      this.striding+=(weight-this.striding)*(1-Math.exp(-15*dt))
+      const trunk=(phase+a.bodyLead+1)%1
+      const tail=1-.978*smooth(.28,.92,Math.abs(a.tailBend))
+      sample(bones,this.bank.get('Walk')!,phase,a.walk*(1-.789*a.swim),this.striding,trunk,tail)
       const run=this.bank.get('Run')??this.bank.get('Trot')
-      if(run)sample(bones,run,phase,a.gait*a.walk*(1-a.swim))
+      if(run)sample(bones,run,phase,a.gait*a.walk*(1-a.swim),1,trunk,tail)
+    }
+    if(a.pivot&&a.alive){
+      const hip=this.bones.get('Hips')!
+      const four=a.pivot.feet.length===4
+      const scale=a.species.radius
+      hip.position.x+=a.pivot.sway*scale*(four?.043:.079)
+      hip.position.y+=a.pivot.rise*scale*(four?.023:.044)
+      hip.rotateZ(a.pivot.sway*(four?-.018:-.034))
     }
     if(a.action==='brace'){
       if(a.kind==='anky')sample(bones,this.bank.get('Hunker Down')!,Math.min(.6,a.elapsed/2.5),1)

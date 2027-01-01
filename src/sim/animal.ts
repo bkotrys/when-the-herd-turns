@@ -1,3 +1,4 @@
+import type { Pivot } from './pivot.ts'
 import { ground } from '../terrain.ts'
 import { hash, smooth, type XZ } from '../math.ts'
 import { traits,type Kind,type Species } from './species.ts'
@@ -116,6 +117,8 @@ export class Animal implements Aim {
   prevY=0
   prevZ=0
   stride=0
+  bodyLead=0
+  pivot?:Pivot
   walk=0
   lastPlants=[-100,-100,-100,-100]
   gait=0

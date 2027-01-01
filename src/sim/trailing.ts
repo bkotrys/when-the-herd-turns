@@ -72,7 +72,11 @@ export function trailing(w:World,a:Animal,dt:number){
       if(amount>Math.abs(bend)){
         bend=sign*amount
         obstacle=tree.seed
-        curl=tip
+        // A duckbill's last few vertebrae can still fold in when its
+        // tip is pressed outwards by a trunk during a tight turn.
+        const side=-sign*local
+        const reach=Math.hypot(free,local)/(span-pivot)
+        curl=a.kind==='para'?.74*smooth(.47,.755,reach)*smooth(.04,.37,side/span):tip
       }
     }
   })
@@ -92,8 +96,8 @@ export function trailing(w:World,a:Animal,dt:number){
   const target=damp(a.tailBend,bend,pressing?16:6.1,dt)
   const giant=a.kind==='brachio'
   a.tailBend=approach(a.tailBend,target,dt*(giant?(pressing?2.16:1.26):pressing?3.04:2.26))
+  if(giant||a.kind==='para')a.tailCurl=damp(a.tailCurl,curl,curl>a.tailCurl?8.2:2.54,dt)
   if(giant){
-    a.tailCurl=damp(a.tailCurl,curl,curl>a.tailCurl?8.2:2.54,dt)
     const raising=lift>a.tailLift
     a.tailLift=approach(a.tailLift,damp(a.tailLift,lift,raising?6.47:2.837,dt),dt*(raising?1.69:.891))
   }

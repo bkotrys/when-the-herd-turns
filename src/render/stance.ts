@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { clamp, mix, smooth } from '../math.ts'
+import { angle, clamp, mix, smooth } from '../math.ts'
+import type { PivotPad } from '../sim/pivot.ts'
 import type { Animal } from '../sim/animal.ts'
 import { ground } from '../terrain.ts'
 import { foothold, padSupport } from '../sim/timber.ts'
@@ -32,6 +33,13 @@ type Leg={
   anchor:T.Vector3
   planted:boolean
   settle:number
+  pad?:PivotPad
+  carry:T.Vector3
+  carryYaw:number
+  entering:number
+  raised:number
+  handoff:number
+  valid:boolean
   previousGoal:T.Vector3
   liftoff:T.Vector3
   sinceRelease:number
@@ -53,6 +61,7 @@ function limb(bones:Map<string,T.Bone>,side:number,forward:boolean,a:Animal):Leg
   const orientation=foot.getWorldQuaternion(new T.Quaternion())
   return {hip,knee,foot,orientation,origin:foot.getWorldPosition(new T.Vector3()),
     rest:foot.position.clone(),anchor:new T.Vector3(),forward,
+    carry:new T.Vector3(),carryYaw:0,entering:0,raised:0,handoff:0,valid:false,
     previousGoal:new T.Vector3(),liftoff:new T.Vector3(),settle:0,sinceRelease:10,
     side,sole:track.sole*a.size,extent:track.length*a.size,planted:false,yaw:0,weight:0}
 }
@@ -101,6 +110,10 @@ export class FootRig {
   reset(){
     for(const l of this.legs){
       l.planted=false
+      l.pad=undefined
+      l.valid=false
+      l.handoff=0
+      l.entering=0
       l.settle=0
       l.sinceRelease=10
       l.foot.position.copy(l.rest)
@@ -125,7 +138,29 @@ export class FootRig {
       const window=support(track,a.gait,l.side)
       const t=(phase+2-window.start)%1
       const end=window.end-window.start
-      const on=walk<.105||t<end
+      const pad=a.pivot?.feet[(l.forward?2:0)+(l.side<0?1:0)]
+      if(l.pad!==pad){
+        if(pad){
+          // Keep the existing support point until this foot takes its
+          // first turn step. A moving or culled animal can enter mid-cycle.
+          if(l.valid&&!pad.placed&&dt<.095){
+            l.carry.set(l.previousGoal.x-pad.x,0,l.previousGoal.z-pad.z)
+            l.carryYaw=angle(l.yaw-pad.yaw)*l.weight
+            l.entering=1
+            l.raised=l.previousGoal.y
+          }else{
+            l.carry.set(0,0,0)
+            l.carryYaw=0
+            l.entering=0
+          }
+          l.handoff=0
+        }else if(l.valid){
+          l.carry.copy(l.previousGoal)
+          l.handoff=1
+        }
+        l.pad=pad
+      }
+      const on=!!pad||walk<.105||t<end
       const maxOffset=a.size*(a.kind==='raptor'?.127:a.kind==='brachio'?1.24:a.kind==='ptera'?.18:.65)*(a.eating?1.32:1)
       if(!l.planted||dt>.095){
         l.anchor.copy(ankle)
@@ -133,7 +168,7 @@ export class FootRig {
         l.settle=0
       }
       let lock=on?Math.max(1-smooth(.09,.3,walk),smooth(0,.053,t)*(1-smooth(end-.059,end,t))):0
-      const swing=smooth(end-.06,end+.08,t)*(1-smooth(.91,1,t))
+      const swing=pad?pad.lift:smooth(end-.06,end+.08,t)*(1-smooth(.91,1,t))
       const weight=1-smooth(.22,.75,a.swim)
       const reach=Math.hypot(l.anchor.x-ankle.x,l.anchor.z-ankle.z)
       const duration=.15+.081*Math.sqrt(a.radius)
@@ -144,7 +179,13 @@ export class FootRig {
         l.liftoff.copy(l.previousGoal)
       }
       let rise=0
-      if(on&&lock>.01&&(l.settle>0||reach>maxOffset*(a.eating?.94:.68))){
+      if(pad){
+        const carry=pad.placed?0:1-pad.blend
+        l.anchor.set(pad.x,ankle.y,pad.z).addScaledVector(l.carry,carry)
+        l.yaw=pad.yaw+carry*l.carryYaw
+        l.settle=0
+        lock=1
+      }else if(on&&lock>.01&&l.handoff<=0&&(l.settle>0||reach>maxOffset*(a.eating?.94:.68))){
         l.settle=Math.min(1,l.settle+dt/duration)
         const release=smooth(0,1,l.settle)
         rise=Math.sin(release*Math.PI)*l.extent*.187
@@ -156,7 +197,7 @@ export class FootRig {
         }
       }
       l.planted=on
-      l.weight=lock
+      l.weight=pad?1-smooth(.04,.34,pad.lift):lock
       goal.copy(ankle).lerp(l.anchor,lock)
       if(!on&&l.sinceRelease<duration*.44){
         l.sinceRelease+=dt
@@ -179,10 +220,24 @@ export class FootRig {
       const arc=Math.max(0,ankle.y-root.position.y-l.sole)
       const stamp=l.forward&&l.side===1&&warning<footfall+.1
       const lift=stamp?.317*a.size*smooth(.153,.398,warning)*(1-smooth(.411,footfall,warning)):0
-      const gaitRise=stamp?Math.max(lift,(arc*swing*walk+rise)*(1-smooth(.142,.347,warning))):arc*swing*walk+rise
+      const gaitRise=pad?pad.lift*Math.min(l.extent*.244,.192*a.radius):stamp?Math.max(lift,(arc*swing*walk+rise)*(1-smooth(.142,.347,warning))):arc*swing*walk+rise
       goal.y=mix(ankle.y,g+wood+l.sole+gaitRise+.09*wood*swing,weight)
-      goal.sub(ankle).clampLength(0,maxOffset+.87*wood).add(ankle)
+      if(pad&&l.entering>0){
+        l.entering=Math.max(0,l.entering-dt/Math.min(.116,duration*.54))
+        goal.y=mix(goal.y,l.raised,smooth(0,1,l.entering)*(1-pad.lift))
+      }
+      if(l.handoff>0){
+        l.handoff=Math.max(0,l.handoff-dt/(duration*.702))
+        goal.lerp(l.carry,smooth(0,1,l.handoff))
+        if(goal.distanceToSquared(l.carry)>.0001)l.weight*=1-l.handoff
+      }
+      // A loaded outside foot can be further from idle than the inside
+      // foot. Include its share of a moving stride and let the two-link
+      // solve below enforce the limb's extension limit.
+      const stride=(pad?1:l.handoff)*.178*a.strideLength*smooth(0,a.species.walk*a.speedFactor,a.motion)
+      goal.sub(ankle).clampLength(0,maxOffset*(pad?1.26:1)+stride+.87*wood).add(ankle)
       l.previousGoal.copy(goal)
+      l.valid=true
       const upper=hip.distanceTo(knee)
       const lower=knee.distanceTo(ankle)
       // Treat the articulated shank and hock as one effective link. Solve the

@@ -127,17 +127,23 @@ test('the strike and pull stay on the near side of the moving triangle',async()=
 test('a late tap is buffered once and cannot survive a change of body or mode',()=>{
   for(const mode of ['stay','switch','peace','early']){
     const w=new World(),a=w.playerAnimal
-    w.tick({...neutral(),pressed:true})
-    while(a.action!=='none')w.tick()
+    // Consume on every frame as the player does. A few seconds of the
+    // entire herd's footsteps can fill the world's bounded event history.
+    const attacks:number[]=[]
+    const advance=(pressed=false)=>{
+      w.tick({...neutral(),pressed})
+      for(const e of w.consume())if(e.type==='lunge'&&e.source===a.id)attacks.push(e.time)
+    }
+    advance(true)
+    while(a.action!=='none')advance()
     assert.equal(actionHint(w)[1],'Recovering')
-    if(mode!=='early')while(a.cooldown>.18)w.tick()
-    w.tick({...neutral(),pressed:true})
+    if(mode!=='early')while(a.cooldown>.18)advance()
+    advance(true)
     assert.equal(a.queued,mode!=='early')
     if(mode==='peace'){w.peace();w.peace()}
     if(mode==='switch'){w.possess(1);w.possess(0)}
-    for(let i=0;i<150;i++)w.tick()
+    for(let i=0;i<150;i++)advance()
     assert.equal(a.queued,false)
-    const attacks=w.events.filter(e=>e.type==='lunge'&&e.source===a.id)
     assert.equal(attacks.length,mode==='stay'?2:1,mode)
   }
 })

@@ -6,6 +6,7 @@ import {clamp,smooth} from '../math.ts'
 import {surface,ground,channelSpeed} from '../terrain.ts'
 
 const ankle=new Vector3(),upper=new Vector3()
+const visiblePower=.001
 
 // Sample the posed leg at the free surface. Ground contact and the
 // shank entering water can happen several tenths of a second apart.
@@ -32,7 +33,7 @@ export class Shallows {
         retained:0,radius:0,speed:0,yaw:0,power:0}
       const dt=t-cur.time
       if(dt===0){
-        if(cur.power>0)samples?.push(cur)
+        if(cur.power>visiblePower)samples?.push(cur)
         continue
       }
       ankle.setFromMatrixPosition(leg.foot.matrixWorld)
@@ -63,7 +64,7 @@ export class Shallows {
       cur.speed=Math.min(9,speed)
       cur.yaw=Math.atan2(dx,dz)
       cur.power=wet*smooth(.018,.28,speed)*(.84+.37*cur.speed)
-      if(cur.power>.001)samples?.push(cur)
+      if(cur.power>visiblePower)samples?.push(cur)
       if(wet>.12)cur.retained=Math.max(cur.retained,wet)
       if(linked&&t>=cur.emission&&cur.retained>.092){
         const breaking=smooth(.72,6.93,sweep)*smooth(.038,.226,reach)

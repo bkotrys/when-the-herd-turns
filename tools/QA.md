@@ -66,9 +66,10 @@ node tools/benchmark.mjs route
 node --experimental-strip-types tools/gait.mjs
 node --experimental-strip-types tools/ford-steps.mjs
 node --experimental-strip-types tools/eye-clearance.mjs
+node --experimental-strip-types tools/pivots.mjs --sweep
 ```
 
-The first script follows a point on the skin of a planted foot from full weight bearing through the rest of the same stance on a flat surface. Compare `driftPct` with the target of 5% of foot length. The second script measures foot support during the river encounter. The third checks camera clearance against animated triangles during view changes. These measurements cover the sampled paths.
+The first script follows a point on the skin of a planted foot from full weight bearing through the rest of the same stance on a flat surface. Compare `driftPct` with the target of 5% of foot length. The second script measures foot support during the river encounter. The third checks camera clearance against animated triangles during view changes. The pivot sweep checks 34 turn sequences for each animal on a level plane, including reversals at 29 different points, braking into a turn, and accelerating out. It measures the drift of a loaded pad, the distance from the ankle projection to the step event, and frames with every pad raised by more than 4.2% of its foot length. These measurements cover the sampled paths.
 
 The hunt regression in `tests/hunt.test.mts` checks the lower jaw against the wound on the posed animal. It also checks the distance to the nearest sampled rib vertex during three feeding strokes. The test verifies both the pressure and the release of the skin.
 
