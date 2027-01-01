@@ -76,11 +76,12 @@ The game includes the prepared files under `public/valley`. [The optional art to
 
 ## Sound
 
-Three original sound assets were generated for this project with OpenAI Sound, then selected, edited, levelled, spatialised and encoded as Ogg Vorbis. They contain no music.
+Four original sound assets were generated for this project with OpenAI Sound, then selected, edited, levelled, spatialised and encoded as Ogg Vorbis. They contain no music.
 
 | Title | File | Treatment |
 | --- | --- | --- |
 | Calls of the valley | `calls.ogg` | Five individual calls, trimmed and pitched by species, size and context |
+| Close encounters | `pressure.ogg` | Six isolated breaths, growls and distress calls, equalised and matched to the attack, grip, recoil and horn thrust |
 | Forest canopy | `forest.ogg` | Filtered forest ambience, looped with blended edges |
 | Shallows | `shallows.ogg` | Filtered bank and river ambience, looped with blended edges |
 

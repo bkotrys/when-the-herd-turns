@@ -15,6 +15,10 @@ type Voice={
   node:Bed
   at:Aim
   carrier?:Animal
+  held?:Animal
+  water:boolean
+  priority:number
+  audible:number
   level:number
   range:number
   until:number
@@ -22,7 +26,12 @@ type Voice={
   block:number
   check:number
 }
-type Source=Timbre|'calls'
+type Source=Timbre|'calls'|'pressure'
+// Onsets and natural tails in the isolated animal recording, in seconds.
+const efforts={
+  inhale:[.241,1.08],strain:[2.336,2.03],startle:[5.173,1.196],
+  bellow:[7.409,1.72],push:[9.976,1.1],recoil:[12.42,2.893]
+}
 const cries:Record<Kind,[number,number,number,number]>={
   rex:[.262,1.96,.79,.64],trike:[3.86,1.62,.92,.72],raptor:[7.46,.92,1.28,.39],
   brachio:[10.58,3.10,.88,.57],ptera:[15.11,1.44,.95,.45],
@@ -49,6 +58,7 @@ export class ValleyAudio {
   private lastUpdate=-100
   private submerged=0
   private focus=0
+  private attention=0
   private muted=false
   private nextRustle=0
   private nextInsect=0
@@ -135,7 +145,7 @@ export class ValleyAudio {
       this.far.connect(delay).connect(tone).connect(stereo).connect(gain).connect(this.bus)
     }
     this.mute(this.muted)
-    for(const key of ['forest','shallows','calls'] as const)this.load(c,key)
+    for(const key of ['forest','shallows','calls','pressure'] as const)this.load(c,key)
     void c.resume()
   }
 
@@ -193,7 +203,8 @@ export class ValleyAudio {
     const b=this.beds[layer]
     if(!b)return
     const t=this.ctx!.currentTime
-    approach(b.gain.gain,volume*(1-.46*this.focus),t,.31)
+    const level=volume*(1-.46*this.focus)*(1-this.attention*(layer==='shore'||layer==='falls'?.49:.26))
+    approach(b.gain.gain,level,t,.31)
     approach(b.pan.pan,clamp(direction,-1,1),t,.18)
     approach(b.filter.frequency,mix(frequency,380,this.submerged),t,.18)
   }
@@ -217,32 +228,79 @@ export class ValleyAudio {
     }
     const clarity=1-v.block*.7
     const reach=1/(1+(d/v.range)**1.92)
-    const level=v.level*reach*(.45+.55*clarity)
+    const strain=v.held?.grip
+    const level=v.level*reach*(.45+.55*clarity)*(v.water?1-.56*this.attention:1)*
+      (strain?.703+.54*strain.pull:1)
+    v.audible=level*v.priority
     const cutoff=mix(clamp(16700*clarity*clarity/(1+d*.043+1.6*behind),520,17800),480,this.submerged)
     const dt=first?.002:.042
     approach(v.node.gain.gain,level,now,dt)
     approach(v.node.pan.pan,clamp(.93*pan,-1,1),now,dt)
     approach(v.node.filter.frequency,cutoff,now,dt)
   }
+  // A herd crossing can fill the whole pool with splashes before the
+  // nearest bite even reaches the mixer. Keep the audible foreground,
+  // easing the quietest tail out instead of cutting a sample mid-wave.
+  private admit(priority:number,now:number){
+    if(this.voices.length<52)return true
+    let lowest=-1
+    for(let i=0;i<this.voices.length;i++){
+      const v=this.voices[i]
+      const end=clamp((v.until-now)/.25)
+      const score=v.audible*(.09+.91*end)
+      if(score>=priority)continue
+      lowest=i
+      priority=score
+    }
+    if(lowest<0)return false
+    const [v]=this.voices.splice(lowest,1)
+    if(v.until<=now)v.node.gain.disconnect()
+    else{
+      approach(v.node.gain.gain,0,now,.012)
+      v.node.source.onended=()=>v.node.gain.disconnect()
+      v.node.source.stop(now+.065)
+    }
+    return true
+  }
   private play(w:World,name:Source,at:Aim,gain:number,rate:number,range:number,
     delay=0,carrier?:Animal,skip=0,length=0){
-    if(!this.ctx||this.muted||this.voices.length>51||gain<=.0001)return
+    if(!this.ctx||this.muted||gain<=.0001)return
     const d=this.ear.distanceTo(look.set(at.x,at.y,at.z))
     if(d>range*3.65+3)return
     const c=this.ctx
-    const buffer=name==='calls'?this.sounds.get(name):this.sample(name,Math.floor(this.rng()*3))
+    if((name==='pressure'||name==='calls')&&!this.sounds.has(name))return
+    const priority=name==='pressure'||name==='calls'||name==='hit'||name==='bite'?2.9:carrier?1.48:1
+    const loudness=priority*gain/(1+(d/range)**1.92)
+    if((d>9&&loudness<.011)||!this.admit(loudness,c.currentTime))return
+    const buffer=name==='calls'||name==='pressure'?this.sounds.get(name):this.sample(name,Math.floor(this.rng()*3))
     if(!buffer)return
     const pitch=clamp(rate*(.96+.08*this.rng()),.44,2.31)
     const node=this.channel(buffer,pitch)
     const now=c.currentTime
     const when=now+delay+Math.max(0,d-5)*.00285
     const until=when+(length||buffer.duration)/pitch
-    const v:Voice={node,at:{x:at.x,y:at.y,z:at.z},carrier,level:gain,range,when,until,block:0,check:0}
+    const water=name==='water'||name==='bubbles'
+    const v:Voice={node,at:{x:at.x,y:at.y,z:at.z},carrier,water,level:gain,priority,audible:0,range,when,until,block:0,check:0}
     if(range>20)node.gain.connect(this.far)
     this.orient(v,w,now,true)
-    if(length)node.source.start(when,skip,length)
-    else node.source.start(when)
+    if(length){
+      // Some warning calls use just the attack of a longer call. A short
+      // envelope before the spatial nodes keeps either cut from clicking.
+      const envelope=c.createGain()
+      envelope.gain.setValueAtTime(0,when)
+      envelope.gain.linearRampToValueAtTime(1,when+.009)
+      envelope.gain.setValueAtTime(1,until-Math.min(.081,.21*(until-when)))
+      envelope.gain.linearRampToValueAtTime(0,until)
+      node.source.disconnect()
+      node.source.connect(envelope).connect(node.filter)
+      node.source.start(when,skip,length)
+    }else node.source.start(when)
     this.voices.push(v)
+    return v
+  }
+  private effort(w:World,a:Animal,e:Signal,key:keyof typeof efforts,gain:number,pitch:number,delay=0){
+    const [start,len]=efforts[key]
+    return this.play(w,'pressure',e,gain,pitch*(.942+.112*a.hue)/Math.sqrt(a.size),23,delay,a,start,len)
   }
 
   private event(w:World,e:Signal){
@@ -262,6 +320,10 @@ export class ValleyAudio {
     const speed=clamp((3370/a.mass)**.113,.7,1.75)
     const power=e.strength*(my?1.09:1)
     const range=(my?15:7.8)*(.44+.6*small)
+    if(e.type==='hit'||e.type==='lunge'||e.type==='call'){
+      const close=1-smooth(5,19,Math.hypot(this.ear.x-e.x,this.ear.y-e.y,this.ear.z-e.z))
+      this.attention=Math.max(this.attention,close*(e.type==='hit'?1:e.type==='lunge'?.81:.59))
+    }
     switch(e.type){
       case 'breath':{
         const rate=clamp((a.species.voice/59)**.53,.61,1.73)/Math.sqrt(Math.max(.36,a.size))
@@ -270,12 +332,19 @@ export class ValleyAudio {
       }
       case 'step':{
         const level=(.132+power*.28)*small*(my?.91:.94+this.focus*.72)
-        this.play(w,e.material??'mud',e,level,speed,range)
+        const water=e.material==='water'
+        this.play(w,e.material??'mud',e,level*(water?my?.58:.426:1),speed,range)
         if(a.mass>1900)this.play(w,'pulse',e,level*.27,speed*.87,range*1.41,.016)
-        if(e.material==='water')this.play(w,'bubbles',e,.084*power,speed*1.35,range,.17)
+        if(water)this.play(w,'bubbles',e,.057*power,speed*1.35,range,.17)
         break
       }
       case 'call':case 'alarm':case 'death':case 'lunge':{
+        if(e.type==='lunge'&&this.sounds.has('pressure')&&(a.kind==='rex'||a.kind==='trike')){
+          if(a.kind==='rex')this.effort(w,a,e,'inhale',.53,.931)
+          else this.effort(w,a,e,'push',.307,.74)
+          this.play(w,'breath',e,.119*small,speed*1.46,range,.03,a)
+          break
+        }
         if(a.kind==='para'&&e.type==='call'){
           const wide=e.strength>1
           const pitch=(.931+a.hue*.173)/Math.sqrt(a.size)
@@ -298,15 +367,28 @@ export class ValleyAudio {
       }
       case 'hit':{
         const tooth=e.injury==='bite',horn=e.injury==='horn'
-        this.play(w,'hit',e,.56*power,speed*(horn?.81:1),21)
-        if(tooth)this.play(w,'bite',e,.44*power,speed*.87,17,.034)
+        this.play(w,'hit',e,(horn?.45:.31)*power,speed*(horn?.81:1),21)
+        if(tooth){
+          this.play(w,'bite',e,.349*power,speed*.87,17,.019)
+          const hunter=e.attacker===undefined?undefined:w.animals[e.attacker]
+          if(hunter?.grip){
+            const voice=this.effort(w,hunter,e,'strain',.315,1.176,.261)
+            if(voice)voice.held=hunter
+          }
+        }
         if(horn)this.play(w,'twig',e,.272*power,speed*.817,19,.012)
         if(e.injury==='rake')this.play(w,'rustle',e,.33*power,speed*.91,13,.017)
         if(a.mass>1500)this.play(w,'pulse',e,.19*power,speed*.78,16,.028)
         if(a.alive){
           const [start,,rate,amp]=cries[a.kind]
           this.play(w,'breath',e,.162*power,speed*1.53,12,.044,a)
-          this.play(w,'calls',e,amp*(.24+.29*power),rate*1.26/Math.sqrt(a.size),23,.087,a,start+.11,.394)
+          const vocal=this.sounds.has('pressure')
+          if(vocal&&a.kind==='trike'){
+            const cry=power>.95&&!a.calf
+            this.effort(w,a,e,cry?'bellow':'startle',.399+.196*power,cry?1.048:.96,.046)
+          }else if(vocal&&a.kind==='rex'){
+            this.effort(w,a,e,'recoil',.363+.193*power,.682,.086)
+          }else this.play(w,'calls',e,amp*(.24+.29*power),rate*1.26/Math.sqrt(a.size),23,.087,a,start+.11,.394)
         }
         break
       }
@@ -416,8 +498,14 @@ export class ValleyAudio {
     const dt=t-this.lastUpdate
     if(dt<.031)return
     this.lastUpdate=t
+    this.attention*=Math.exp(-1.43*Math.min(dt,.1))
     for(let i=this.voices.length-1;i>=0;i--){
       const v=this.voices[i]
+      if(v.held&&!v.held.grip){
+        v.level=0
+        v.until=Math.min(v.until,t+.21)
+        v.held=undefined
+      }
       if(t>v.until+.1){
         v.node.gain.disconnect()
         v.node.source.disconnect()

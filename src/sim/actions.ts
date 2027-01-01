@@ -289,6 +289,7 @@ function wound(w:World,victim:Animal,attacker:Animal,damage:number,contact:Aim) 
   if(victim.eating)victim.do('none',0)
   const impact=w.emit(victim,'hit',.38+clamp(damage/66),contact)
   impact.injury=type
+  impact.attacker=attacker.id
   impact.yaw=bearing(victim,attacker)
   if(victim.vitality<=0)fatal(w,victim)
 }

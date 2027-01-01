@@ -39,6 +39,7 @@ export interface Signal extends Aim {
   printedAt?:number
   material?:'mud'|'water'|'stone'|'leaf'|'wood'
   injury?:Injury
+  attacker?:number
 }
 export type Control = {
   thrust:number
