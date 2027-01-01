@@ -148,7 +148,7 @@ node tools/follow.mjs sideview 123456789
 Run one test at a time on the development server at port 5182. Reading pixels stalls the GPU pipeline. Measure frame pacing separately with `benchmark.mjs` on a production build.
 
 ```sh
-for test in surfaces reflectance dermis glints transmission rays bounce bark roots relief water photometry latitude penumbra contacts horizon highlands atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility shoreline terraces terrain-stream quality acoustics
+for test in surfaces reflectance dermis glints transmission rays bounce bark roots relief water photometry latitude penumbra contacts horizon highlands cloud-bank atmosphere clouds insolation skylight velocity fragments brush fronds dew shutter stability reconstruction disocclusion flyby afterlight treeline meadow visibility shoreline terraces terrain-stream quality acoustics
 do
   node "tools/$test.mjs" optics || break
 done
@@ -174,6 +174,7 @@ LEVEL=4 node tools/reconstruction.mjs optics4
 | `latitude` | Send brightness steps through the live display pipeline. Check shadow separation, full-range ordering, bloom and halos at hard edges |
 | `water`, `photometry` | Fresnel response on both sides of the waterline, total internal reflection, mirrored camera geometry, bloom distribution and exposure adaptation |
 | `penumbra` | Depth comparisons against blocker distance. On land and water, inspect the 10–90% penumbra from 25 cm to 123 m and total light loss under a narrow blocker |
+| `cloud-bank` | Check GPU transmission along 160 rays, near occlusion, two-metre slices, motion over a frame and wind-driven advection |
 | `highlands` | Sample the uploaded mountain heights, change the sun bearing, and check that mist grows smoothly with distance along 128 viewing rays. The river keeps its own fog within 51 metres |
 | `contacts` | Compare the shared contact and ripple atlas with separate buffers at the same resolution after each write and adjacent clear |
 | `clouds` | Compare clouds and their shadows in 12 weather and daylight conditions. Moving the observer along a ray should preserve transmittance. Inspect horizontal sky bands at 0 and 305 seconds |

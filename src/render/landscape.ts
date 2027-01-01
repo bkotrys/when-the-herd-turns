@@ -11,6 +11,7 @@ import { Silver } from './silver.ts'
 import { Spray } from './spray.ts'
 import { Discharge } from './lightning.ts'
 import { Airborne } from './rain.ts'
+import { stacks } from './stacks.ts'
 import { Uplands } from './uplands.ts'
 import { vent } from './vent.ts'
 import { Whitewater } from './whitewater.ts'
@@ -62,6 +63,7 @@ export class Landscape {
     this.spray=new Spray(scene,this.sky)
     this.debris=new Driftwood(scene,this.sky,world.habitat)
     this.leaves=new Leaves(this.sky,this.soil.prints)
+    const coast=stacks(scene,this.sky).then(arch=>{this.frame.prime(arch);return arch.geometry})
     const forest=Promise.all([Forest.prepare(world.habitat),this.leaves.ready]).then(async ([trees])=>{
       this.crops=new Crops(scene,this.leaves)
       this.forest=trees(scene,this.leaves)
@@ -69,8 +71,8 @@ export class Landscape {
       await releaseThread()
       this.understorey=new Groundcover(scene,this.leaves,world.habitat,this.soil)
     })
-    this.ready=Promise.all([this.soil.ready,this.sky.ready,this.debris.ready,forest,light]).then(()=>{
-      this.uplands=new Uplands(scene,this.leaves,this.soil.mountainMap.value!.image.data as Uint8Array)
+    this.ready=Promise.all([coast,this.soil.ready,this.sky.ready,this.debris.ready,forest,light]).then(([rock])=>{
+      this.uplands=new Uplands(scene,this.leaves,this.soil.mountainMap.value!.image.data as Uint8Array,rock)
     })
   }
   update(w:World,camera:T.PerspectiveCamera,events:Signal[]=[],following=!w.observer){

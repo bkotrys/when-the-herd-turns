@@ -1,3 +1,4 @@
+import { granite } from './granite.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { hash, noise, random, smooth, TAU } from '../math.ts'
@@ -18,31 +19,6 @@ const space=`
   varying vec3 stoneUp;
   varying float vLichen;
 `
-const detail=`
-  uniform highp sampler2DArray stratum;
-  uniform highp sampler2DArray fracture;
-  uniform sampler2D fibres;
-  // A boulder can fill the frame. The scan supplies large forms and stains.
-  // Blend the three faces of the cliff material for the smaller fractures.
-  vec3 planeDetail(vec2 p,out vec3 n){
-    n=texture(fracture,vec3(p,4.)).rgb;
-    n.xy=n.xy*vec2(2.,-2.)+vec2(-1.,1.);
-    return texture(stratum,vec3(p,4.)).rgb;
-  }
-  vec3 granite(vec3 p,vec3 n,out vec3 bump,out float rough){
-    vec3 w=n*n;
-    w*=w;
-    w/=dot(w,vec3(1.));
-    vec3 a,b,c;
-    vec3 tex=planeDetail(p.zy,a)*w.x;
-    tex+=planeDetail(p.xz,b)*w.y;
-    tex+=planeDetail(p.xy,c)*w.z;
-    vec3 g=vec3(.0,a.yx)*w.x+vec3(b.x,.0,b.y)*w.y+vec3(c.xy,.0)*w.z;
-    bump=g-n*dot(n,g);
-    rough=dot(w,vec3(a.z,b.z,c.z));
-    return tex;
-  }
-`
 async function surface(sky:Sky){
   const [col,nrm,fibres,[rock,relief]]=await Promise.all([loadMap('stones.webp'),loadMap('stone-n.webp',false),
     loadMap('bark-n.webp',false,true),terrainMaps()])
@@ -58,7 +34,7 @@ async function surface(sky:Sky){
         stoneUp=inverseTransformDirection(transformedNormal,viewMatrix);
         vLichen=1.-smoothstep(.0,.751,position.y);
       `)
-    shader.fragmentShader=space+skyParams+detail+fadeShadows(shader.fragmentShader,'vTimber')
+    shader.fragmentShader=space+skyParams+granite+'uniform sampler2D fibres;\n'+fadeShadows(shader.fragmentShader,'vTimber')
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 st=(vTimber.xz+vTimber.y*vec2(.694,.904))*.031;

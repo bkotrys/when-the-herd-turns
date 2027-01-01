@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mountainSource } from './hill-light.ts'
+import { plumeBase } from './divide.ts'
 import { volcano } from '../terrain.ts'
 import { skyParams, type Sky } from './sky.ts'
 import { probe } from './radiance.ts'
@@ -81,7 +82,7 @@ const fragmentShader=skyParams+probe+mountainSource+`
   }`
 
 export function vent(sky:Sky,mountainMap:{value:T.DataTexture|null}){
-  const summit=new T.Vector3(volcano.x,116,volcano.z)
+  const summit=new T.Vector3(volcano.x,plumeBase,volcano.z)
   const centre=summit.clone().add(new T.Vector3(103,131,43))
   const extent=new T.Vector3(183,131,127)
   const box=new T.BoxGeometry(extent.x*2,extent.y*2,extent.z*2)

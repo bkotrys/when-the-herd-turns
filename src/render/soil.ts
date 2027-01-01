@@ -64,6 +64,7 @@ const textures=skyParams+contactSource+rings+varying+`
 uniform highp sampler2DArray earth;
 uniform highp sampler2DArray relief;
 uniform sampler2D shelter;
+uniform sampler2D tributaries;
 uniform sampler2D footprintMap;
 uniform vec3 footprintSpace;
 uniform float focusSense;
@@ -401,11 +402,19 @@ export class Soil {
     linkParent(basalt.geometry,null)
     ring.add(basalt)
     const mountainMap=this.mountainMap
-    const maps=terrainMaps().then(([earth,relief])=>{
+    const slopes=new T.ImageBitmapLoader().setOptions({
+      imageOrientation:'none',colorSpaceConversion:'none',premultiplyAlpha:'none'
+    }).loadAsync('/valley/divide.webp')
+    const maps=Promise.all([terrainMaps(),slopes]).then(([[earth,relief],bitmap])=>{
+      const tributaries=new T.Texture(bitmap)
+      tributaries.name='Upland drainage and slope'
+      tributaries.flipY=false
+      tributaries.anisotropy=4
+      tributaries.needsUpdate=true
       material.customProgramCacheKey=()=> 'bank'
       material.onBeforeCompile=shader=>{
         Object.assign(shader.uniforms,sky.params,this.prints.uniforms,this.contacts.uniforms,
-          {earth:{value:earth},mountainMap,relief:{value:relief},shelter:{value:this.shelter}})
+          {earth:{value:earth},mountainMap,relief:{value:relief},shelter:{value:this.shelter},tributaries:{value:tributaries}})
         // On the sunlit bank the receiver plane filter already corrects
         // for slope. A large normal offset would detach reeds from sand.
         shader.vertexShader='attribute vec4 bed;\n'+varying+hillLight+shader.vertexShader

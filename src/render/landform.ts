@@ -1,5 +1,6 @@
 import {clamp,mix,noise,smooth} from '../math.ts'
 import {fallsX,ground,riverZ,volcano} from '../terrain.ts'
+import {archipelago,backbone} from './divide.ts'
 import {beaten} from '../sim/pass.ts'
 import {cover} from '../sim/habitat.ts'
 
@@ -35,7 +36,7 @@ export function trail(x:number,z:number){
   return Math.max(.812*beaten(x,z),sweep*(1-smooth(25,82,Math.abs(z))),.742*bank*(1-smooth(104,201,Math.abs(x))),side)
 }
 
-function beyond(x:number,z:number){
+export function beyond(x:number,z:number){
   // The foot of the range starts outside the bank, the observer's flight
   // envelope and the cross-valley paths used for navigation.
   const extent=Math.max(Math.abs(z)-269,-x-325,x-343)
@@ -49,7 +50,7 @@ function beyond(x:number,z:number){
   const sea=smooth(224,286,u)
   const dx=x-volcano.x,dz=z-volcano.z
   const d2=dx*dx+dz*dz
-  if(sea===1&&d2>300*300)return mix(edge,-15+7*shoulder+fold,blend)
+  if(sea===1&&d2>340*340&&x>417)return mix(edge,archipelago(x,z,-15+7*shoulder+fold),blend)
   // Two sets of cuts run through the rim. The outer wall is eroded
   // across the bedding, exposing notches between neighbouring spurs.
   const crest=1-Math.abs(noise(u*.0131+v*.0041,v*.0091,967))
@@ -65,33 +66,8 @@ function beyond(x:number,z:number){
   const distant=smooth(138,346,wall)*(1-smooth(620,976,wall))
   const pass=smooth(142,416,-v)*smooth(-277,-34,u)
   const outer=11+distant*(74+52*block+32*shoulder+32*crest**2+14*fin**2)*(1-.84*pass)+ledges
-  let rim=mix(Math.max(inner,outer),-15+7*shoulder+fold,sea)
-  if(d2<300*300){
-    const d=Math.sqrt(d2)
-    rim+=Math.max(0,cone(dx,dz,d)-rim)*(1-smooth(241,300,d))
-  }
-  return mix(edge,rim,blend)
-}
-
-function cone(x:number,z:number,d:number){
-  const inv=1/Math.max(4,d)
-  const u=x*inv,v=z*inv
-  const r=noise(2.7*u,2.7*v,90),f=noise(5.1*u,5.1*v,417)
-  // Follow the fall line from a broken crater lip out into the ash fan.
-  // Angular sampling keeps the channels continuous across the north face.
-  const wide=smooth(12,75,d)
-  const tilt=.068*r+.057*f*wide
-  const lobe=1-Math.abs(noise(10*u+.015*d+tilt,10*v+.47*r,274))
-  const groove=1-Math.abs(noise(20*u+f*.42,20*v+.019*d,42))
-  const lip=18.6+3.1*r+1.23*f
-  const radius=d*(1+tilt)+3.3*noise(x*.061,z*.059,89)+smooth(19,63,d)*9.4*noise(x*.021+.28*r,z*.018,434)
-  const skirt=clamp(1-Math.max(0,radius-lip)/266)
-  const bowl=31*(1-smooth(.22,1.,d/lip))
-  const gravel=1.11*noise(x*.075,z*.089,751)+.57*noise(x*.156,z*.172,44)
-  const lava=4.21*r+(1.54+2.13*wide)*f+gravel+4.4*noise(x*.039,z*.042,41)
-  const fluting=(9.7*lobe*lobe-5.3+7*tilt)*smooth(28,112,d)-4.5*groove**3*smooth(74,164,d)
-  const shelf=5.1*noise(x*.011,z*.01,85)+2.3*noise(x*.031,z*.037,391)
-  return 3+132*skirt**1.485+(lava+fluting+shelf*wide)*smooth(0,.63,skirt)-bowl
+  const rim=mix(Math.max(inner,outer),-15+7*shoulder+fold,sea)
+  return mix(edge,backbone(x,z,rim),blend)
 }
 
 /** Same two triangles per cell as the collision field. Skirts close the gaps
@@ -168,6 +144,35 @@ export function patchData(x:number,z:number,width:number,n:number,depth=width){
 export type Patch=ReturnType<typeof patchData>
 export type Section={x:number;z:number;steps:number;distance:number;bed:Patch}
 
+// The outer terrain never changes level. At a shared edge every even
+// vertex is common to both tessellations. Set intervening heights AND
+// normals on the same line, including on the back of a steep skyline.
+function stitch(a:Section,b:Section,across:boolean){
+  if(a.steps===b.steps)return
+  const fine=a.steps>b.steps?a:b,coarse=fine===a?b:a
+  const n=fine.steps,m=coarse.steps
+  const ratio=n/m
+  const top=fine.bed,low=coarse.bed
+  const offset=(last:boolean,size:number)=>last?size*(across?1:size+1):0
+  const start=offset(fine===a,n),from=offset(coarse===a,m)
+  const stride=across?n+1:1,step=across?m+1:1
+  const side=across?(fine===a?1:3):(fine===a?2:0)
+  for(let i=0;i<=n;i++){
+    const t=i/ratio,s=Math.min(m-1,Math.floor(t))
+    const left=from+s*step,right=left+step
+    const index=start+i*stride
+    const skirt=(n+1)**2+side*(n+1)+(side<2?i:n-i)
+    const height=mix(low.pos[3*left+1],low.pos[3*right+1],t-s)
+    top.pos[3*skirt+1]+=height-top.pos[3*index+1]
+    top.pos[3*index+1]=height
+    for(let k=0;k<3;k++){
+      const v=mix(low.normal[left*3+k],low.normal[right*3+k],t-s)
+      top.normal[index*3+k]=v
+      top.normal[skirt*3+k]=v
+    }
+  }
+}
+
 export function initialTerrain(){
   const tiles:Section[]=[]
   for(let j=-7;j<7;j++)for(let i=-8;i<8;i++){
@@ -177,12 +182,22 @@ export function initialTerrain(){
     tiles.push({x,z,steps,distance:d,bed:patchData(x,z,size,steps)})
   }
   // The perimeter stays at a fixed resolution, beyond the playable area.
+  const outer=new Map<number,Section>()
   for(let j=-4;j<4;j++)for(let i=-4;i<4;i++){
     if(j>=-1&&j<1&&i>=-1&&i<1)continue
     const x=i*384,z=j*336
     const band=Math.max(Math.abs(i+.5),Math.abs(j+.5))
-    const steps=j===-2&&(i===-1||i===0)?144:band<2?72:band<3?36:18
-    tiles.push({x,z,steps,distance:Infinity,bed:patchData(x,z,384,steps,336)})
+    const interior=i<1
+    const range=interior&&band<3
+    const cone=j===-2&&(i===-1||i===0)
+    const steps=cone&&i===0?192:range||band<2?96:band<3?48:24
+    const tile={x,z,steps,distance:Infinity,bed:patchData(x,z,384,steps,336)}
+    const key=j*10+i
+    const left=outer.get(key-1),above=outer.get(key-10)
+    if(left)stitch(left,tile,true)
+    if(above)stitch(above,tile,false)
+    outer.set(key,tile)
+    tiles.push(tile)
   }
   return tiles
 }

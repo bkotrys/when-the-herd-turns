@@ -15,11 +15,15 @@ await desktop(async ({page:p})=>{
     target.setSize(w,h)
     const mountainMap=t.soil.mountainMap,data=mountainMap.value.image.data
     const sunDirection={value:t.sky.params.sunDirection.value.clone()}
+    // Centre the 512 m encoding on zero for the diagnostic half-float
+    // target. The positive half now contains summits above 256 m. This
+    // keeps the entire diagnostic within the original precision bound.
+    const datum=32768/128-40
     const sample=pass(hillLight+`
       void main(){
         float height=mountainHeight(screen);
         vec2 point=screen/fieldScale+vec2(${x}.,${z}.);
-        gl_FragColor=vec4(height,hillLight(vec3(point.x,height,point.y)));
+        gl_FragColor=vec4(height-${datum}.,hillLight(vec3(point.x,height,point.y)));
       }`,{mountainMap,sunDirection})
     const pixels=new Uint16Array(w*h*4),values=new Float16Array(pixels.buffer)
     const capture=mesh=>{
@@ -35,7 +39,7 @@ await desktop(async ({page:p})=>{
       for(let i=0;i<w*h;i++){
         const k=4*i
         const height=(data[k]*256+data[k+1])/128-40
-        peak=Math.max(peak,Math.abs(height-values[k]))
+        peak=Math.max(peak,Math.abs(height-datum-values[k]))
         const row=Math.floor(i/w),col=i-w*row
         if(height<45||col<.055*w||col>.945*w||row<.055*h||row>.945*h)continue
         fieldError=Math.max(fieldError,Math.abs(data[k+2]/255-values[k+2]),Math.abs(data[k+3]/255-values[k+3]))

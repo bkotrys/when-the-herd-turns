@@ -13,6 +13,7 @@ import {Photometry} from './photometry.ts'
 import {TemporalAA} from './resolve.ts'
 import {Velocity} from './velocity.ts'
 import {reprojection,compositeMotion} from './reprojection.ts'
+import {gatherBank,mountainCloud} from './cloud-bank.ts'
 import {localRays} from './rays.ts'
 import {ambient} from './bounce.ts'
 
@@ -44,7 +45,7 @@ const copySource=depthSource+reprojection+compositeMotion+`
     gl_FragColor=vec4(texture2D(bottom,screen).rgb,1.);
   }
 `
-const atmosphere=skyParams+depthSource+sunSource+`
+const atmosphere=skyParams+depthSource+sunSource+mountainCloud+`
   uniform float under;
   void main(){
     float d=texture2D(cameraDepth,screen).r;
@@ -52,6 +53,7 @@ const atmosphere=skyParams+depthSource+sunSource+`
     float path=length(ray);
     ray/=max(.001,path);
     float jitter=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    bankLight=under>.5?vec4(.0):bankAlong(cameraPosition,ray,path);
     float storm=airClock.z;
     float air=clamp(dot(ray,sunDirection),0.,1.);
     float halo=.021+pow(air,9.)*.092+pow(air,67.)*.231;
@@ -106,7 +108,7 @@ const atmosphere=skyParams+depthSource+sunSource+`
     gl_FragColor=vec4(haze,1.-riverFog);
   }
 `
-const finish=skyParams+dome+veil+depthSource+caustics+`
+const finish=skyParams+dome+veil+depthSource+caustics+gatherBank+`
   uniform sampler2D source;
   uniform sampler2D atmosphere;
   uniform float under;
@@ -166,7 +168,10 @@ vec3 waterEdge(vec3 c,float z){
       vec3 sky=path>29.?skyDome(ray):vec3(.0);
       c=valleyAir(c,sky,ray,path,heightProfile(cameraPosition.y,p.y));
     }
-    if(under<.5)c=foothillMist(c,cameraPosition,ray,path);
+    if(under<.5){
+      c=layerCloud(c,z);
+      c=foothillMist(c,cameraPosition,ray,path);
+    }
     if(under>.5){
       float level=(cameraPosition.x< -213.?29.:0.)+moisture.z*(1.-smoothstep(125.,244.,cameraPosition.x));
       float descent=max(.0,level-cameraPosition.y);
@@ -242,7 +247,7 @@ const display=`
   }
 `
 
-const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
+const soft=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType,count:2})
 export class Frame {
   dry=hdr(0,4)
   private diffuse={value:this.dry.textures[3]}
@@ -282,6 +287,7 @@ export class Frame {
     const river=this.water=new River(sky,this.lighting,soil.contacts)
     const uniforms={...sky.params,...this.lighting.params,glass:{value:this.glass},
       source:{value:this.wet.texture},cameraDepth:{value:this.wet.depthTexture},
+      mountainMap:soil.mountainMap,bankBuffer:{value:this.air.textures[1]},
       atmosphere:{value:this.air.texture},displacement:{value:this.dry.textures[1]},
       motionField:{value:this.wet.textures[1]},
       diffuseBuffer:this.diffuse,exchange:this.exchange,

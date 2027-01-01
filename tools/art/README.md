@@ -58,3 +58,12 @@ node tools/field-portraits.mjs --icons
 ```
 
 The first command writes nine 480 × 320 portraits into `public/field`. The second renders each head from a closer camera and packs nine 140 × 140 views into `public/field/heads.webp` in number key order. Add a directory argument such as `.cache/portraits` to review the images before replacing the shipped files.
+
+## Eroded ridges and coastal arch
+
+```sh
+node --experimental-strip-types tools/art/divide.mjs --check
+node --experimental-strip-types tools/art/stacks.mjs --check
+```
+
+The first tool samples the same height function as the terrain worker at 75 cm spacing and simulates sediment transport. Its WebP stores slope and channel coverage. The second cuts a tunnel through tilted beds, removes disconnected material, builds a welded surface, reduces it with meshoptimizer and integrates sky visibility. Each vertex of `stacks.bin` uses three signed 16-bit coordinates at 1/256 metre followed by two bytes for exposure and rock colour. Omit `--check` to regenerate the files after editing the terrain or the sea arch. Both processes are deterministic and work offline after dependency installation.
