@@ -172,7 +172,9 @@ export function move(w:World,a:Animal,input:Control,dt:number){
   const charging=a.action==='charge'
   const hurt=(1-.32*smooth(.28,.92,a.wound))*(1-.213*a.weakness)*(1-.108*favor(a))
   const sweep=a.action==='sweep'&&(a.kind==='anky'||a.kind==='stego')
-  const rate=charging?.36:a.grip?.59:sweep?.235:resting?.1:a.air?mix(1.7,.77,smooth(4,17,a.speed)):
+  const guard=a.action==='brace'&&a.heldGuard&&a.id===w.player&&!w.observer
+  const pivot=guard?(a.kind==='trike'?.946:.47):.1
+  const rate=charging?.36:a.grip?.59:sweep?.235:resting?pivot:a.air?mix(1.7,.77,smooth(4,17,a.speed)):
     spec.turn*(1-.63*fraction*fraction)/Math.max(.82,factor)
   const aim=input.azimuth
   let steer=aim!=null?clamp(angle(aim-a.yaw)*3.1,-rate,rate):input.steer*rate

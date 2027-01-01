@@ -254,6 +254,7 @@ export class Rig {
   lastUpdate=-100
   private reading=0
   private pulling=0
+  private released?:{at:number;hip:T.Vector3;rotations:T.Quaternion[]}
   socket=new T.Vector3()
   temple=new T.Vector3()
   constructor(model:Model,a:Animal){
@@ -325,6 +326,12 @@ export class Rig {
   update(time:number,detail=true,alpha=1,daylight=1){
     const a=this.animal
     const dt=clamp(time-this.lastUpdate,0,.1)
+    if(a.unplantAt>this.lastUpdate&&time-a.unplantAt<.17&&time-this.lastUpdate<.13){
+      const saved=this.released??={at:0,hip:new T.Vector3(),rotations:this.list.map(()=>new T.Quaternion())}
+      saved.at=a.unplantAt
+      saved.hip.copy(this.bones.get('Hips')!.position)
+      for(let j=0;j<this.list.length;j++)saved.rotations[j].copy(this.list[j].quaternion)
+    }
     if(a.bornAt>=0)this.root.scale.setScalar(a.size)
     this.skin.update(a,time,daylight)
     if(this.feathers.length)this.feathers[1].visible=detail
@@ -393,7 +400,8 @@ export class Rig {
     const creep=a.posture*(a.kind==='raptor'?.13:.052)*a.species.chest*f
     this.root.position.set(x,y+a.spring-drop-creep,z)
     if(a.alive){
-      const look=a.look*(1-active)*(a.action==='brace'?.065:1)
+      const centering=a.action==='brace'?smooth(0,.248,a.elapsed):0
+      const look=a.look*(1-active)*(1-.935*centering)
       const pulse=Math.sin(a.respiration)*(1-active)
       const distress=(1-active)*a.weakness
       const limp=favor(a)*(1-active)
@@ -517,6 +525,14 @@ export class Rig {
     if(a.kind==='ptera')trim(a,time,this.root,this.bones,this.wings,flying)
     if(a.woundAt>0&&reaction<.78)recoilFromHit(a,this.bones,reaction)
     if(a.alive&&(a.strainX||a.strainZ))resistBite(a,this.bones,time)
+    if(a.alive&&this.released){
+      const from=this.released
+      const fade=1-smooth(0,a.fighting?.17:.261,time-from.at)
+      if(fade>0){
+        this.bones.get('Hips')!.position.lerp(from.hip,fade)
+        for(let j=0;j<this.list.length;j++)this.list[j].quaternion.slerp(from.rotations[j],fade)
+      }
+    }
     if(a.kind==='rex'||a.kind==='raptor'||a.kind==='brachio'){
       this.face.morphTargetInfluences![1]=smooth(-.32,.30,this.bones.get('Jaw')!.rotation.x)
     }

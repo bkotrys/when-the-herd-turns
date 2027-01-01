@@ -165,6 +165,7 @@ export class World {
   release(){
     const a=this.playerAnimal
     a.queued=false
+    a.heldGuard=false
     releaseBite(a)
     if(a.alive){
       // Keep the dominant animal in front of a released hunting animal in

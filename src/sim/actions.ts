@@ -96,6 +96,15 @@ export function call(a:Animal) {
 }
 
 export function controls(w:World,a:Animal,c:Control,dt=1/60){
+  // Taking over an animal preserves its pose. The first deliberate step
+  // can leave an inherited stance without waiting out an AI action timer.
+  const step=!!(c.thrust||c.steer)
+  const unguard=a.action==='brace'&&!c.primary&&!c.release&&!a.hit&&(step||c.call||c.use)
+  const interrupt=a.eating&&(c.pressed||step&&!c.use)||a.action==='call'&&c.pressed
+  if(unguard||interrupt){
+    a.unplantAt=w.time
+    a.do('none',0)
+  }
   // Accept one tap near the end of recovery. Holding a button through
   // a complete action never triggers an unrequested follow-up attack.
   if(c.call||c.use||a.falling||w.peaceful)a.queued=false
@@ -113,10 +122,7 @@ export function controls(w:World,a:Animal,c:Control,dt=1/60){
   a.heldGuard=c.primary&&a.action==='brace'
   if(c.release&&a.action==='brace')releaseCharge(w,a)
   if(c.use&&!w.broods.tend(w,a))startEating(w,a)
-  if(c.call){
-    if(a.action==='brace'&&!c.primary)a.do('none',0)
-    call(a)
-  }
+  if(c.call)call(a)
   if(c.climb>.15&&a.kind==='ptera'&&!a.air&&a.canAct){
     a.do('takeoff',1.3)
     a.stamina=clamp(a.stamina-.05)
@@ -369,7 +375,10 @@ function meetRush(w:World,a:Animal,dt:number){
       const closing=a.speed-b.speed*Math.cos(a.yaw-b.yaw)
       if(a.action==='brace'&&closing<.92)continue
       const height=(b.y+b.species.chest*b.size*.736-a.y)/a.size-4*Math.sin(a.pitch)
-      const remaining=ahead-.18*clamp(closing,0,9)/a.size
+      // When the frill is already pressed into the attacker's breast,
+      // meet the load with an upward thrust even if the feet cannot advance.
+      const planted=a.action==='charge'&&a.blockedBy===b.id?smooth(.012,.139,a.pressure):0
+      const remaining=ahead-(.18*clamp(closing,0,9)+.84*planted)/a.size
       const thrust=1-smooth(5.05,6.51,remaining)
       rise=Math.max(rise,thrust*clamp(height-1.99,0,.853))
     }

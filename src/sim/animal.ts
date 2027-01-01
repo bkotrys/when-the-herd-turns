@@ -147,6 +147,7 @@ export class Animal implements Aim {
   cooldown=0
   recovery=0
   queued=false
+  unplantAt=-1e4
   called=0
   hit=false
   strength=0

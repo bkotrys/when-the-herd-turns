@@ -22,7 +22,7 @@ The row at the bottom changes with your surroundings. **E** appears when you can
 ## Your first minute at the ford
 
 1. **Change sides.** Hold **W + Shift** for about a second and a half. Stop when the adult Triceratops turns to face you. Hold **Q** and release when the circle picks out the defender.
-2. **Protect the calf.** Hold **B** to plant your feet. A line under the key shows charge strength. Release as the predator closes in. If the rex presses into your horns while you’re braced, you can stop its bite. Press **R** to call the calf across the water.
+2. **Protect the calf.** Hold **B** to plant your feet and aim your horns with **A** or **D**. A line under the key shows charge strength. Release as the predator closes in. If the rex presses into your horns while you’re braced, you can stop its bite. Press **R** to call the calf across the water.
 3. **Look for the tracks.** Hold **F** and press **V** to look between your horns. Hold **F + H** over a fresh track to see who made it.
 4. **Watch from above.** Press **5**, gain height with **Space** and turn back toward the river. Use **1** or **Q** to take over the rex again. The herd keeps moving and the footprints remain until water or rain wears them away.
 

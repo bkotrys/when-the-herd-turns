@@ -86,6 +86,9 @@ export function quickControls(w:World,follow:boolean):Binding[] {
     return [move,['Space','Climb'],['C','Descend'],actionHint(w),select]
   }
   if(a.grip)return [['S','Pull back'],['AD','Turn'],['B','Release'],select]
+  if(a.action==='brace'&&a.heldGuard&&!a.hit){
+    return [['AD',a.kind==='trike'?'Aim horns':'Turn'],camera,actionHint(w),select]
+  }
   const offer=a.action==='drink'?'Drinking':a.action==='eat'?'Eating':a.action==='tend'?'Tending':useHint(w)
   const hunt=approach(w)
   const pace:Binding=offer?['E',offer]:hunt==='horns'?['AD','Circle horns']:['Shift','Sprint']

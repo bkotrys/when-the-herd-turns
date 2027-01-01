@@ -118,3 +118,48 @@ test('a late tap is buffered once and cannot survive a change of body or mode',(
     assert.equal(attacks.length,mode==='stay'?2:1,mode)
   }
 })
+
+test('a switch from a grip to its victim allows an aimed horn counter from a standstill',async()=>{
+  for(const delay of [9,13,16]){
+    const {w,rex,b,advance}=route(189)
+    for(let i=0;i<delay;i++)w.tick()
+    const [hunter,prey]=await Promise.all([make('rex',rex),make('trike',b)])
+    let peak=0,gap=Infinity,count=0
+    const previous=new Vector3()
+    for(let i=0;i<422;i++){
+      if(i<285)advance(i)
+      else if(i<307)w.tick({...neutral(),primary:i<297,release:i===297})
+      else{
+        if(i===307){
+          assert.equal(b.action,'brace')
+          w.possess(b.id)
+        }
+        w.tick({...neutral(),steer:i<354?-1:0,primary:i>=310&&i<375,pressed:i===310,release:i===375})
+        if(i===308)assert.equal(b.action,'none')
+        if(i===353)assert.ok(Math.abs(b.yaw)<.18)
+      }
+      const hit=w.consume().some(e=>e.source===rex.id&&e.type==='hit')
+      if(i<275)continue
+      hunter.update(w.time)
+      prey.update(w.time)
+      hunter.pinBite(prey,w.time)
+      const head=prey.meshes.get('Head_1')!
+      const tips=[589,5268].map(n=>head.localToWorld(head.getVertexPosition(n,new Vector3())))
+      if(i>275)peak=Math.max(peak,tips[0].distanceTo(previous))
+      previous.copy(tips[0])
+      if(hit){
+        count++
+        const body=hunter.meshes.get('Body')!
+        const v=new Vector3()
+        for(let j=0;j<body.geometry.attributes.position.count;j++){
+          body.localToWorld(body.getVertexPosition(j,v))
+          for(const tip of tips)gap=Math.min(gap,tip.distanceTo(v))
+        }
+      }
+    }
+    assert.equal(count,1)
+    assert.equal(b.wounds.length,1)
+    assert.ok(peak<.25,'horn jump '+peak)
+    assert.ok(gap<.103,'distance to skin '+gap)
+  }
+})
