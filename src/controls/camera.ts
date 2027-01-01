@@ -573,10 +573,11 @@ export class CameraRig {
       }
       this.over=Math.max(lift*.72,damp(this.over,lift,lift>this.over?12:5.8,dt))
       desired.y+=this.over
-      // In profile a low crown can fill the space between the shoulder
-      // and the lens. Skim over it early instead of cutting through twigs.
+      // A low crown can block the chase camera during a handoff, even
+      // when looking straight ahead. Ease the lens above that crown as
+      // it approaches the line from the shoulder to the camera.
       let crown=0
-      if(!a.air&&profile>.01&&a.radius>.41){
+      if(!a.air&&a.radius>.41){
         const dx=desired.x-pivot.x,dz=desired.z-pivot.z
         const squared=dx*dx+dz*dz
         w.habitat.solid.near(pivot.x+dx*.5,pivot.z+dz*.5,Math.sqrt(squared)*.5+4.4,ob=>{
@@ -591,7 +592,11 @@ export class CameraRig {
           const weight=smooth(.14,.41,along)*(1-smooth(radius*.416,radius*1.51,gap))*
             (1-smooth(desired.y+.497,desired.y+2.279,top))
           const raise=(top+.666-mix(pivot.y,desired.y,along))/Math.max(.43,along)
-          crown=Math.max(crown,clamp(raise,0,2.117)*weight*profile)
+          const behind=smooth(.19,.46,forward)*(1-smooth(1.09,1.42,forward))
+          const follow=this.reduced?0:behind*smooth(.52,.84,a.radius)
+          const profileRise=clamp(raise,0,2.117)*weight*profile
+          const followRise=clamp(raise,0,3.55)*weight*follow
+          crown=Math.max(crown,profileRise,followRise)
         })
       }
       this.canopy=damp(this.canopy,crown,crown>this.canopy?6.26:3.34,dt)
@@ -656,6 +661,16 @@ export class CameraRig {
       if(a.air)pitch-=.139*dive+.122*a.focus
       else if(a.kind==='raptor')pitch-=.117*recompose*(1-profile)
       else pitch-=.128*graze*(1-profile)
+      // When the boom retracts as it climbs, the head can leave the
+      // top of the frame. Reserve space above the eyes while still
+      // letting a manual orbit or a close feeding view take priority.
+      if(this.canopy>.05&&!a.eating&&!a.air&&a.kind!=='brachio'&&profile<.9&&auto>.01){
+        const face=rig.eye(point).sub(desired)
+        const height=Math.atan2(face.y+.24*f,Math.max(.63,face.x*Math.sin(yaw)+face.z*Math.cos(yaw)))
+        const margin=(fov-9*a.focus)*Math.PI/512
+        const follow=auto*(1-smooth(.34,.9,profile))*smooth(.05,.81,this.canopy)
+        pitch+=follow*clamp(height-margin-pitch,0,.427)
+      }
       // Keep the jaws and the receding flank in frame as a pair. This
       // changes only the lens. A deliberate orbit, tracking shot or first
       // person view stays under the player's control.
