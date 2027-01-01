@@ -1,28 +1,28 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#292f28">
-    <meta name="description" content="Zobacz pradawną dolinę oczami drapieżnika, obrońcy stada i szybującego pterozaura.">
+    <meta name="description" content="Hunt as a Tyrannosaurus, protect a calf or fly over the river. Switch animals in a living prehistoric valley.">
     <link rel="icon" href="data:,">
     <title>When the Herd Turns</title>
     <link rel="stylesheet" href="/src/style.css">
   </head>
   <body>
-    <canvas id="world" tabindex="0" aria-label="Dolina dinozaurów. Naciśnij H, aby wyświetlić sterowanie."></canvas>
+    <canvas id="world" tabindex="0" aria-label="When the Herd Turns. Press H for controls."></canvas>
     <div class="opening" id="opening">
       <img src="/valley/ford.webp" fetchpriority="high" alt="">
-      <h1 lang="en"><span>When the</span>Herd Turns</h1>
+      <h1><span>When the</span>Herd Turns</h1>
       <div class="arrival">
         <div class="arrival-label" role="status">
           <svg aria-hidden="true" viewBox="0 0 42 40">
             <path d="M21 1c3 7 3 12 3 18q0 3 2 1c5-6 7-8 13-9-5 5-6 10-10 14-2 2-2 4-2 6 0 4-3 7-7 7-5 0-7-3-7-7 0-3-1-5-3-7C6 20 5 15 2 11c6 2 8 5 13 10q2 2 2-1c0-7 1-13 4-19Z"/>
           </svg>
-          <span>Wczytywanie doliny</span>
+          <span>Loading the valley</span>
         </div>
         <div class="arrival-track" aria-hidden="true"></div>
-        <button type="button" hidden>Spróbuj ponownie</button>
+        <button type="button" hidden>Try again</button>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

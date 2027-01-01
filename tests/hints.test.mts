@@ -33,14 +33,14 @@ test('species, altitude, observer and peaceful modes show only relevant controls
   w.observe()
   w.peace()
   fatal(w,w.playerAnimal)
-  assert.deepEqual(quickControls(w,false),[['1–9','Wybierz zwierzę']])
+  assert.deepEqual(quickControls(w,false),[['1–9','Choose animal']])
 })
 
 test('meal hints are read-only and agree with the exact next E action',()=>{
   const w=new World()
   assert.equal(useHint(w),undefined)
   for(const [kind,text,action] of [
-    ['trike','Napij się','drink'],['brachio','Zerwij liście','eat'],['anky','Jedz','eat']
+    ['trike','Drink','drink'],['brachio','Strip leaves','eat'],['anky','Eat','eat']
   ] as const){
     w.select(kind)
     const a=w.playerAnimal
@@ -64,9 +64,9 @@ test('inherited guard is distinct from a held key, and the meter measures actual
     w.select(kind)
     const a=w.playerAnimal
     a.do('brace',5)
-    assert.ok(!actionHint(w)[1].includes('Puść'))
+    assert.ok(!actionHint(w)[1].includes('Release'))
     controls(w,a,{...neutral(),primary:true,pressed:true})
-    assert.match(actionHint(w)[1],/^Puść/)
+    assert.match(actionHint(w)[1],/^Release/)
     a.elapsed=.008
     assert.equal(guardPower(a),0)
     a.elapsed=.55

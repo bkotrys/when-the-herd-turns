@@ -38,7 +38,7 @@ start().catch(e=>{
   if(!opening.isConnected)document.body.append(opening)
   opening.classList.add('failed')
   opening.querySelector('.arrival-label span')!.textContent=e instanceof Error&&e.name==='GraphicsUnavailable'?
-    e.message:'Nie udało się wczytać doliny. Sprawdź pliki gry i obsługę WebGL 2.'
+    e.message:'Could not load the valley. Check the game files and WebGL 2 support.'
   const retry=opening.querySelector('button')!
   retry.hidden=false
   retry.onclick=()=>location.reload()

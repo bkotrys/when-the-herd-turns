@@ -14,7 +14,7 @@ await desktop(async ({page:p,shot,errors})=>{
   const retry=p.locator('#opening button')
   await retry.waitFor({state:'visible',timeout:15000})
   assert.equal(intercepted,1)
-  assert.match(await p.locator('#opening').innerText(),/nie udało/i)
+  assert.match(await p.locator('#opening').innerText(),/could not load/i)
   assert.equal(errors.length,1,JSON.stringify(errors))
   assert.match(String(errors[0]),/JSON|Unexpected token|Missing triceratops/i)
   errors.shift()

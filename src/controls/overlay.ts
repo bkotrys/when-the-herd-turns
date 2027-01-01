@@ -15,9 +15,9 @@ function row(name:string,keys:string) {
   return `<div class="binding"><span>${name}</span><kbd>${keys}</kbd></div>`
 }
 const actions={
-  rex:'Ugryzienie',trike:'Uderzenie · przytrzymaj, by szarżować',
-  raptor:'Skok na ofiarę',brachio:'Zamach ogonem',ptera:'Łowienie ryb',
-  anky:'Pancerz · zwolnij, by uderzyć',para:'Zwołaj stado',stego:'Cios kolcami',spino:'Polowanie',
+  rex:'Bite',trike:'Gore · hold to charge',
+  raptor:'Pounce',brachio:'Tail swing',ptera:'Catch fish',
+  anky:'Brace · release to strike',para:'Rally herd',stego:'Tail strike',spino:'Hunt',
 }
 
 export class Overlay {
@@ -32,8 +32,8 @@ export class Overlay {
   constructor(){
     this.guide.id='guide'
     this.guide.setAttribute('role','region')
-    this.guide.setAttribute('aria-label','Sterowanie')
-    this.pause.innerHTML='<span>Pauza</span> <small>Esc · Wznów &nbsp; &nbsp; H · Sterowanie</small>'
+    this.guide.setAttribute('aria-label','Controls')
+    this.pause.innerHTML='<span>Paused</span> <small>Esc · Resume &nbsp; &nbsp; H · Controls</small>'
     this.transient.setAttribute('role','status')
   }
   show(text:string,time=1.6){
@@ -48,7 +48,7 @@ export class Overlay {
     if(this.guide.hidden===help)this.guide.hidden=!help
     if(this.highlight.hidden!==hideTarget)this.highlight.hidden=hideTarget
     if(preview){
-      const label=aim?aim.species.name+(aim.calf?' · młode':''):'Spójrz na zwierzę'
+      const label=aim?aim.species.name+(aim.calf?' · calf':''):'Aim at an animal'
       if(this.highlight.textContent!==label)this.highlight.textContent=label
       this.highlight.classList.toggle('picked',!!aim)
       if(aim){
@@ -67,27 +67,27 @@ export class Overlay {
     const nest=w.broods.eggInReach(w,a)
     const scent=a.reading
     const find=scent?w.animals[scent.source]:undefined
-    const trace=scent&&find?' · Ślad · '+find.species.name+(find.calf?' (młode)':''):''
-    const vitals=[['Zdrowie',a.vitality],['Siła',a.stamina],['Sytość',1-a.hunger],['Nawodnienie',1-a.thirst]] as const
+    const trace=scent&&find?' · Track · '+find.species.name+(find.calf?' (calf)':''):''
+    const vitals=[['Health',a.vitality],['Stamina',a.stamina],['Food',1-a.hunger],['Water',1-a.thirst]] as const
     const page=`
-      <small><span>${paused?'Pauza · ':''}${w.survival?'Przetrwanie':'Eksploracja'}${w.peaceful?' · Spokój':''}${trace}</span><kbd>H</kbd></small>
-      <h1>${w.observer?'Obserwacja':a.species.name}</h1>
+      <small><span>${paused?'Paused · ':''}${w.survival?'Survival':'Exploration'}${w.peaceful?' · Peaceful':''}${trace}</span><kbd>H</kbd></small>
+      <h1>${w.observer?'Wildlife camera':a.species.name}</h1>
       <p class="advice">${guidance(w,follow)}</p>
       <div class="stats">${vitals.map(([k,v])=>`<div>${k}<i style="--v:${Math.round(100*v)}%"></i></div>`).join('')}</div>
       <div class="bindings"><div>
-      ${row('Ruch · rozglądanie','W A S D · mysz')}
-      ${row(w.observer?'Szybciej · wolniej':'Szybciej · cicho','Shift · X')}
-      ${row('Swobodne spojrzenie · zoom','PPM · kółko')}
-      ${w.observer||a.kind==='ptera'?row('W górę · w dół','Spacja · C'):''}
-      ${w.observer?'':(w.peaceful&&a.kind!=='para'?'':row(a.kind==='spino'?(shoalBelow(w,a)?'Chwyć rybę':'Cios pazurami'):actions[a.kind],'LPM / B'))+row(nest?'Doglądaj gniazda · zawołaj':'Jedz lub pij · zawołaj','E · R')+row(a.kind==='anky'||a.kind==='stego'?'Obserwuj za ogonem':'Wyostrz zmysły','F')}
+      ${row('Move · look','W A S D · Mouse')}
+      ${row(w.observer?'Faster · slower':'Sprint · stalk','Shift · X')}
+      ${row('Free look · zoom','RMB · Scroll')}
+      ${w.observer||a.kind==='ptera'?row('Climb · descend','Space · C'):''}
+      ${w.observer?'':(w.peaceful&&a.kind!=='para'?'':row(a.kind==='spino'?(shoalBelow(w,a)?'Catch fish':'Claw strike'):actions[a.kind],'LMB / B'))+row(nest?'Tend nest · call':'Eat or drink · call','E · R')+row(a.kind==='anky'||a.kind==='stego'?'Look behind':'Focus senses','F')}
       </div><div>
-      ${row('Wyceluj i puść, by przejąć','Q')}
-      ${row('Gatunki · kolejny osobnik','1 – 9')}
-      <p>1 Tyranozaur · 2 Triceratops · 3 Welociraptor<br>4 Brachiozaur · 5 Pteranodon · 6 Ankylozaur<br>7 Parazaurolof · 8 Stegozaur · 9 Spinozaur</p>
-      ${row(w.observer?'Śledź · wróć do zwierzęcia':'Perspektywa · obserwacja','V · O')}
-      ${row('Przetrwanie · spokój','M · P')}
-      ${row('Dźwięk · pauza','K · Esc')}
-      ${row(this.strip.enabled?'Ukryj podpowiedzi':'Pokaż podpowiedzi','I')}
+      ${row('Aim and release to switch','Q')}
+      ${row('Choose species · cycle','1 – 9')}
+      <p>1 T. rex · 2 Triceratops · 3 Velociraptor<br>4 Brachiosaurus · 5 Pteranodon · 6 Ankylosaurus<br>7 Parasaurolophus · 8 Stegosaurus · 9 Spinosaurus</p>
+      ${row(w.observer?'Follow · take control':'View · observe','V · O')}
+      ${row('Survival · peaceful','M · P')}
+      ${row('Sound · pause','K · Esc')}
+      ${row(this.strip.enabled?'Hide controls':'Show controls','I')}
       </div></div>
     `
     if(this.lastPage!==page){

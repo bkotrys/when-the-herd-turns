@@ -4,7 +4,6 @@ import type {Input} from './input.ts'
 import {quickControls,type Binding} from './hints.ts'
 
 const pref='herd.controls'
-const captions:Record<string,string>={Space:'Spacja'}
 const keyboard:Record<string,string[]>={
   W:['KeyW','ArrowUp'],A:['KeyA','ArrowLeft'],S:['KeyS','ArrowDown'],D:['KeyD','ArrowRight'],
   Space:['Space'],Shift:['ShiftLeft','ShiftRight']
@@ -12,9 +11,9 @@ const keyboard:Record<string,string[]>={
 
 function binding([code,label]:Binding){
   let keys=''
-  if(code==='Mouse')keys='<span class="look-icon" aria-label="Mysz"></span>'
+  if(code==='Mouse')keys='<span class="look-icon" aria-label="Mouse"></span>'
   else for(const key of code==='WASD'?['W','A','S','D']:[code]){
-    keys+='<kbd data-key="'+key+'">'+(captions[key]??key)+'</kbd>'
+    keys+='<kbd data-key="'+key+'">'+key+'</kbd>'
   }
   return '<span class="quick-key" data-bind="'+code+'">'+keys+'<span>'+label+'</span></span>'
 }
@@ -34,12 +33,12 @@ export class QuickStrip {
     this.root.className='shortcuts'
     this.root.hidden=true
     this.root.setAttribute('role','group')
-    this.root.setAttribute('aria-label','Sterowanie')
+    this.root.setAttribute('aria-label','Controls')
     this.keys.className='quick-keys'
     this.button.type='button'
     this.button.setAttribute('aria-controls','guide')
     this.button.setAttribute('aria-keyshortcuts','H')
-    this.button.title='H lub kliknięcie · przytrzymaj H, aby tylko podejrzeć'
+    this.button.title='Click or press H for controls. Hold H for a quick look.'
     this.button.onclick=()=>{
       this.guide(true)
       this.button.blur()
@@ -67,7 +66,7 @@ export class QuickStrip {
     const expanded=String(this.pinned)
     if(this.button.getAttribute('aria-expanded')!==expanded){
       this.button.setAttribute('aria-expanded',expanded)
-      this.button.innerHTML='<kbd>H</kbd>'+(this.pinned?'Zamknij':'Pomoc')
+      this.button.innerHTML='<kbd>H</kbd>'+(this.pinned?'Close':'Help')
       this.keys.classList.toggle('concealed',this.pinned)
     }
     if(this.pinned)return true
@@ -78,7 +77,7 @@ export class QuickStrip {
     if(this.state!==state||w.time>=this.next){
       this.next=w.time+.12
       this.state=state
-      const hints:Binding[]=aiming?[['Q',selected?'Puść, by przejąć':'Wyceluj w zwierzę']]:quickControls(w,follow)
+      const hints:Binding[]=aiming?[['Q',selected?'Release to switch':'Aim at an animal']]:quickControls(w,follow)
       const content=hints.map(binding).join('')
       if(this.prior!==content){
         this.prior=content

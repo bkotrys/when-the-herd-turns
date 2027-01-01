@@ -4,7 +4,7 @@ import {supportsHDR} from './budget.ts'
 
 export function checkGraphics(r:WebGLRenderer){
   if(supportsHDR(r.getContext() as WebGL2RenderingContext))return
-  const error=new Error('Ta gra wymaga WebGL 2 z buforami HDR. Włącz akcelerację sprzętową w przeglądarce.')
+  const error=new Error('This game needs WebGL 2 with HDR buffers. Enable hardware acceleration in your browser.')
   error.name='GraphicsUnavailable'
   throw error
 }
@@ -55,7 +55,7 @@ export function protectSession(r:WebGLRenderer,freeze:()=>void,rebuild:(valid:()
   const label=document.createElement('span')
   const restart=document.createElement('button')
   restart.type='button'
-  restart.textContent='Wczytaj grę od początku'
+  restart.textContent='Restart game'
   restart.onclick=()=>location.reload()
   panel.append(label,restart)
 
@@ -64,7 +64,7 @@ export function protectSession(r:WebGLRenderer,freeze:()=>void,rebuild:(valid:()
     event.preventDefault()
     revision++
     freeze()
-    label.textContent='Przywracanie obrazu…'
+    label.textContent='Restoring graphics…'
     restart.hidden=true
     document.body.append(panel)
     clearTimeout(timeout)
@@ -85,7 +85,7 @@ export function protectSession(r:WebGLRenderer,freeze:()=>void,rebuild:(valid:()
       if(!valid())return
       clearTimeout(timeout)
       console.error(error)
-      label.textContent='Nie udało się przywrócić obrazu.'
+      label.textContent='Could not restore graphics.'
       restart.hidden=false
     }
   })

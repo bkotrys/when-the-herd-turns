@@ -103,7 +103,7 @@ await desktop(async ({page:p,errors,shot})=>{
   await p.locator('#opening button').waitFor({state:'visible'})
   assert.match(await p.locator('.arrival-label').innerText(),/WebGL 2.*HDR/)
   assert.equal(errors.length,1,JSON.stringify(errors))
-  assert.match(String(errors[0]),/buforami HDR/)
+  assert.match(String(errors[0]),/HDR buffers/)
   errors.shift()
   const loads=await p.evaluate(()=>performance.getEntriesByType('resource').filter(e=>e.name.endsWith('.glb')).length)
   assert.equal(loads,0)

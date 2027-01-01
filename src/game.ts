@@ -64,7 +64,7 @@ export class Game {
         if(this.lens.subject<0)return
         const a=this.lens.target(this.world)
         if(a)this.world.possess(a.id)
-        else this.overlay.show('Spójrz na zwierzę w pobliżu')
+        else this.overlay.show('Look at a nearby animal')
       },
       wake:()=>this.sound.wake(),
       isPaused:()=>this.paused,
@@ -85,15 +85,15 @@ export class Game {
     const w=this.world
     if(code.startsWith('Digit')){
       const k=species[Number(code.slice(-1))-1]
-      if(k&&!w.select(k))this.overlay.show('Brak żywego osobnika')
+      if(k&&!w.select(k))this.overlay.show('No survivors of this species')
     }
     switch(code){
       case 'KeyV': this.lens.viewpoint(w);break
       case 'KeyI': this.overlay.strip.toggle();break
       case 'KeyO': w.observe();break
-      case 'KeyP': w.peace();this.overlay.show(w.peaceful?'Spokój · bez ataków':'Naturalne zachowania');break
-      case 'KeyM': w.survival=!w.survival;this.overlay.show(w.survival?'Przetrwanie':'Eksploracja');break
-      case 'KeyK': this.muted=!this.muted;this.sound.mute(this.muted);this.overlay.show(this.muted?'Wyciszono':'Dźwięk włączony');break
+      case 'KeyP': w.peace();this.overlay.show(w.peaceful?'Peaceful · attacks off':'Hunting and defense on');break
+      case 'KeyM': w.survival=!w.survival;this.overlay.show(w.survival?'Survival':'Exploration');break
+      case 'KeyK': this.muted=!this.muted;this.sound.mute(this.muted);this.overlay.show(this.muted?'Sound off':'Sound on');break
     }
   }
   quality(level:number){
