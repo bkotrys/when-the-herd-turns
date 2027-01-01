@@ -1,6 +1,8 @@
 import { clamp, random, TAU } from '../math.ts'
 import { Branches, V, at, curved, pigment, polar, type Vec, type Organ, type Tier } from './botany.ts'
 
+import {epiphytes} from './epiphytes.ts'
+import {floodCrown,floodRoots} from './cypress.ts'
 import {treeFern} from './tree-fern.ts'
 
 export type Form='spire'|'umbrella'|'fork'|'swamp'|'drape'|'fern'|'snag'
@@ -12,7 +14,7 @@ const bark=pigment(.93,1.083,.926,.819)
 const heart=pigment(.81,.914,.909,.91)
 const silver=pigment(1.42,.88,.933,1.095)
 
-function feet(b:Branches,u:()=>number,r:number,n:number,tier:Tier,swamp=false){
+function feet(b:Branches,u:()=>number,r:number,n:number,tier:Tier){
   if(tier===2)return
   for(let i=0;i<n;i++){
     const angle=(i+u()*.613)*TAU/n
@@ -31,12 +33,6 @@ function feet(b:Branches,u:()=>number,r:number,n:number,tier:Tier,swamp=false){
       const off=at(knee,elbow,.57)
       const toe=polar(angle+.341,branch*.911,-.241*r)
       b.limb([off,at(off,toe,.51),toe],[.211*r,.193*r,.061*r],5,bark)
-      if(swamp){
-        const h=point.clone()
-        h.y=r*(.37+u()*1.14)
-        const cur=at(point,h,.83).add(polar(angle,.04))
-        b.limb([point,cur,h],[.25*r,.115*r,.014*r],6,pigment(.774))
-      }
     }else b.limb([base,knee,point],[.46*r,.481*r,.044*r],4,bark)
   }
 }
@@ -225,6 +221,7 @@ function conifer(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
   }
   wood.limb(stem,radii,tier===0?17:simple?5:9,bark,.00041,.497)
   feet(wood,random(seed*13),r,8,tier)
+  epiphytes(wood,green,axis,radius,height,seed,tier,false,fork||wide)
   const lower=wide?.49+.157*u():fork?.355:.196+u()*.223
   const tints=.96+u()*.35
   // Consume the same age and branch lengths on the simplified crown.
@@ -297,89 +294,27 @@ function conifer(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
 }
 
 function cypress(wood:Branches,green:Branches,form:Form,seed:number,tier:Tier){
-  const u=random(seed)
   const [h,r]=standard[form]
   const draped=form==='drape'
+  const u=random(seed*71)
+  const phase=u()*TAU
+  const incline=.317+.814*u()
   const axis=(t:number)=>V((Math.sin(t*7.12+seed)+.12)*.641*t,t*h,(Math.cos(t*9.33)+.61)*t*.623)
+    .add(polar(phase,incline*t*(1.39-.51*t)))
+    .add(polar(phase+1.13,.124*Math.sin(13*t)*Math.sin(t*Math.PI)))
+  const radius=(t:number)=>r*(1.093-.961*t+.444*Math.exp(-t*19)+.13*Math.exp(-t*5.4)
+    +.049*Math.sin(34*t+seed)*(1-t))
   const chain=[V(0,-2.61,0)],rs=[r*1.728]
-  const n=tier===0?22:tier===1?10:5
+  const n=tier===0?30:tier===1?13:6
   for(let i=0;i<=n;i++){
     const t=i/n
     chain.push(axis(t))
-    rs.push(r*(1.106-.961*t+.508*Math.exp(-t*18)))
+    rs.push(radius(t))
   }
-  wood.limb(chain,rs,tier===0?19:tier===1?11:5,heart,.00042,.628)
-  feet(wood,random(seed*13),r,10,tier,true)
-  const phase=u()*TAU
-  const spread=draped?4.01:3.64
-  const fine=tier===0,mid=tier===1
-  // Buttressed trunks break into several competing leaders. The old
-  // limbs turn up into light, then support finer, drooping branchlets.
-  // Interpolate on the drawn segments, including the coarse canopy.
-  function on(path:Vec[],t:number){
-    const atStep=t*(path.length-1)
-    return at(path[Math.floor(atStep)],path[Math.ceil(atStep)],atStep%1)
-  }
-  for(let i=0;i<6;i++){
-    const a=phase+i*2.39+u()*.43
-    const t=.249+i*.076+.047*u()
-    const base=axis(t)
-    const length=spread*(1.171-.528*t)*(.748+.51*u())
-    const high=h*(.663+.18*u()+.023*i)
-    const leader=polar(a,length,high-base.y).add(base)
-    const yoke=curved(base,leader,fine?12:mid?6:3,.254-.118*t,.034,-.151*(high-base.y),.287)
-    // The branch traces a crooked elbow out from the bole before
-    // turning upwards. Horn and foot clearance still use the same trunk.
-    for(let k=1;k<yoke.chain.length-1;k++){
-      const bend=Math.sin(Math.PI*k/(yoke.chain.length-1))
-      yoke.chain[k].add(polar(a+.293,bend*.253*length))
-    }
-    wood.limb(yoke.chain,yoke.radii,fine?10:mid?6:4,heart,.00042,.126)
-    const turn=random(seed*37+i)
-    const fans=i%2===0?4:3
-    for(let fan=0;fan<fans;fan++){
-      const progress=(fan+.254+.176*turn())/(fans-.412)
-      const p=on(yoke.chain,progress)
-      const heading=a+.96*(fan%2===0?1:-1)*(.672+.86*turn())
-      const reach=(.927+.979*turn())*(1.-.174*progress)
-      const dy=reach*(.313+.821*progress+.346*(turn()-.5))
-      const q=polar(heading,reach,dy).add(p)
-      const branch=curved(p,q,fine?5:mid?3:2,.091-.028*progress,.016,-.228*reach,.172)
-      wood.limb(branch.chain,branch.radii,fine?7:mid?4:3,heart,.00042)
-      const twig=random(113*seed+17*i+fan)
-      const brightness=.659+.413*t+.367*progress+turn()*.23
-      for(let j=0;j<4;j++){
-        const start=on(branch.chain,.14+.251*j)
-        const az=heading+(j%2?1:-1)*(.311+twig()*.918)
-        const len=(1.237+1.084*twig())*(1.-.327*progress+.117*turn())
-        const up=len*(.683*(twig()-.681)+.171*progress)
-        const lift=.167+.417*twig()
-        const intensity=brightness*(.751+.312*twig()+.043*j)
-        const m=seed*319+i*29+fan*4+j
-        if(tier===2){
-          const top=start.clone().add(polar(az,len+.357,up+.065))
-          green.frond(1,start,top,len*1.231,lift,az*.71,pigment(intensity),1)
-        }else bow(wood,green,start,az,len,up,lift,.052,1,m,tier,intensity)
-        if((draped&&j===0)||twig()>.819){
-          const atBase=.391+twig()*.39
-          const end=polar(az,len*atBase,up*atBase+Math.sin(atBase*Math.PI)*lift).add(start)
-          const shroud=V(.053+.067*twig(),-(.649+twig()*(draped?2.54:1.55)),-.021).add(end)
-          const width=.381+.378*twig()
-          green.frond(5,end,shroud,width,.061,az,pigment(.886),fine?4:1,.17,.192,.00041,.169)
-          if(fine)green.frond(5,end,shroud,width*.651,.171,az+1.55,pigment(.81),3,.14,.217,.00041,.192,true)
-        }
-      }
-    }
-    if(tier<2){
-      const o=on(yoke.chain,.139)
-      broken(wood,o,a-.89,.74+.68*u(),.074,tier,heart)
-    }else u()
-  }
-  for(let i=0;i<6;i++){
-    const p=axis(.844+.029*i)
-    bow(wood,green,p,.528+i*2.43,1.688,1.49-.177*i,.297,.056,1,seed*83+i*91,tier,1.238)
-  }
-
+  wood.limb(chain,rs,tier===0?35:tier===1?15:6,heart,.00041,.473)
+  floodRoots(wood,r,seed,tier)
+  epiphytes(wood,green,axis,radius,h,seed,tier,true,draped)
+  floodCrown(wood,green,axis,draped,seed,tier,h)
 }
 
 function snag(wood:Branches,green:Branches,seed:number,tier:Tier){

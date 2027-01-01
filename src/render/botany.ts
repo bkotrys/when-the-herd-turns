@@ -41,7 +41,9 @@ export class Branches {
     const front=V(),across=V(),around=V(),n=V(),pos=V(),tone=V()
     const base=path[0],phase=.43*base.x+2*base.y+.68*base.z
     let along=0
-    const circumference=radii[0]*TAU*.69
+    // A buttress starts in the trunk, then swells considerably. Fit
+    // the grain to the exposed span, not the narrow attachment inside.
+    const circumference=Math.max(...radii)*TAU*.69
     const repeat=circumference<.72?Math.max(.061,circumference):Math.round(circumference)
     for(let i=0;i<rows;i++){
       const p=path[i],r=radii[i]

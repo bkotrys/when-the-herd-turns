@@ -110,6 +110,11 @@ function instance(form:Form,o:Obstacle):Stand{
   }
   if(o.seed%13===1)col.multiply(new T.Color(1.23,.971,.633))
   const trunk=new T.Color(.813+q*.34,.778+q*.279,.74+q*.306).multiplyScalar(.69+.489*hash(o.seed,11))
+  if(o.type==='cypress'){
+    const hue=hash(o.seed,151)
+    trunk.multiply(new T.Color(.682+.139*hue,.791+.121*hue,.952+.142*hue))
+    col.multiply(new T.Color(1.09+.171*hue,.95+.104*hue,.81+.106*hue))
+  }
   return {loc:o,bounds:new T.Box3(),base:transform,tint:col,trunk}
 }
 function select(o:Obstacle):Form|undefined{

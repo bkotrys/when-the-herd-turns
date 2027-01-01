@@ -69,7 +69,9 @@ export const barkSample=`
   vec2 barkUV=traceBark(normalMap,vMapUv,bu,bv,observer/max(.001,separation),
     surfaceUp,dxWood,dyWood,reliefGain,grooveShadow);
   vec4 woodRelief=textureGrad(normalMap,barkUV,bu,bv);
-  diffuseColor.rgb*=textureGrad(map,barkUV,bu,bv).rgb;
+  vec4 surfaceColour=textureGrad(map,barkUV,bu,bv);
+  diffuseColor.rgb*=surfaceColour.rgb;
+  float crevice=stem.x<-.5?1.:surfaceColour.a;
 `
 
 export const barkColour=`
@@ -82,14 +84,25 @@ export const barkColour=`
   vec3 moss=texture2D(worldNoise,uvWood).gab;
   vec2 crossUV=vec2(dot(barkWorld,vec3(.172,-.127,.211)),dot(barkWorld,vec3(-.23,-.196,.052)));
   vec3 patchwork=texture2D(worldNoise,crossUV+.134*(moss.xy-.5)).gab;
-  float age=clamp(.637-.103*stem.y+.278*max(.0,surfaceUp.y),0.,1.);
+  float facing=dot(surfaceUp,normalize(vec3(-.486,.64,.79)));
+  float age=clamp(.751-.079*stem.y+.288*max(.0,surfaceUp.y)+.214*facing,.076,1.);
+  // Pale sapwood in the small branches, silver-grey plates on old
+  // exposed surfaces. Rain gathers below them in the darker fissures.
+  float ashen=clamp(.294+.47*(moss.x-.5)+.392*(patchwork.y-.5)+.137*facing,.0,.852);
+  float grey=dot(diffuseColor.rgb,vec3(.255,.647,.098));
+  diffuseColor.rgb=mix(diffuseColor.rgb,grey*vec3(.969,1.,1.062),ashen);
   float maturity=dot(moss-.5,vec3(.497,.315,.174))+dot(patchwork-.5,vec3(.463,.361,.129));
-  float cover=smoothstep(-.156,.217,maturity)*age;
-  float bank=1.-smoothstep(.04,.724,barkWorld.y-moisture.z-(barkWorld.x< -213.?29.:0.)+.19*moss.g);
+  float cover=smoothstep(-.176,.192,maturity)*age;
+  cover=clamp(cover+.193*(1.-crevice),0.,1.);
+  float level=barkWorld.y-moisture.z-(barkWorld.x< -213.?29.:0.);
+  float tide=level+.231*(moss.g-.5)+.117*(patchwork.x-.5);
+  float bank=1.-smoothstep(.016,.873,tide);
+  vec3 stain=mix(vec3(.481,.524,.436),vec3(1.),smoothstep(.059,.709,tide));
+  diffuseColor.rgb*=stain;
   float wet=clamp(bank+.39*moisture.x,0.,1.);
   float height=barkRise(woodRelief.a);
   vec2 fibres=vec2(.0);
-  float detail=1.-smoothstep(4.,13.,separation);
+  float detail=1.-smoothstep(5.,17.,separation);
   if(detail>.002){
     vec2 scaleUV=vec2(4.,3.);
     vec4 flakes=textureGrad(normalMap,barkUV*scaleUV+.271,bu*scaleUV,bv*scaleUV);
@@ -99,7 +112,7 @@ export const barkColour=`
     // reveal the original reddish fibres, broken by pale crusts.
     float dew=clamp(.162-.54*height,.0,.58);
     wet=clamp(wet*(1.+detail*dew),.0,1.);
-    float shade=clamp(.766*cover+.154*bank+.144*dew,.0,1.);
+    float shade=clamp(.846*cover+.33*bank+.168*dew,.0,1.);
     vec3 colony=textureGrad(worldNoise,barkUV*1.72,bu*1.72,bv*1.72).gba;
     float growth=shade+.271*(moss.x-.5)+.573*(colony.x-.48)-.247*height+.379*mottling;
     growth+=.207*(colony.z-.5)+.314*(patchwork.y-.5)+.254*(colony.y-.5);
@@ -108,13 +121,15 @@ export const barkColour=`
     float lichen=smoothstep(.644,.74,colony.x+.288*mottling+.168*(colony.z-.5)+.229*(patchwork.y-.5));
     float exposure=clamp(.971+.419*height+.39*mottling,.517,1.31);
     diffuseColor.rgb*=mix(1.,exposure,detail);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.183,.213,.137)*exposure,detail*.647*lichen*(1.-cover));
-    fibres=small*detail*(.611+cover*.836);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.157,.173,.125)*exposure,detail*.537*lichen*(1.-cover));
+    fibres=small*detail*(.716+cover*.874);
     woodRelief.b+=.198*detail*(flakes.b-.724);
   }
-  vec3 velvet=diffuseColor.rgb*vec3(.517,.747,.358)+vec3(.053,.081,.017)*(.362*moss.x+.213*patchwork.x+.425*patchwork.z);
+  vec3 velvet=diffuseColor.rgb*vec3(.451,.689,.389)+vec3(.043,.061,.023)*(.362*moss.x+.213*patchwork.x+.425*patchwork.z);
+  velvet*=.67+.577*patchwork.g+.164*moss.z;
   diffuseColor.rgb=mix(diffuseColor.rgb,velvet,cover);
-  diffuseColor.rgb*=(1.-wet*.342)*(.794+.427*moss.x);
+  float pores=clamp(.963+.736*height+.323*(crevice-.826),.512,1.269);
+  diffuseColor.rgb*=(1.-wet*.342)*(.554+.526*moss.x+.218*patchwork.y)*pores;
   if(stem.x<-.5){
     // The broken face has its own UV disc and exposed end grain, not
     // the longitudinal ridges of the outer bark.

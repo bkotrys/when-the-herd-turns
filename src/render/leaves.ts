@@ -36,6 +36,9 @@ const vary=`
   varying vec3 face;
   varying vec3 bend;
   varying float tip;
+  #ifdef USE_COLOR_ALPHA
+    varying float openness;
+  #endif
 `
 const blades=wind+vary+`
   #include <common>
@@ -44,7 +47,10 @@ const blades=wind+vary+`
     vec3 moved=bendPlant(position);
     bend=bendOffset;
     leafUV=uv;
-    colour=color;
+    colour=color.rgb;
+    #ifdef USE_COLOR_ALPHA
+      openness=color.a;
+    #endif
     #ifdef USE_INSTANCING_COLOR
       colour*=instanceColor;
     #endif
@@ -157,9 +163,9 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
     vec3 eye=v/max(.001,dist);
     float wet=moisture.x;
     float grain=1.-smoothstep(11.,33.,dist);
-    // The top-left cell is a spray of narrow, round needles. A frond
-    // elsewhere in the atlas has an actual broad front and back.
-    bool needles=leafUV.x<.333333&&leafUV.y>.666667;
+    // The first two cells contain bundles of fine needles. Elsewhere
+    // the broad blades have an identifiable front and back.
+    bool needles=leafUV.x<.666667&&leafUV.y>.666667;
     // The solid stalks and fungi occupy a reserved strip in the reed cell.
     bool solid=leafUV.y<.333333&&leafUV.x>.48&&leafUV.x<.666667;
     float rough=.687;
@@ -242,6 +248,11 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
     vec3 shade=indirectLight(bentSky(outward,sky));
     vec3 thin=mix(indirectUpper,indirectLower,top)+mix(zenith*.38,horizon*.214,top);
     vec3 ambient=shade*.82*skyTint(outward,sky)+thin*vec3(.318,.374,.219)*skyTint(-outward,sky)*(solid?.35:1.);
+    // Independent of the dynamic shadow. A sun fleck penetrating a
+    // dark crown still has the full colour and power of direct light.
+    #ifdef USE_COLOR_ALPHA
+      ambient*=mix(vec3(.37,.441,.419),vec3(1.09),openness);
+    #endif
     vec3 col=diffuse*(ambient+direct)*(1.-wet*.138);
     float f0=mix(mix(.029,.022,wet),.02037,dew);
     float lobe=directGGX(outward,eye,sunDirection,rough,f0);
@@ -279,6 +290,9 @@ const chlorophyll=footprint+skyParams+vary+coverage+probe+dielectric+preintegrat
         air+=sunPower*sun*.54*beam;
         environment=mix(environment,air,uncovered*dew*.81);
       }
+      #ifdef USE_COLOR_ALPHA
+        environment*=.5+.5*openness;
+      #endif
       col=col*(1.-f)+environment*skySpecular(r,sky,rough)*f;
     }
     float water=location.y-(location.x< -213.?29.:.0)-moisture.z;
@@ -365,7 +379,7 @@ export class Leaves {
       this.fronds=this.greens(map,true)
       this.wood.map=bark
       this.wood.normalMap=bump
-      this.wood.normalScale.set(.79,.79)
+      this.wood.normalScale.set(.984,.984)
       this.wood.customProgramCacheKey=()=> 'damp bark'
       this.wood.onBeforeCompile=shader=>{
         Object.assign(shader.uniforms,this.uniforms)
@@ -405,6 +419,8 @@ export class Leaves {
           .replace('#include <normal_fragment_maps>',barkNormal)
           .replace('#include <aomap_fragment>',`
             #include <aomap_fragment>
+            reflectedLight.indirectDiffuse*=crevice;
+            reflectedLight.indirectSpecular*=.24+.76*crevice;
             reflectedLight.directDiffuse*=grooveShadow;
             reflectedLight.directSpecular*=grooveShadow;
           `)

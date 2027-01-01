@@ -1,4 +1,5 @@
 import type {BufferGeometry} from 'three'
+import {crownLight} from './crown-light.ts'
 import {tree,type Form} from './trees.ts'
 import {rootBed,type Root} from './root-bed.ts'
 
@@ -25,10 +26,11 @@ self.onmessage=({data}:MessageEvent<{plans:Plan;roots:Root[]}>)=>{
     })
     return {streams,index}
   }
-  const groups:Canopy=data.plans.map(({form,seed})=>([0,1,2] as const).map(tier=>{
-    const {wood,green}=tree(form,seed,tier)
-    return {wood:send(wood),green:send(green)}
-  }))
+  const groups:Canopy=data.plans.map(({form,seed})=>{
+    const levels=([0,1,2] as const).map(tier=>tree(form,seed,tier))
+    crownLight(levels.map(({green})=>green))
+    return levels.map(({wood,green})=>({wood:send(wood),green:send(green)}))
+  })
   const {field,lowest}=rootBed(data.roots)
   buffers.push(field.buffer,lowest.buffer)
   self.postMessage({groups,field,lowest},{transfer:buffers})
