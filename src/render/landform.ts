@@ -36,22 +36,62 @@ export function trail(x:number,z:number){
 }
 
 function beyond(x:number,z:number){
-  if(Math.abs(x)<344&&Math.abs(z)<274)return ground(x,z)
-  const d=Math.hypot(x-volcano.x,z-volcano.z)
-  const ridge=noise(x*.009,z*.009,711)*17+noise(x*.029,z*.03,19)*11+noise(x*.079,z*.077,579)*4.1
-  const rim=29+32*noise(x*.002,z*.003)+ridge+9*noise(z*.015,x*.021)
-  const ocean=smooth(194,272,x+noise(x*.019,z*.018)*40)
-  const high=mix(rim,-16+ridge*.19,ocean)
-  const boundary=smooth(.15,1,Math.max((Math.abs(x)-328)/106,(Math.abs(z)-264)/99))
-  const base=boundary===1?high:mix(ground(x,z),high,boundary)
-  if(d>=282)return base
-  const angle=Math.atan2(x-volcano.x,z-volcano.z)
-  const teeth=noise(x*.067,z*.066,533)*1.1+noise(x*.151,z*.195,19)*.73
-  const fluting=(Math.sin(angle*23.+noise(x/80,z/80))+.76*Math.sin(angle*41.42))*.037
-  const range=Math.max(0,d*(1+fluting)+4*noise(x/18,z/19))
-  const taper=Math.max(0,1-(Math.max(0,range-19)/233)**.846)
-  const summit=19+108*taper**1.25+ridge*.194+teeth*1.6-18*(1-smooth(0,19,range))
-  return mix(base,Math.max(base,summit),1-smooth(218,282,d))
+  // The foot of the range starts outside the bank, the observer's flight
+  // envelope and the cross-valley paths used for navigation.
+  const extent=Math.max(Math.abs(z)-269,-x-325,x-343)
+  if(extent<=0)return ground(x,z)
+  const blend=smooth(0,55,extent)
+  const edge=blend<1?ground(x,z):0
+  const shoulder=noise(x*.0069,z*.0076,311)
+  const fold=noise(x*.023,z*.019,156)
+  const u=x+18*shoulder+4*fold
+  const v=z+19*noise(z*.0071,x*.0088,109)+5*noise(x*.023,z*.03,74)
+  const sea=smooth(224,286,u)
+  const dx=x-volcano.x,dz=z-volcano.z
+  const d2=dx*dx+dz*dz
+  if(sea===1&&d2>300*300)return mix(edge,-15+7*shoulder+fold,blend)
+  // Two sets of cuts run through the rim. The outer wall is eroded
+  // across the bedding, exposing notches between neighbouring spurs.
+  const crest=1-Math.abs(noise(u*.0131+v*.0041,v*.0091,967))
+  const fin=1-Math.abs(noise(u*.037+v*.017,v*.017-u*.022,372))
+  const grit=noise(u*.118,v*.124,81)
+  const ledges=5.1*fin**3+3.3*grit+13*crest**3
+  const block=noise(u*.0058,v*.0062,652)
+  const wall=Math.max(Math.abs(v)-238,-u-281)
+  const relief=46+26*block+24*shoulder+32*crest*crest+14*fold
+  const cleft=1-.731*smooth(126,305,-z)*(1-smooth(57,223,Math.abs(u+.19*v)))
+  const apron=smooth(8,81,wall)*(1-smooth(89,303,wall))
+  const inner=12+(relief*apron+15*block)*cleft+ledges
+  const distant=smooth(138,346,wall)*(1-smooth(620,976,wall))
+  const pass=smooth(142,416,-v)*smooth(-277,-34,u)
+  const outer=11+distant*(74+52*block+32*shoulder+32*crest**2+14*fin**2)*(1-.84*pass)+ledges
+  let rim=mix(Math.max(inner,outer),-15+7*shoulder+fold,sea)
+  if(d2<300*300){
+    const d=Math.sqrt(d2)
+    rim+=Math.max(0,cone(dx,dz,d)-rim)*(1-smooth(241,300,d))
+  }
+  return mix(edge,rim,blend)
+}
+
+function cone(x:number,z:number,d:number){
+  const inv=1/Math.max(4,d)
+  const u=x*inv,v=z*inv
+  const r=noise(2.7*u,2.7*v,90),f=noise(5.1*u,5.1*v,417)
+  // Follow the fall line from a broken crater lip out into the ash fan.
+  // Angular sampling keeps the channels continuous across the north face.
+  const wide=smooth(12,75,d)
+  const tilt=.068*r+.057*f*wide
+  const lobe=1-Math.abs(noise(10*u+.015*d+tilt,10*v+.47*r,274))
+  const groove=1-Math.abs(noise(20*u+f*.42,20*v+.019*d,42))
+  const lip=18.6+3.1*r+1.23*f
+  const radius=d*(1+tilt)+3.3*noise(x*.061,z*.059,89)+smooth(19,63,d)*9.4*noise(x*.021+.28*r,z*.018,434)
+  const skirt=clamp(1-Math.max(0,radius-lip)/266)
+  const bowl=31*(1-smooth(.22,1.,d/lip))
+  const gravel=1.11*noise(x*.075,z*.089,751)+.57*noise(x*.156,z*.172,44)
+  const lava=4.21*r+(1.54+2.13*wide)*f+gravel+4.4*noise(x*.039,z*.042,41)
+  const fluting=(9.7*lobe*lobe-5.3+7*tilt)*smooth(28,112,d)-4.5*groove**3*smooth(74,164,d)
+  const shelf=5.1*noise(x*.011,z*.01,85)+2.3*noise(x*.031,z*.037,391)
+  return 3+132*skirt**1.485+(lava+fluting+shelf*wide)*smooth(0,.63,skirt)-bowl
 }
 
 /** Same two triangles per cell as the collision field. Skirts close the gaps
@@ -70,7 +110,7 @@ export function patchData(x:number,z:number,width:number,n:number,depth=width){
     const u=x+i*step,v=z+j*stride
     const k=j*l+i,m=(j+border)*length+i+border
     const y=h[m]
-    const dx=h[m-1]-h[m+1],dz=h[m-length]-h[m+length]
+    const dx=h[m-1]-h[m+1],dz=(h[m-length]-h[m+length])*step/stride
     const ny=2*step,inv=1/Math.sqrt(dx*dx+dz*dz+ny*ny)
     const occlusion=clamp(.884-(h[m-1]+h[m+1]+h[m-length]+h[m+length]-4*y)*.26/step)
     const p=k*3
@@ -139,7 +179,9 @@ export function initialTerrain(){
   // The perimeter stays at a fixed resolution, beyond the playable area.
   for(let j=-4;j<4;j++)for(let i=-4;i<4;i++){
     if(j>=-1&&j<1&&i>=-1&&i<1)continue
-    const x=i*384,z=j*336,steps=j===-2&&Math.abs(i)<=1?88:44
+    const x=i*384,z=j*336
+    const band=Math.max(Math.abs(i+.5),Math.abs(j+.5))
+    const steps=j===-2&&(i===-1||i===0)?144:band<2?72:band<3?36:18
     tiles.push({x,z,steps,distance:Infinity,bed:patchData(x,z,384,steps,336)})
   }
   return tiles

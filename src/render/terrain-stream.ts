@@ -22,7 +22,7 @@ export class TerrainStream {
   }
   open(){
     const job=this.task=new Worker(new URL('./terrain-worker.ts',import.meta.url),{type:'module'})
-    return new Promise<Section[]>((resolve,reject)=>{
+    return new Promise<{tiles:Section[];heights:Uint8Array<ArrayBuffer>}>((resolve,reject)=>{
       job.onerror=e=>{this.stop();reject(e)}
       job.onmessage=({data})=>{
         job.onerror=this.stop

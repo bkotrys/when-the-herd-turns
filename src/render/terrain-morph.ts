@@ -71,6 +71,7 @@ export class TerrainMorph {
           vPreviousShift=slope*((coarsen(groundEye.zw)-coarser)*dot(slope,coarse-position));
         #endif
         vGround=transformed;
+        vRidge=hillLight(vGround);
         vUpright=objectNormal;
         vField=vec4(mix(bed.xyz,parentBed.xyz,coarser),bed.w);
       `)

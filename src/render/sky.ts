@@ -43,13 +43,48 @@ vec3 skyDome(vec3 dir){
 // river surface. The colour of long paths approaches the sky at that
 // angle. Shorter paths retain the local light of the forest and valley.
 export const veil=`
+// Integrate cloud fragments lying between the spurs. The same world-space
+// quadrature points are shared by every depth on a ray. A changing depth
+// only changes the path length inside the last cell, never the fog already
+// crossed by the light.
+vec3 foothillMist(vec3 c,vec3 origin,vec3 ray,float travel){
+  float dawn=(1.-smoothstep(.15,.472,sunDirection.y))*airClock.y;
+  float moistureHere=(.18+.68*moisture.x+.24*airClock.z)*(.48+.52*airClock.y);
+  if(travel<=51.)return c;
+  float mass=0.;
+  float t=51.,width=18.;
+  for(int i=0;i<8;i++){
+    float slice=min(width,travel-t);
+    vec3 p=origin+ray*(t+.5*width);
+    if(p.y>72.&&ray.y>=.0||p.y< -6.&&ray.y<.0)break;
+    vec2 uv=p.xz*vec2(.00119,.00183)-windTravel*.00049+vec2(.00019,-.00039)*p.y;
+    vec3 flow=textureLod(worldNoise,uv,.61).gab;
+    float lower=14.2+smoothstep(149.,227.,-p.x)*26.;
+    float level=lower+21.4*(flow.x-.427)+6.1*(flow.y-.5);
+    float thickness=1.94+3.73*flow.x;
+    float blur=width*ray.y;
+    float inverse=inversesqrt(thickness*thickness+.113*blur*blur);
+    float sheet=(p.y-level)*inverse;
+    float bank=smoothstep(.471,.759,flow.x+.377*(flow.y-.5)+.127*(flow.z-.5));
+    mass+=slice*bank*thickness*inverse*exp2(-sheet*sheet);
+    if(t+width>=travel)break;
+    t+=width;
+    width*=1.243;
+  }
+  if(mass<.002)return c;
+  float facing=max(.0,dot(ray,sunDirection));
+  float opacity=1.-exp(-mass*moistureHere*(.00345+.0028*dawn));
+  vec3 fog=mix(horizon*.877,zenith*.491,.316);
+  fog+=sunPower*(.042+.088*pow(facing,4.)+.184*pow(facing,31.))*cloudSun(origin+ray*126.);
+  return mix(c,fog,opacity);
+}
 // Integrate an exponential density profile along the actual sightline.
 // The air over the ridge is clearer than the humid floor of the valley.
 float heightProfile(float a,float b){
-  float lo=max(.0,min(a,b))*.0091;
-  float difference=(max(.0,max(a,b))*.0091-lo);
+  float lo=max(.0,min(a,b))*.0186;
+  float difference=(max(.0,max(a,b))*.0186-lo);
   float average=difference<.001?1.-.5*difference:(1.-exp(-difference))/difference;
-  return mix(.279,1.,exp(-lo)*average);
+  return mix(.229,1.,exp(-lo)*average);
 }
   vec3 valleyAir(vec3 light,vec3 sky,vec3 ray,float travel,float airMass){
     float storm=airClock.z;

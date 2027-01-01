@@ -119,6 +119,7 @@ export const interfaceOptics=snell+probe+dielectric+`
       // Sky texels already contain the integrated light to space.
       reflectedLight=valleyAir(reflectedLight,sky,r,travel,heightProfile(p.y,p.y+r.y*travel));
     }
+    if(!under)reflectedLight=foothillMist(reflectedLight,p,r,travel);
     return mix(alternative,reflectedLight,valid);
   }
 

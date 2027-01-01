@@ -3,6 +3,8 @@ import {smooth,sq} from '../math.ts'
 import type {Habitat} from '../sim/habitat.ts'
 import {size,subdivisions,tileDistance,type Patch} from './landform.ts'
 import {Shoreline} from './shoreline.ts'
+import {catchment} from './watershed.ts'
+import {hillLight,rockFace} from './hill-light.ts'
 import {TerrainStream} from './terrain-stream.ts'
 import {linkParent,TerrainMorph} from './terrain-morph.ts'
 import { Sky, skyParams } from './sky.ts'
@@ -56,6 +58,7 @@ const varying=`
 varying vec3 vGround;
 varying vec4 vField;
 varying vec3 vUpright;
+varying vec3 vRidge;
 `
 const textures=skyParams+contactSource+rings+varying+`
 uniform highp sampler2DArray earth;
@@ -230,6 +233,7 @@ const paint=`
   float slick=wet*wet*(.434+.519*gleam);
   vec2 mudN=soil.grad*(.929+rock*.312)*(1.-slick*.581);
   mudN*=1.-.556*smoothstep(22.,76.,dst);
+  ${rockFace}
   vec2 rimSlope=vec2(.0);
   if(marked>.0){
     if(stepped>.001){
@@ -379,6 +383,7 @@ export class Soil {
   private lastZ=1e5
   private pending:Tile[]=[]
   private stream=new TerrainStream()
+  mountainMap={value:null as T.DataTexture|null}
   constructor(scene:T.Scene,sky:Sky,habitat:Habitat){
     const material=this.terrain=new T.MeshStandardMaterial({roughness:.78})
     this.shelter=canopyMap(habitat)
@@ -388,14 +393,15 @@ export class Soil {
     const basalt=columns(habitat,material)
     linkParent(basalt.geometry,null)
     ring.add(basalt)
+    const mountainMap=this.mountainMap
     const maps=terrainMaps().then(([earth,relief])=>{
       material.customProgramCacheKey=()=> 'bank'
       material.onBeforeCompile=shader=>{
         Object.assign(shader.uniforms,sky.params,this.prints.uniforms,this.contacts.uniforms,
-          {earth:{value:earth},relief:{value:relief},shelter:{value:this.shelter}})
+          {earth:{value:earth},mountainMap,relief:{value:relief},shelter:{value:this.shelter}})
         // On the sunlit bank the receiver plane filter already corrects
         // for slope. A large normal offset would detach reeds from sand.
-        shader.vertexShader='attribute vec4 bed;\n'+varying+shader.vertexShader
+        shader.vertexShader='attribute vec4 bed;\n'+varying+hillLight+shader.vertexShader
           .replace('#include <shadowmap_vertex>',T.ShaderChunk.shadowmap_vertex
             .replace('shadowWorldNormal * directionalLightShadows','shadowWorldNormal * .21 * directionalLightShadows'))
         this.morph.surface(shader)
@@ -405,7 +411,12 @@ export class Soil {
           .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+micro)
           .replace('#include <aomap_fragment>',`
             #include <aomap_fragment>
-            reflectedLight.directDiffuse*=trackShade;
+            float slopeShade=.103+.897*vRidge.r;
+            float skyOpening=.286+.714*vRidge.g;
+            reflectedLight.indirectDiffuse*=skyOpening;
+            reflectedLight.indirectSpecular*=skyOpening;
+            reflectedLight.directSpecular*=slopeShade;
+            reflectedLight.directDiffuse*=trackShade*slopeShade;
             reflectedLight.directSpecular*=mix(trackShade,1.,skinOfWater);
           `)
           .replace('#include <lights_physical_fragment>',`
@@ -420,7 +431,10 @@ export class Soil {
       }
       material.needsUpdate=true
     })
-    const tiles=this.stream.open().then(sections=>{
+    const tiles=this.stream.open().then(({tiles:sections,heights})=>{
+      const map=mountainMap.value=new T.DataTexture(heights,catchment.width,catchment.height,T.RGBAFormat)
+      map.magFilter=map.minFilter=T.LinearFilter
+      map.needsUpdate=true
       for(const {x,z,steps,distance,bed} of sections){
         const mesh=new T.Mesh(patch(steps,bed),material)
         mesh.receiveShadow=Number.isFinite(distance)

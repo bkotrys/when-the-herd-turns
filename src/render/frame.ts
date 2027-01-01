@@ -166,6 +166,7 @@ vec3 waterEdge(vec3 c,float z){
       vec3 sky=path>29.?skyDome(ray):vec3(.0);
       c=valleyAir(c,sky,ray,path,heightProfile(cameraPosition.y,p.y));
     }
+    if(under<.5)c=foothillMist(c,cameraPosition,ray,path);
     if(under>.5){
       float level=(cameraPosition.x< -213.?29.:0.)+moisture.z*(1.-smoothstep(125.,244.,cameraPosition.x));
       float descent=max(.0,level-cameraPosition.y);

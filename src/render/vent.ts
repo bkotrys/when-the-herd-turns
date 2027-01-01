@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mountainSource } from './hill-light.ts'
 import { volcano } from '../terrain.ts'
 import { skyParams, type Sky } from './sky.ts'
 import { probe } from './radiance.ts'
@@ -10,7 +11,7 @@ const vertexShader=`
     gl_Position=projectionMatrix*viewMatrix*vec4(entry,1.);
   }`
 
-const fragmentShader=skyParams+probe+`
+const fragmentShader=skyParams+probe+mountainSource+`
   varying vec3 entry;
   uniform highp sampler3D densityVolume;
   uniform vec3 summit;
@@ -32,10 +33,18 @@ const fragmentShader=skyParams+probe+`
     float jitter=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     float stepLen=path/43.;
     float through=1.;
+    float visible=1.;
     vec3 light=vec3(0.);
     for(int i=0;i<43;i++){
       vec3 p=entry-summit+ray*((float(i)+.421+.287*jitter)*stepLen);
       if(p.y<.0||p.y>=height)continue;
+      // The box can begin in front of the cone. Stop at the near lip,
+      // otherwise the column is visible through the wall of the crater.
+      if(p.y<29.&&dot(p.xz,p.xz)<86.*86.){
+        float clearance=summit.y+p.y-mountainHeight(mountainUV(p.xz+summit.xz));
+        visible=min(visible,smoothstep(-3.1,2.4,clearance));
+        if(visible<.006)break;
+      }
       float u=p.y/height;
       float jet=sin(.111*p.y-.874*sec)+.73*sin(.23*p.y-1.621*sec);
       vec2 bend=vec2(.126,.079)*p.y;
@@ -52,6 +61,7 @@ const fragmentShader=skyParams+probe+`
       float noise=puff.r*.491+puff.g*.21+shreds.a*.182+shreds.g*.117;
       float mass=1.-smoothstep(.17,1.24,r+.493-noise*1.387);
       mass*=smoothstep(.227,.782,noise)*smoothstep(.0,.091,u)*(1.-smoothstep(.51,1.,u));
+      mass*=visible;
       if(mass<=.002)continue;
       float alpha=1.-exp(-mass*stepLen*.133);
       float halo=.38+.623*shreds.g+.321*puff.b;
@@ -70,14 +80,14 @@ const fragmentShader=skyParams+probe+`
     gl_FragColor=vec4(light,1.-through);
   }`
 
-export function vent(sky:Sky){
+export function vent(sky:Sky,mountainMap:{value:T.DataTexture|null}){
   const summit=new T.Vector3(volcano.x,116,volcano.z)
   const centre=summit.clone().add(new T.Vector3(103,131,43))
   const extent=new T.Vector3(183,131,127)
   const box=new T.BoxGeometry(extent.x*2,extent.y*2,extent.z*2)
   const material=new T.ShaderMaterial({
     vertexShader,fragmentShader,premultipliedAlpha:true,transparent:true,depthWrite:false,
-    uniforms:{...sky.params,summit:{value:summit},centre:{value:centre},extent:{value:extent}}
+    uniforms:{...sky.params,mountainMap,summit:{value:summit},centre:{value:centre},extent:{value:extent}}
   })
   const volume=new T.Mesh(box,material)
   volume.position.copy(centre)

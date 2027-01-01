@@ -41,8 +41,8 @@ export class Landscape {
   constructor(scene:T.Scene,world:World,renderer:T.WebGLRenderer) {
     this.sky=new Sky(scene,renderer)
     const light=this.sky.skylight.load(world.habitat.obstacles)
-    scene.add(vent(this.sky))
     this.soil=new Soil(scene,this.sky,world.habitat)
+    scene.add(vent(this.sky,this.soil.mountainMap))
     this.frame=new Frame(this.sky,this.soil)
     this.rapids=new Whitewater(scene,this.sky)
     this.storm=new Discharge(scene)

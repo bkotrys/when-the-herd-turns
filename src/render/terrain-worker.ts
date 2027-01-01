@@ -1,3 +1,4 @@
+import {watershed} from './watershed.ts'
 import {initialTerrain,patchData,size,type Patch} from './landform.ts'
 
 function transfer(bed:Patch){
@@ -11,7 +12,8 @@ function transfer(bed:Patch){
 self.onmessage=({data})=>{
   if(data===null){
     const tiles=initialTerrain()
-    self.postMessage(tiles,{transfer:tiles.flatMap(({bed})=>transfer(bed))})
+    const heights=watershed(tiles)
+    self.postMessage({tiles,heights},{transfer:[heights.buffer,...tiles.flatMap(({bed})=>transfer(bed))]})
     return
   }
   const {id,x,z,steps}=data
