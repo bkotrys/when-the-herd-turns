@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Vector3} from 'three'
 import {readRig} from '../tools/measure-rigs.mjs'
 import {Rig} from '../src/render/pose.ts'
+import {blink} from '../src/render/face.ts'
 import {Animal} from '../src/sim/animal.ts'
 
 const models=[
@@ -142,4 +143,70 @@ test('the dorsal scales share the body muscle pose and follow the spine through 
   assert.ok(longest>0&&longest<.139,'edge length '+longest)
   rig.update(1.36,false)
   assert.equal(back.visible,false)
+})
+
+test('orbital scales stay on both cheeks through the warning, charge and recoil',async()=>{
+  const rig=await body(models[1]),a=rig.animal
+  const head=rig.meshes.get('Head_1')!,caps=rig.crest!
+  assert.equal(caps.skeleton,head.skeleton)
+  assert.equal(caps.material,head.material)
+  const {position,normal,uv,skinWeight,skinIndex}=caps.geometry.attributes
+  const peaks=[0,0]
+  for(let i=0;i<position.count;i++){
+    let sum=0
+    for(let k=0;k<4;k++){
+      sum+=skinWeight.getComponent(i,k)
+      assert.ok(skinIndex.getComponent(i,k)<head.skeleton.bones.length)
+    }
+    assert.ok(Math.abs(sum-1)<1e-6)
+    if(uv.getY(i)<.99)continue
+    const side=Math.sign(position.getX(i))
+    peaks[side===1?1:0]++
+    assert.ok(normal.getX(i)*side>.25,'cap normal '+normal.getX(i)*side)
+  }
+  assert.ok(peaks.every(count=>count>39))
+  const edges=caps.geometry.index!.array
+  const pts=Array.from({length:position.count},()=>new Vector3())
+  let longest=0,strain=0
+  a.displayAt=2
+  for(let i=0;i<160;i++){
+    if(i===61)a.do('charge',.96)
+    if(i===118){
+      a.woundAt=2+i/60
+      a.woundSide=1
+      a.do('none',1)
+    }
+    if(i>=61)a.elapsed+=1/60
+    a.walk=a.gait=a.action==='charge'?1:0
+    a.stride=i*.027
+    rig.update(2+i/60)
+    if(i%5!==0)continue
+    for(let j=0;j<position.count;j++)caps.getVertexPosition(j,pts[j])
+    for(let j=0;j<edges.length;j++){
+      const m=edges[j],n=edges[j%3===2?j-2:j+1]
+      const r=pts[m].distanceTo(pts[n])
+      const rest=Math.hypot(position.getX(m)-position.getX(n),position.getY(m)-position.getY(n),position.getZ(m)-position.getZ(n))
+      longest=Math.max(longest,r)
+      strain=Math.max(strain,Math.abs(1-r/rest))
+    }
+  }
+  assert.ok(longest>0&&longest<.082&&strain<.12,JSON.stringify({longest,strain}))
+  rig.update(5,false)
+  assert.equal(caps.visible,false)
+})
+
+test('contact initiates a reflex blink, then the lids reopen without replaying the event',()=>{
+  for(const [kind] of models){
+    const a=new Animal(0,kind,0,0,0)
+    let t=1
+    while(blink(a,t)+blink(a,t+.2)+blink(a,t+.47)>0)t+=.5
+    a.woundAt=t
+    a.pain=1
+    a.wound=.5
+    assert.equal(blink(a,t),0)
+    const time=kind==='raptor'?.055:kind==='brachio'?.154:.108
+    assert.equal(blink(a,t+time),1)
+    a.pain=.156
+    assert.ok(blink(a,t+.47)<.09)
+  }
 })

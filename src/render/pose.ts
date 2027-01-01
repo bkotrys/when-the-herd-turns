@@ -297,8 +297,9 @@ export class Rig {
     this.muscles=prepareMuscles(meshes.get('Body')!,a)
     this.face=makeFace(root,meshes,a.kind)
     this.skin=new Skin(a,meshes)
-    if(a.kind==='rex'){
-      this.crest=scutes(root,meshes.get('Body')!)
+    if(a.kind==='rex'||a.kind==='trike'){
+      const facial=a.kind==='trike'
+      this.crest=scutes(root,meshes.get(facial?'Head_1':'Body')!,facial)
       this.skin.impacts.pressure.apply(this.crest)
     }
     if(a.kind==='brachio')this.browsing=new Browsing(bones)

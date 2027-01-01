@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { smooth, sq } from '../math.ts'
+import { smooth } from '../math.ts'
 import type { Kind } from '../sim/species.ts'
 
 /** In the source weights the hock pulls roughly a third of the central pad
@@ -172,6 +172,53 @@ function rexSkull(p:T.Vector3,x:number,y:number,z:number){
   p.z+=-.021*peak+.012*nasal+.024*rim-.029*masseter
 }
 
+// The shield crosses a mesh seam. Work in a single frame attached
+// to the skull, with the origin between the two brow horn sheaths.
+function shieldShape(p:T.Vector3,x:number,y:number,z:number){
+  const u=Math.abs(x)
+  const fan=smooth(2.46,2.973,y)*smooth(3.783,4.244,z+.72*y)*(1-smooth(2.54,2.81,z))
+  if(fan>0){
+    const phi=Math.atan2(x,y-2.766)
+    const radius=Math.hypot(x*.983,y-2.766)
+    const rim=smooth(.68,.982,radius)
+    const trough=Math.sin(phi*17.65+.37)+.46*Math.sin(phi*8.15-.13)
+    const ribs=Math.cos(12.09*phi+.81*radius)
+    // Ease the radial fluting into the top rim. Several very thin,
+    // oblique source triangles there cannot support another crease.
+    const texture=1-smooth(3.408,3.661,y)
+    const centre=bulge(x/.162,0,0)
+    const fold=bulge((u-.39)/.184,(y-3.23)/.51,0)
+    p.x+=x*fan*(.238+texture*(.011*rim*trough+.059*fold))
+    p.z+=fan*(-.123+.031*x*x+texture*(-.033+.213*x*x+.015*trough*rim+.009*ribs*rim+.053*centre+.043*fold))
+    p.y+=texture*fan*(.017*trough*rim-.074*smooth(.37,1.34,Math.abs(phi))+.021*fold)
+  }
+  const neck=bulge(0,(y-2.26)/.79,(z-1.64)/.61)
+  const mandible=bulge(0,(y-2.112)/.417,(z-2.754)/.372)
+  const dewlap=bulge(0,(y-2.16)/.49,(z-2.225)/.378)
+  const brow=bulge((u-.246)/.182,(y-2.573)/.118,(z-2.887)/.187)
+  const cheek=bulge((u-.396)/.217,(y-2.346)/.26,(z-2.557)/.207)
+  const nose=bulge(0,(y-2.19)/.282,(z-3.231)/.353)
+  const beak=smooth(3.173,3.54,z)*(1-smooth(2.221,2.478,y))
+  const pleat=Math.sin(26.87*y-11.79*z+Math.sin(z*12.23)+x*x*7.61)
+  p.x*=1+.142*neck+.239*mandible+.137*brow+.221*cheek+.291*nose+.36*beak+.088*dewlap
+  p.x+=x*(.021*dewlap+.017*neck)*pleat
+  p.y+=.047*brow-.12*mandible-.121*dewlap-.016*beak+.054*nose+.014*dewlap*pleat
+  p.z+=.046*smooth(2.62,3.72,z)-.045*cheek+.027*beak*smooth(2.22,1.719,y)
+  p.y+=.027*bulge(u/.109,(y-2.379)/.104,(z-3.34)/.187)
+  if(z>2.91&&u>.094&&y>2.425){
+    // Fit the thickened base around the existing curved axis. The
+    // last few centimetres are untouched, including both contact tips.
+    const t=z-3.124
+    const cap=smooth(2.91,3.127,z)*smooth(.094,.159,u)*smooth(2.425,2.61,y)*
+      (1-smooth(3.353,4.009,z))
+    const dx=u-(.257+.212*t-.14*t*t)
+    const dy=y-(2.686+.464*t-.299*t*t)
+    const growth=cap*(.28-.167*t+.042*Math.sin(56*z+19*dx+5*dy))
+    p.x+=Math.sign(x)*(dx*growth+.013*cap)
+    p.y+=dy*growth+cap*(.016-.004*t)
+  }
+}
+
 export function sculpt(p:T.Vector3,kind:Kind) {
   const {x,y,z}=p
   const side=Math.abs(x)
@@ -203,25 +250,13 @@ export function sculpt(p:T.Vector3,kind:Kind) {
     p.y+=Math.sin(z*13.9+.59*Math.sin(9*z))*.006*ridge
     if(y>3.74&&z>2.16)rexSkull(p,x,y,z)
   }else if(kind==='trike'){
-    // A broad, flared shield with a slightly asymmetrical scalloped edge.
-    const casque=smooth(2.66,3.21,y)*(1-smooth(2.18,2.77,z))
-    const theta=Math.atan2(x,y-2.87)
-    const edge=smooth(.59,.94,Math.hypot(x*1.06,y-2.87))
-    const vein=Math.sin(theta*23)+.41*Math.sin(theta*11+.41)
-    const neck=bulge(0,(y-2.26)/.79,(z-1.64)/.61)
-    const mandible=bulge(0,(y-2.13)/.42,(z-2.761)/.377)
-    const brow=bulge((side-.24)/.16,(y-2.57)/.123,(z-2.89)/.18)
-    p.x*=1+casque*(.217+.021*edge*vein)+.082*neck+.274*mandible+.141*brow
-    p.y+=.039*brow
-    p.z+=casque*(-.098+.255*sq(x)+.031*vein*edge)
-    p.y+=casque*(.025*vein*edge-.112*smooth(.42,.93,Math.abs(theta)))
-    p.y-=mandible*.106
-    p.x*=1+.154*bulge(0,(y-2.1)/.29,(z-3.13)/.439)
-    p.z+=.046*smooth(2.62,3.72,z)
+    shieldShape(p,x,y,z)
     const hump=bulge(x/.64,(y-3.1)/.4,(z-.74)/1.27)
-    p.y+=.124*hump+.019*neck*Math.sin(y*31+z*13)
-    p.x*=1+.084*bulge(0,(y-1.97)/.92,(z-.43)/1.52)
-    p.y-=.103*bulge(0,(y-1.41)/.36,(z-.32)/.816)
+    const shoulder=bulge((side-.69)/.351,(y-1.72)/.682,(z-1.28)/.522)
+    const rib=bulge(0,(y-1.97)/.92,(z-.43)/1.52)
+    p.y+=.137*hump+.021*shoulder
+    p.x*=1+.095*rib+.107*shoulder
+    p.y-=.107*bulge(0,(y-1.41)/.36,(z-.32)/.816)
     p.x+=x*.097*bulge(0,(y-.781)/.51,(z-1.41)/.464)
   }else if(kind==='brachio'){
     const shoulder=bulge(0,(y-5.67)/1.31,(z-1.92)/1.72)

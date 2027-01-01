@@ -5,13 +5,15 @@ import {attach} from './anatomical-surface.ts'
 // Project a dressing of enlarged keratin scales onto the outer surface in
 // bind space. A strip lookup avoids testing every face for every sample.
 const bin=(z:number)=>Math.floor(z*10)
-function support(g:T.BufferGeometry){
+function support(g:T.BufferGeometry,lateral:boolean){
   const pos=g.attributes.position
+  const across=lateral?(i:number)=>pos.getY(i):(i:number)=>pos.getX(i)
+  const out=lateral?(i:number)=>pos.getX(i):(i:number)=>pos.getY(i)
   const indices=g.index!.array
   const strips=new Map<number,number[]>()
   for(let i=0;i<indices.length;i+=3){
     const a=indices[i],b=indices[i+1],c=indices[i+2]
-    if(Math.max(pos.getY(a),pos.getY(b),pos.getY(c))<3)continue
+    if(!lateral&&Math.max(pos.getY(a),pos.getY(b),pos.getY(c))<3)continue
     const l=bin(Math.min(pos.getZ(a),pos.getZ(b),pos.getZ(c)))
     const h=bin(Math.max(pos.getZ(a),pos.getZ(b),pos.getZ(c)))
     for(let k=l;k<=h;k++){
@@ -20,40 +22,41 @@ function support(g:T.BufferGeometry){
       strips.set(k,s)
     }
   }
-  return (x:number,z:number)=>{
-    let y=2.98
+  return (x:number,z:number,side:number)=>{
+    let y=lateral?.108:2.98
     let at=-1,wa=0,wb=0
     for(const i of strips.get(bin(z))??[]){
       const a=indices[i],b=indices[i+1],c=indices[i+2]
-      const x0=pos.getX(c),z0=pos.getZ(c)
-      const ax=pos.getX(a)-x0,az=pos.getZ(a)-z0
-      const bx=pos.getX(b)-x0,bz=pos.getZ(b)-z0
+      const x0=across(c),z0=pos.getZ(c)
+      const ax=across(a)-x0,az=pos.getZ(a)-z0
+      const bx=across(b)-x0,bz=pos.getZ(b)-z0
       const det=ax*bz-az*bx
       if(Math.abs(det)<1e-10)continue
       const u=((x-x0)*bz-(z-z0)*bx)/det
       if(u<0||u>1)continue
       const v=((z-z0)*ax-(x-x0)*az)/det
       if(v<0||u+v>1)continue
-      const h=pos.getY(a)*u+pos.getY(b)*v+pos.getY(c)*(1-u-v)
+      const h=(out(a)*u+out(b)*v+out(c)*(1-u-v))*side
       if(h>y){at=i;y=h;wa=u;wb=v}
     }
     if(at<0)return
     const ids=[indices[at],indices[at+1],indices[at+2]],w=[wa,wb,1-wa-wb]
     const axis=new T.Vector3(),n=new T.Vector3()
     for(let i=0;i<3;i++)axis.addScaledVector(n.fromBufferAttribute(g.attributes.normal,ids[i]),w[i])
-    if(axis.y<.34)return
-    return {p:new T.Vector3(x,y,z),ids,w,axis:axis.normalize()}
+    if((lateral?axis.x*side:axis.y)<.34)return
+    const p=lateral?new T.Vector3(side*y,x,z):new T.Vector3(x,y,z)
+    return {p,ids,w,axis:axis.normalize()}
   }
 }
 
 const cache=new WeakMap<T.BufferGeometry,T.BufferGeometry>()
-function prepare(g:T.BufferGeometry){
+function prepare(g:T.BufferGeometry,lateral:boolean){
   const posed=cache.get(g)
   if(posed)return posed
-  const project=support(g)
+  const project=support(g,lateral)
   type Point=NonNullable<ReturnType<typeof project>>
   const {skinIndex,skinWeight,skinBase,tissue}=g.attributes
-  const rest=g.morphAttributes.position!
+  const rest=g.morphAttributes.position??[]
   const morph=rest.map(()=>[] as number[])
   const normals=rest.map(()=>[] as number[])
   const idx:number[]=[],weights:number[]=[],verts:number[]=[],faces:number[]=[]
@@ -91,7 +94,7 @@ function prepare(g:T.BufferGeometry){
   }
   const rings=[[.0,1.],[.44,.71],[.79,.206],[1.,-.411]]
   const steps=9
-  function scale(x:number,z:number,rx:number,rz:number,h:number,id:number,slope:number){
+  function scale(x:number,z:number,rx:number,rz:number,h:number,id:number,slope:number,sign=1){
     const points:Point[]=[]
     const phase=id*TAU
     for(const [radius,height] of rings){
@@ -100,8 +103,9 @@ function prepare(g:T.BufferGeometry){
         const pinch=1+.09*Math.sin(3*a+phase)+.055*Math.cos(4*a+phase*2)
         const side=radius*Math.cos(a)*rx*pinch
         const along=radius*Math.sin(a)*rz*pinch
-        const q=project(x+side+along*slope,z+along-height*rz*.263)
+        const q=project(x+side+along*slope,z+along-height*rz*.263,sign)
         if(!q)return
+        if(lateral&&points.length&&points[0].axis.dot(q.axis)<.689)return
         points.push(q)
       }
     }
@@ -116,7 +120,32 @@ function prepare(g:T.BufferGeometry){
       else faces.push(v-steps,next,v,v-steps,next-steps,next)
     }
   }
-  for(const row of [0,1,-1,2,-2]){
+  if(lateral){
+    // Lobed scales sit on the orbital rim, not the mobile eyelids.
+    // Project every vertex so both sides fit even on a flexing cheek.
+    for(const side of [-1,1]){
+      for(let j=0;j<20;j++){
+        const a=j*TAU/20
+        const id=hash(j,side,313)
+        const brow=Math.max(0,Math.sin(a))
+        const z=2.855+.141*Math.cos(a)
+        const y=2.44+.096*Math.sin(a)-.13*(z-2.855)
+        const r=.015+.009*id+.006*brow
+        scale(y,z,-side*r*.93,r*1.14,(.009+.011*brow)*(.71+.45*id),id,-.2,side)
+      }
+      for(let row=0;row<3;row++){
+        for(let i=0;i<14;i++){
+          const id=hash(87+i,side,row)
+          if(id<.147)continue
+          const z=2.649+.056*i+.026*row+.019*(id-.5)
+          const y=2.257+.045*row-.256*(z-2.75)+.023*id
+          if(Math.hypot(y-2.44,z-2.856)<.138||y<2.133)continue
+          const r=.018+.009*id
+          scale(y,z,-side*r*.84,r*1.272,.007+.009*hash(i,side,831+row),id,-.271,side)
+        }
+      }
+    }
+  }else for(const row of [0,1,-1,2,-2]){
     const side=Math.abs(row)
     for(let i=0,z=-6.93;z<2.969;i++){
       const size=.41+.59*smooth(-6.87,-1.47,z)
@@ -153,14 +182,16 @@ function prepare(g:T.BufferGeometry){
     n.setXYZ(i,t.x,t.y,t.z)
   }
   out.morphTargetsRelative=true
-  out.morphAttributes.position=morph.map(v=>new T.Float32BufferAttribute(v,3))
-  out.morphAttributes.normal=normals.map(v=>new T.Float32BufferAttribute(v,3))
+  if(rest.length){
+    out.morphAttributes.position=morph.map(v=>new T.Float32BufferAttribute(v,3))
+    out.morphAttributes.normal=normals.map(v=>new T.Float32BufferAttribute(v,3))
+  }
   cache.set(g,out)
   return out
 }
 
-export function scutes(root:T.Group,base:T.SkinnedMesh){
-  const m=attach(root,base,'Dorsal scales',prepare(base.geometry),base.material as T.Material)
+export function scutes(root:T.Group,base:T.SkinnedMesh,lateral=false){
+  const m=attach(root,base,lateral?'Orbital scales':'Dorsal scales',prepare(base.geometry,lateral),base.material as T.Material)
   m.morphTargetInfluences=base.morphTargetInfluences
   return m
 }

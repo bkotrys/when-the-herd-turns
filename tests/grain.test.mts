@@ -1,6 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {RepeatWrapping} from 'three'
+import {irisTile} from '../src/render/eye.ts'
 import {scaleEncoding,scaleRelief,shieldRelief,skinTexels} from '../src/render/grain.ts'
+
+test('iris pigment and fibres wrap with no outlier at the polar seam',()=>{
+  const tex=irisTile()
+  assert.equal(tex,irisTile())
+  assert.equal(tex.wrapS,RepeatWrapping)
+  assert.ok(tex.generateMipmaps)
+  const {width:w,height:h,data}=tex.image
+  for(let k=0;k<4;k++){
+    let mean=0,squares=0,all=0,seam=0
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=4*(x+y*w)+k
+      const diff=Math.abs(data![i]-data![x===w-1?i-4*(w-1):i+4])
+      mean+=data![i]
+      squares+=data![i]*data![i]
+      all+=diff
+      if(x===w-1)seam+=diff
+    }
+    assert.ok(Math.sqrt(squares/(w*h)-(mean/(w*h))**2)>28)
+    assert.ok(seam*w<1.6*all)
+  }
+})
 
 test('scale slopes agree with the periodic height and retain variance in the mip chain',()=>{
   const tile=scaleRelief(),side=skinTexels,n=side*side

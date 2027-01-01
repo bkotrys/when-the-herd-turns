@@ -69,6 +69,15 @@ The first script follows a point on the skin of a planted foot from full weight 
 
 The hunt regression in `tests/hunt.test.mts` checks the lower jaw against the wound on the posed animal. It also checks the distance to the nearest sampled rib vertex during three feeding strokes. The test verifies both the pressure and the release of the skin.
 
+To inspect the eye or horn sheath at full scale, use the turntable in a development build. The following views hold the framing on the head as the animal recoils or warns a predator.
+
+```sh
+WIDTH=1440 node tools/portraits.mjs reaction rex,trike pupil,side recoil 0,0.04,0.09,0.13,0.21,0.275,0.37,0.49
+WIDTH=1440 node tools/portraits.mjs warning trike head,grey-three,side display 0,0.21,0.33,0.55,0.76
+```
+
+In the close view, look for a stationary corneal highlight as the iris turns underneath it. Check the lid edges both fully closed and halfway open. The shaded silhouette should show the same frill and horn shape as the untextured version. The tests in `tests/forms.test.mts` measure the motion of the scales around the eye and on the cheek through the charge.
+
 ## Reproducing the footage
 
 With the production server on port 4192, run each take separately.

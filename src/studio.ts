@@ -53,7 +53,8 @@ async function draw(kind:Kind,view:string,mode:string,t:number,plain=false){
   a.walk=mode==='walk'||mode==='run'?1:0
   a.gait=mode==='run'?1:0
   a.stride=t
-  a.do((a.walk||mode==='flight'||mode==='glide'||mode==='idle'?'none':mode) as Action,1)
+  const inspect=mode==='recoil'||mode==='display'
+  a.do((a.walk||mode==='flight'||mode==='glide'||mode==='idle'||inspect?'none':mode) as Action,1)
   if(mode==='browse'){
     a.do('eat',1)
     a.goal={x:0,y:9.12,z:7.214}
@@ -70,6 +71,11 @@ async function draw(kind:Kind,view:string,mode:string,t:number,plain=false){
   a.flap=a.exertion
   rig.feet.reset()
   active+=.125
+  if(inspect)active=10+t
+  a.woundAt=mode==='recoil'?10:0
+  a.displayAt=mode==='display'?10:-1e4
+  a.wound=mode==='recoil'?.46:0
+  a.pain=mode==='recoil'?Math.exp(-3.8*t):0
   rig.update(active)
   const head=rig.bones.get('Head')!.getWorldPosition(new T.Vector3())
   const target=head.clone()

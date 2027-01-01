@@ -10,6 +10,8 @@ import {patagium} from './patagium.ts'
 import {Impacts} from './impact.ts'
 import {injuries} from './scar-map.ts'
 import {mantle,lips} from './tyrannosaur.ts'
+import {frill} from './ceratopsian.ts'
+import {eye} from './eye.ts'
 import {mucosa} from './palate.ts'
 
 const space=`
@@ -87,6 +89,7 @@ const colour=`
   float friction=0.;
   float densityFactor=1.;
   float organic=1.;
+  float keratin=0.;
   float stripe=sin(5.*p.z*unit+1.62*p.y*unit+grain*5.7+mark*17.2+cow.g*2.7);
   float patchwork=smoothstep(.06,.97,stripe)*smoothstep(.2,.76,grain);
   float dorsal=smoothstep(.639,1.17,p.y/bodyY);
@@ -113,45 +116,7 @@ const colour=`
   if(kind==0){
     ${mantle}
   }else if(kind==1){
-    natural*=mix(vec3(.84,.83,.76),vec3(1.36,1.08,.92),mark);
-    natural*=1.-.26*patchwork*dorsal;
-    float headSide=abs(p.x);
-    if(zone<1.5){
-      float fan=smoothstep(2.513,2.931,p.y+.13*(cow.g-.5))*smoothstep(1.893,2.11,p.z+.64*(p.y-3.))*
-        (1.-smoothstep(2.486,2.85,p.z));
-      float dist=length(vec2(p.x*.9,p.y-2.85));
-      float angle=atan(p.x,p.y-2.465);
-      float vein=sin(angle*33.+1.8*cow.g+grain*1.72+p.z*2.7);
-      float tip=band((dist-.832-.049*vein+grain*.14)*15.);
-      vec3 rust=mix(vec3(.069,.037,.023),vec3(.319,.082,.029),clamp(grain*1.45-.17+vein*.133,0.,1.));
-      rust*=mix(vec3(1.,.79,.65),vec3(.73,.97,.86),mark);
-      float rim=smoothstep(.71,.96,dist+.056*vein-.051*cow.a);
-      rust+=vec3(.089,.043,.022)*tip;
-      rust=mix(rust,vec3(.051,.024,.016),.48*rim);
-      rust*=.781+.34*grain+.21*broad.a;
-      rust=mix(rust,vec3(.343,.194,.082),.39*rim*smoothstep(.56,.71,cow.g));
-      rust*=1.-.35*smoothstep(.42,.91,cos(angle*13.+mark*22.+cow.g*2.))*smoothstep(.28,.85,dist);
-      float bone=smoothstep(.49,.72,pigment.g)*smoothstep(.797,.931,dist);
-      rust=mix(rust,vec3(.29,.198,.117)*(.85+grain*.66),bone);
-      natural=mix(natural,rust,fan);
-      organic=max(organic,fan);
-      height+=fan*(.32*vein-.31*tip);
-    }
-    if(zone>.5&&zone<1.5){
-      // Keratin with growth striations and lighter worn tips.
-      float horn=smoothstep(.19,.49,pigment.g)*smoothstep(2.27,2.44,p.y);
-      float age=sin(p.z*71.+4.8*grain+headSide*9.);
-      vec3 bone=mix(vec3(.128,.085,.044),vec3(.493,.364,.194),smoothstep(2.72,4.,p.z));
-      bone*=.93+age*.056+cow.g*.37;
-      natural=mix(natural,bone,horn);
-      float point=smoothstep(3.47,3.98,p.z+.194*cow.g+.103*scute);
-      float stain=horn*point*residue.x*(.72+.28*residue.y*sign(p.x));
-      natural=mix(natural,vec3(.113,.012,.007)*(.49+crest.g),stain);
-      friction-=.184*stain;
-      organic=max(organic,horn);
-      height+=horn*age*.19;
-      friction-=horn*.079;
-    }
+    ${frill}
   }else if(kind==2){
     vec3 belly=vec3(.47,.308,.162);
     natural=mix(vec3(.056,.035,.021),vec3(.208,.107,.041),clamp(luma*2.71+grain*.59,0.,1.));
@@ -292,7 +257,8 @@ const colour=`
   ${film}
   // Soften the repeating source grain, retain fine directional detail.
   natural=mix(natural,vec3(dot(natural,vec3(.32,.54,.14))),.056);
-  natural*=clamp(.82+.386*fill+.562*seam+.242*scute+.178*speck,.43,1.51);
+  natural*=mix(clamp(.82+.386*fill+.562*seam+.242*scute+.178*speck,.43,1.51),1.+.096*speck,keratin);
+  reliefMix*=1.-.92*keratin;
   float wetLine=1.-smoothstep(-.08,.38,vHeight-skinTime.y+grain*.18);
   float stain=1.-smoothstep(.12,.49,(p.y/bodyY)+.18*(grain-.49));
   float wet=max(wetLine,skinTime.z*(stain+.16)+skinTime.x*.51);
@@ -369,7 +335,7 @@ const tooth=`
 const detail=`
   vec3 sx=dFdx(-vViewPosition);
   vec3 sy=dFdy(-vViewPosition);
-  normal=normalize(mix(normal,nonPerturbedNormal,collar));
+  normal=normalize(mix(normal,nonPerturbedNormal,max(collar,.938*keratin)));
   vec3 bx=cross(sy,nonPerturbedNormal);
   vec3 by=cross(nonPerturbedNormal,sx);
   float det=dot(sx,bx);
@@ -451,7 +417,7 @@ export class Skin {
       if(!(mesh.material instanceof T.MeshStandardMaterial))continue
       const m=mesh.material=mesh.material.clone()
       if(name.startsWith('Eye')){
-        this.eye(a,m,mesh)
+        eye(a,m,mesh,this.gaze)
         continue
       }
       const zone=name==='Body'?0:name==='Head_1'?1:name==='Face tissue'?2:3
@@ -498,68 +464,20 @@ export class Skin {
           .replace('#include <color_fragment>','#include <color_fragment>\n'+colour)
           .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+tooth)
           .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+detail)
-          .replace('#include <aomap_fragment>','#include <aomap_fragment>\n'+cavity)
+          .replace('#include <aomap_fragment>',`
+            // Added scutes encode height and wear in place of atlas UVs.
+            // Their cavity is interpolated from the underlying tissue.
+            if(zone>=1.5||vMembrane.x>=-1.5){
+              #include <aomap_fragment>
+            }
+            ${cavity}
+          `)
           .replace('#include <opaque_fragment>',scatter+'\n#include <opaque_fragment>')
         if(zone===2)microstructure(shader,'shell','(vBind.zy+.53*vBind.x)*8.79','1.',.251,.226)
       }
     }
   }
 
-  private eye(a:Animal,m:T.MeshStandardMaterial,mesh:T.SkinnedMesh){
-    const g=mesh.geometry
-    if(!g.boundingBox)g.computeBoundingBox()
-    const mid=g.boundingBox!.getCenter(new T.Vector3())
-    const radii=g.boundingBox!.getSize(new T.Vector3()).multiplyScalar(.5)
-    const tone=new T.Color(({rex:'#a0662b',trike:'#716632',brachio:'#76402b',raptor:'#d5a656',ptera:'#897430',anky:'#a57a29',para:'#955333',stego:'#7c6134',spino:'#bc8437'})[a.kind])
-      .lerp(new T.Color('#63432d'),hash(a.id,986))
-    m.map=null
-    m.roughness=.129
-    m.customProgramCacheKey=()=> 'iris'
-    m.onBeforeCompile=shader=>{
-      shader.uniforms.eyeCenter={value:mid}
-      shader.uniforms.eyeRadii={value:radii}
-      shader.uniforms.eyeColour={value:tone}
-      shader.uniforms.gaze={value:this.gaze}
-      shader.vertexShader='uniform vec3 eyeCenter,eyeRadii; varying vec3 orbital;\n'+shader.vertexShader
-        .replace('#include <project_vertex>',`#include <project_vertex>
-          orbital=(position-eyeCenter)/eyeRadii;
-          orbital.x*=sign(eyeCenter.x);
-        `)
-      shader.fragmentShader='uniform vec3 eyeColour,eyeCenter,eyeRadii; uniform vec4 gaze; varying vec3 orbital;\n'+shader.fragmentShader
-        .replace('#include <map_fragment>',`
-          vec3 coord=normalize(orbital);
-          float yaw=gaze.x*sign(eyeCenter.x)+.31;
-          float ratio=clamp(eyeRadii.y/eyeRadii.z,1.,1.93);
-          vec2 uvEye=vec2(coord.z*cos(yaw)-coord.x*sin(yaw),coord.y*ratio-gaze.y);
-          // A slight rotation of the slit follows the long axis of the rim.
-          uvEye.y+=.083*uvEye.x;
-          float angle=atan(uvEye.y,uvEye.x);
-          float rad=length(uvEye);
-          float grain=.14*sin(angle*63.+.5*sin(rad*45.))+.131*sin(angle*103.+rad*19.);
-          float fibril=sin(angle*97.+.71*sin(rad*19.)+.827*sin(31.*angle));
-          float fleck=.81+grain+.116*fibril+.14*sin(23.*angle+2.67*rad);
-          float inner=.278+gaze.z;
-          float margin=inner+.009*(grain+fibril);
-          float rim=exp(-92.*abs(rad-margin-.037));
-          float arch=1.-smoothstep(.0,.54,coord.y-.06*coord.z);
-          vec3 iris=eyeColour*(fleck+.23*rim)*(.26+.78*arch);
-          iris*=.74+.35*smoothstep(.12,.42,rad);
-          vec3 edge=mix(vec3(.007,.005,.004),vec3(.098,.047,.021),smoothstep(.759,1.,rad));
-          vec3 lens=mix(iris,edge,smoothstep(.48,.69,rad-grain*.056));
-          lens=mix(vec3(.002,.0014,.001),lens,smoothstep(margin-.012,margin+.014,rad));
-          diffuseColor.rgb=lens;
-        `)
-        .replace('#include <opaque_fragment>',`
-          // Leave the reflection on the curved, wet cornea. Only the
-          // underlying aperture and iris move as the animal changes gaze.
-          float lid=.392*sqrt(max(.0,1.-orbital.z*orbital.z))-.037*orbital.z;
-          float moisture=exp(-78.*abs(orbital.y+lid))*(1.-smoothstep(.0,.617,abs(orbital.z+.146)));
-          outgoingLight=(.71+.28*arch)*outgoingLight+(.267+.655*moisture)*reflectedLight.indirectSpecular;
-          #include <opaque_fragment>
-        `)
-      microstructure(shader,'tear','orbital.zy*.52','1.',.131,.166)
-    }
-  }
   update(a:Animal,time:number,daylight:number){
     // Eyes lead a turn and pause on a scent. Blink and gaze have different
     // clocks, and an individual keeps both on a change of player.

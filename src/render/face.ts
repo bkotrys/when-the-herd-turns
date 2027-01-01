@@ -219,6 +219,17 @@ export function blink(a:Animal,time:number){
   const t=(time+hash(a.id,652)*cycle)%cycle
   const duration=a.kind==='raptor'?.114:a.kind==='brachio'?.284:.207
   const drowse=a.headDown*(.48+.52*smooth(-.41,.331,Math.cos(time*.731+a.hue*TAU)))
-  return Math.max(a.alive?Math.max(drowse,a.pain*.6):smooth(.31,.67,a.progress),
-    smooth(0,duration*.37,t)*(1-smooth(duration*.46,duration,t)))
+  const normal=smooth(0,duration*.37,t)*(1-smooth(duration*.46,duration,t))
+  const age=time-a.woundAt
+  // The head recoils before the lids meet. Start from the current aperture,
+  // hold through the first pull, then let the animal squint as it recovers.
+  let recoil=0
+  if(a.woundAt>0&&age>=0&&age<1.6){
+    const phase=age/duration
+    const close=smooth(.076,.389,phase)
+    const strain=(.29+.179*a.wound)*a.pain
+    recoil=close*(1-(1-strain)*smooth(.648,1.441,phase))
+  }
+  if(!a.alive)return Math.max(recoil,smooth(.15,.472,a.progress))
+  return Math.max(drowse,recoil,normal)
 }
