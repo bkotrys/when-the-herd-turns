@@ -24,7 +24,11 @@ export function trailing(w:World,a:Animal,dt:number){
     const local=dx*c-dz*s
     const pad=tree.r+r*mix(.83,.169,t)+.076
     const padding=pad*(1-smooth(span+tree.r*.23,span+tree.r+.66*r,rear))
-    const edge=local+(tree.seed===a.trunk?a.tailBend*free*.57:0)
+    // Measure clearance perpendicular to the bent tail. A linear lateral
+    // offset changes sides too early as the turn approaches a right angle.
+    const same=tree.seed===a.trunk
+    const flex=same?a.tailBend*mix(.59,.972,smooth(0,.61,t)):0
+    const edge=local*Math.cos(flex)+free*Math.sin(flex)
     const sign=Math.sign(edge||1)
     // The thin end can bend, the sacrum cannot. Give the hips room
     // using the same lateral clearance regardless of turn direction.
@@ -34,6 +38,13 @@ export function trailing(w:World,a:Animal,dt:number){
     if(sign*a.yawRate<0&&rear>pivot*.656&&rear<pivot+r*.82){
       const winding=smooth(-.36*r,.016*r,tension)
       resist=Math.max(resist,winding*(1-smooth(span-.23*r,span+.11*r,rear)))
+    }
+    if(same&&free>0&&sign*a.yawRate<0&&Math.abs(a.tailBend)>.65){
+      // Shorten the pivot until the tip has passed a trunk. The legs
+      // keep walking and can always turn away from the contact.
+      const lever=1-smooth(span-pivot-r*.26,span-pivot+tree.r,Math.hypot(free,local))
+      const taut=smooth(.65,.97,Math.abs(a.tailBend))*(1-smooth(pad,pad+r,Math.abs(edge)))
+      resist=Math.max(resist,lever*taut)
     }
     const opening=shortfall+r*.274-sign*a.yawRate*.136*rear
     if(free>0&&opening>0){
